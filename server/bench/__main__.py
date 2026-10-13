@@ -3,6 +3,7 @@
     python -m bench run [case ...]          # run pipeline + score, write results/<ts>.json
     python -m bench report <run.json>       # render a run as a markdown table
     python -m bench compare <old.json> <new.json>
+    python -m bench separate <case ...> --provider separation.sam_audio
 
 Run from the server/ directory (so `app` and `bench` are importable) with the venv python:
     .venv/bin/python -m bench run moshi
@@ -85,6 +86,19 @@ def main() -> int:
     cmp.add_argument("old")
     cmp.add_argument("new")
     cmp.set_defaults(func=_cmd_compare, is_async=False)
+
+    from .separate import command as separate_command
+
+    sep = sub.add_parser("separate", help="compare explicit separators without dubbing")
+    sep.add_argument("cases", nargs="+", help="registered benchmark case names")
+    sep.add_argument("--provider", action="append", required=True,
+                     help="separation provider ID; repeat to compare providers")
+    sep.add_argument("--options", help="JSON file mapping provider IDs to option overrides")
+    sep.add_argument("--output", help="new run directory (must not already exist)")
+    sep.add_argument("--asr-provider", help="optional ASR provider for speech-only overlap WER/CER")
+    sep.add_argument("--allow-hosted", action="store_true",
+                     help="explicitly allow selected hosted services, uploads and charges")
+    sep.set_defaults(func=separate_command, is_async=True)
 
     args = p.parse_args()
     if getattr(args, "is_async", False):

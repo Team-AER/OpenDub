@@ -1,0 +1,273 @@
+{
+  "model": "htdemucs",
+  "provider": "separation.demucs",
+  "seed": 0,
+  "device": "cuda",
+  "demucs_version": "4.0.1",
+  "torch_version": "2.13.0",
+  "started_at": "2026-10-13T20:21:46.802843+00:00",
+  "manifest_sha256": "1ca2efac5c41401dd19334f9a8f2e99f98e429f2bd8a33f57e66af231d749393",
+  "source": "https://github.com/facebookresearch/demucs",
+  "checkpoint_source": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/",
+  "output_semantics": "all vocals (speech and singing) / non-vocals",
+  "timing_note": "Each case includes CLI startup and checkpoint loading; not a speed ranking.",
+  "cases": [
+    {
+      "name": "anime_heroine_43p5_51p5",
+      "input": "data/evals/song_dialogue_20261013/inputs/anime_heroine_43p5_51p5/source.wav",
+      "input_sha256": "cff8e14654523c4b10d8dab54faf5348a3f0274df90163cb0a08f314bc210180",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_43p5_51p5/dialogue.wav",
+          "sha256": "70f8a39a9f92c64e82c51539fc8cb9b0a0ec2d9734fac11b1abd3e5d01c4d684",
+          "frames": 384000,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_43p5_51p5/background.wav",
+          "sha256": "df197f21ec3060df020467959e047d46c686edf7e314a15777686ae630af71ae",
+          "frames": 384000,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 3.498
+    },
+    {
+      "name": "anime_heroine_65_77",
+      "input": "data/evals/song_dialogue_20261013/inputs/anime_heroine_65_77/source.wav",
+      "input_sha256": "2dee6bd9219f508118fe7a8475f9a8bf60fe59f62198864325eb4f92b8c7ffc9",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_65_77/dialogue.wav",
+          "sha256": "0ee3692faea2655d4edc7b1dc6142c3fb0f352cc8bce22ed6f44f3e60557a8a8",
+          "frames": 576000,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_65_77/background.wav",
+          "sha256": "00f1e26ec1562025525a1af47eba71a8f94170a8437cca845f9f125aa8f8b4da",
+          "frames": 576000,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 3.885
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_minus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/source.wav",
+      "input_sha256": "20a090d1a47e13cb66c067196a5f0824b6b9af4d4b9ccac8dfabde50ee5bea9a",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_minus6db/dialogue.wav",
+          "sha256": "ec7086e15ebf3701e8c820d92b3cd59e7812786c40731a5e5875cf22ee2ff8f6",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_minus6db/background.wav",
+          "sha256": "b245e748f7cdb23f800f1bdfed1a81ba2fd64e7445b95b2bac76fb894c0951fe",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 3.461
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_plus0db",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/source.wav",
+      "input_sha256": "ef60b25f9cb61663f9d021a337d3b58ccc3f6ab203661afa23f76c70a54e4a90",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus0db/dialogue.wav",
+          "sha256": "fc8d60da669d46eac8a681b132a955390aaa24b6dca9dbda8ef051ca56908e6b",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus0db/background.wav",
+          "sha256": "099f6fa7b1da00eb25afcff735007e831335cbc7af66700681842ed6cba9315d",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 3.402
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_plus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/source.wav",
+      "input_sha256": "af5f9c0737201241041792aaff1ee3988cb330b3eb90eb7cef51ea916968f719",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus6db/dialogue.wav",
+          "sha256": "9b3d21fe01b4badc03504587a0159615136d0f1c17a22304192cbcea784b9d28",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus6db/background.wav",
+          "sha256": "335f3e703f2cea2be335be27a213c6b9672e19febc43900c836c93bb91fd57bb",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 6.245
+    },
+    {
+      "name": "cristina_vane_so_easy_song_only",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_song_only/source.wav",
+      "input_sha256": "e709bd39fd073da8c4bf0552ac69e80b13931e2f918400e4095594533c15aef8",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_song_only/dialogue.wav",
+          "sha256": "5c9ca4ce33a0969ff987a77d9c30278021c5ec190a39d5b8609247ff0699e420",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_song_only/background.wav",
+          "sha256": "a69b5b4fb08c65361208eb858dba2a55c7dfa4dcc2aff63c7fd74b8d837df13f",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 8.521
+    },
+    {
+      "name": "louis_cressy_good_time_speech_minus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/source.wav",
+      "input_sha256": "1c7f939669a08a1e7daf0e99cea3fe970cc3f8ea58bc00ab4503aa23e71221e3",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_minus6db/dialogue.wav",
+          "sha256": "ae2dbadb94ab19013b2dfea07279f7e87a66dc623e17e766ee588a825eb9e39f",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_minus6db/background.wav",
+          "sha256": "44c151c32871da636d5d67d171bd8119686490ba6d17916a5510d2cc7ada73c7",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 7.838
+    },
+    {
+      "name": "louis_cressy_good_time_speech_plus0db",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/source.wav",
+      "input_sha256": "3b0aad6e94740756b06bd1ca40f7c3a330c044c29b2c830428a18213df099dfa",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus0db/dialogue.wav",
+          "sha256": "a4f96289772e45478d10aed20f421256c258555d991702dccda89ef396f24507",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus0db/background.wav",
+          "sha256": "bbde5c7ebb7edf17e797609447bc29eed135726e41a560d978872086b10e2145",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 8.233
+    },
+    {
+      "name": "louis_cressy_good_time_speech_plus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/source.wav",
+      "input_sha256": "8ad2fb38dc07f985c69e1fcdb2c50da307ce1e4f5e1ae13450cb6cf1a8d6915f",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus6db/dialogue.wav",
+          "sha256": "e6385e1fd1bb8227b27277ffdd5d4e7abc8e3c4d229c81109ddc08bdef656561",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus6db/background.wav",
+          "sha256": "5bb50cc957846b95a3b4982f2adb08181d3ec0c50b0104ced6666b2c089ff180",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 8.313
+    },
+    {
+      "name": "louis_cressy_good_time_song_only",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_song_only/source.wav",
+      "input_sha256": "b7916f3c1767206e86bce6b7a00a30f5efaedcdb519578cb929946552f885c4e",
+      "status": "done",
+      "outputs": {
+        "dialogue": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_song_only/dialogue.wav",
+          "sha256": "493049cda20f749c0d0d4b5343fbec8edb1155f01ddcaa5187c24853af4b4b34",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        },
+        "background": {
+          "path": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_song_only/background.wav",
+          "sha256": "c6eef1b9cc021baa2f83fc4c75a420c2690b7e23beed36731ae90a73e2f27269",
+          "frames": 326400,
+          "sample_rate": 48000,
+          "channels": 2,
+          "subtype": "PCM_16"
+        }
+      },
+      "wall_seconds": 7.398
+    }
+  ],
+  "checkpoints": [
+    {
+      "path": "~/.cache/torch/hub/checkpoints/955717e8-8726e21a.th",
+      "sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+      "bytes": 84141911
+    }
+  ]
+}

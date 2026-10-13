@@ -1,0 +1,486 @@
+{
+  "protocol": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "output_encoding": "IEEE float32 WAV",
+    "construction": "Source is exact sum of independently recorded dialogue and song stems; no model-derived or synthesized ground truth. Resample all to 48 kHz.",
+    "music": "MUSDB18 seven-second TEST excerpt release (actual containers 6.8s), streams 1+2+3+4 sum to background; stream 4 is singing reference. Do not use separately AAC-encoded mixture stream.",
+    "dialogue": "Two clean speech recordings of Barack Obama from existing benchmark sources, including source recording noise. They are the same speaker on two dates.",
+    "ratios": "20*log10(RMS(dialogue)/RMS(full song)) = -6, 0, +6 dB across all stereo samples. Set dialogue gain, then apply one common gain to source and every reference so mixture peak is 0.95. No independent per-stem normalization.",
+    "overlap": "Reference-energy mask, not human annotation: nonoverlapping 20 ms frames where dialogue AND isolated singing RMS exceed -35 dB relative to each stem's maximum frame RMS. No VAD, ASR, or learned model is run.",
+    "speech_text": "Existing official human transcripts. Existing sentence timestamps were previously aligned with ASR, not newly inferred or human verified. Each selected excerpt contains one complete transcript sentence.",
+    "song_only": "Zero dialogue reference and no overlap reference. Score background preservation and unwanted extracted-foreground energy; overlap SDR is undefined.",
+    "anime": "Original mixed scenes for manual comparison only. No independent ground truth; song-region hints are NOT used as speech/singing-overlap truth.",
+    "limitations": [
+      "Two songs and one English male speaker do not establish Japanese anime generalization.",
+      "AAC-origin stems and source videos are not lossless original recordings; generated WAV references are lossless copies of decoded signals.",
+      "No listening-based quality claim is made by this script.",
+      "MUSDB material has dataset-specific academic-use terms; local evaluation artifacts are not licensed for general redistribution by this script."
+    ]
+  },
+  "cases": [
+    {
+      "name": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "source": "data/evals/song_dialogue_20261013/inputs/anime_heroine_43p5_51p5/source.wav",
+      "duration_s": 8.0,
+      "refs": {},
+      "provenance": {
+        "original_path": "data/benchmarks/heroine_tarumono_pv/source.mp4",
+        "original_sha256": "681c104394a3f0ae8e8730f3cff3a3cc5ab1e1bd3b0cc0a60fbe3bf766c1b50c",
+        "source_document": "data/benchmarks/heroine_tarumono_pv/SOURCE.md",
+        "source_url": "https://www.youtube.com/watch?v=6EcRLo7zTNo",
+        "interval_seconds": [
+          43.5,
+          51.5
+        ],
+        "source_original_trim_offset": 8.5,
+        "license": "CC BY 3.0 (see existing source document)",
+        "attribution": "TVアニメ「ヒロインたるもの！」第2弾PV © HoneyWorks / ヒロインたるもの！製作委員会, via HoneyWorks OFFICIAL",
+        "references": "None; original mixed scene only"
+      },
+      "sha256": {
+        "source": "cff8e14654523c4b10d8dab54faf5348a3f0274df90163cb0a08f314bc210180"
+      }
+    },
+    {
+      "name": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "source": "data/evals/song_dialogue_20261013/inputs/anime_heroine_65_77/source.wav",
+      "duration_s": 12.0,
+      "refs": {},
+      "provenance": {
+        "original_path": "data/benchmarks/heroine_tarumono_pv/source.mp4",
+        "original_sha256": "681c104394a3f0ae8e8730f3cff3a3cc5ab1e1bd3b0cc0a60fbe3bf766c1b50c",
+        "source_document": "data/benchmarks/heroine_tarumono_pv/SOURCE.md",
+        "source_url": "https://www.youtube.com/watch?v=6EcRLo7zTNo",
+        "interval_seconds": [
+          65.0,
+          77.0
+        ],
+        "source_original_trim_offset": 8.5,
+        "license": "CC BY 3.0 (see existing source document)",
+        "attribution": "TVアニメ「ヒロインたるもの！」第2弾PV © HoneyWorks / ヒロインたるもの！製作委員会, via HoneyWorks OFFICIAL",
+        "references": "None; original mixed scene only"
+      },
+      "sha256": {
+        "source": "2dee6bd9219f508118fe7a8475f9a8bf60fe59f62198864325eb4f92b8c7ffc9"
+      }
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "source": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/ref_singing.wav",
+        "overlap": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/ref_overlap.jsonl",
+        "speech": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/ref_speech.jsonl"
+      },
+      "provenance": {
+        "song_title": "Cristina Vane - So Easy",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Cristina Vane - So Easy.stem.mp4",
+        "song_stems_sha256": "88fb67fce628c1146d7fb8873c147ac19c3a435f9fabd7c6fc26b8ae192eb65d",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20161231/source.mp4",
+        "speech_source_sha256": "1b9a3e883ee1b8f8d89e3113e07de20f3ba1959cb815d1e895129c5e076281b1",
+        "speech_source_document": "data/benchmarks/weekly_address_20161231/SOURCE.md",
+        "speech_source_interval_seconds": [
+          13.0,
+          19.8
+        ],
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "dialogue_song_ratio_db": -6,
+        "raw_speech_gain": 1.758950249201336,
+        "shared_gain": 1.186505692747887,
+        "overlap_seconds": 4.540000000000001,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/December/20161231_Weekly_Address_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "20a090d1a47e13cb66c067196a5f0824b6b9af4d4b9ccac8dfabde50ee5bea9a",
+        "dialogue": "f34cd6719957c32f0126841f91f0702eb9ba70338b28cf4686df22a6d641125f",
+        "background": "8b1ca90891f84e3d214241dfc2e075f7b64b33e97104e9290d892be221731372",
+        "singing": "114d74fbe3ce8d70835846b293bf546bcf111f64e3ea0156695f4fc4382d605c",
+        "overlap": "e87689beb925395a5163b089b925303f0bc7628295cbe7159e6e6352fb419b29",
+        "speech": "84daabb1ca6323d2883fea8af55b891d08453b2417c072233f5a9d6b07520948"
+      }
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "source": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/ref_singing.wav",
+        "overlap": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/ref_overlap.jsonl",
+        "speech": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/ref_speech.jsonl"
+      },
+      "provenance": {
+        "song_title": "Cristina Vane - So Easy",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Cristina Vane - So Easy.stem.mp4",
+        "song_stems_sha256": "88fb67fce628c1146d7fb8873c147ac19c3a435f9fabd7c6fc26b8ae192eb65d",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20161231/source.mp4",
+        "speech_source_sha256": "1b9a3e883ee1b8f8d89e3113e07de20f3ba1959cb815d1e895129c5e076281b1",
+        "speech_source_document": "data/benchmarks/weekly_address_20161231/SOURCE.md",
+        "speech_source_interval_seconds": [
+          13.0,
+          19.8
+        ],
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "dialogue_song_ratio_db": 0,
+        "raw_speech_gain": 3.5095671461365456,
+        "shared_gain": 0.6414744535476451,
+        "overlap_seconds": 4.540000000000001,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/December/20161231_Weekly_Address_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "ef60b25f9cb61663f9d021a337d3b58ccc3f6ab203661afa23f76c70a54e4a90",
+        "dialogue": "75dc4ba444b4d53e825eb2c86a9fbfb1b7d6a45ca2e3858d781a685749e31e18",
+        "background": "ffeac2b043aea168ec6837d90268200cfc4b81b709fd773671a69717ba1b0027",
+        "singing": "62d03b27bb6d775e6733e206a0ef2a37deb71b24e50df6746bf035c324685d8b",
+        "overlap": "e87689beb925395a5163b089b925303f0bc7628295cbe7159e6e6352fb419b29",
+        "speech": "84daabb1ca6323d2883fea8af55b891d08453b2417c072233f5a9d6b07520948"
+      }
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "source": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/ref_singing.wav",
+        "overlap": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/ref_overlap.jsonl",
+        "speech": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/ref_speech.jsonl"
+      },
+      "provenance": {
+        "song_title": "Cristina Vane - So Easy",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Cristina Vane - So Easy.stem.mp4",
+        "song_stems_sha256": "88fb67fce628c1146d7fb8873c147ac19c3a435f9fabd7c6fc26b8ae192eb65d",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20161231/source.mp4",
+        "speech_source_sha256": "1b9a3e883ee1b8f8d89e3113e07de20f3ba1959cb815d1e895129c5e076281b1",
+        "speech_source_document": "data/benchmarks/weekly_address_20161231/SOURCE.md",
+        "speech_source_interval_seconds": [
+          13.0,
+          19.8
+        ],
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "dialogue_song_ratio_db": 6,
+        "raw_speech_gain": 7.002507068539128,
+        "shared_gain": 0.3280236669054006,
+        "overlap_seconds": 4.540000000000001,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/December/20161231_Weekly_Address_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "af5f9c0737201241041792aaff1ee3988cb330b3eb90eb7cef51ea916968f719",
+        "dialogue": "ed30cee83a7df3e100cfe4ddf27801256884625ef56d23aa2bcd57d099da7b2e",
+        "background": "8d26f8da4a51fb6d94d98f64ff4f3512fd34290f566bc5ee018f2b48bed6d11b",
+        "singing": "943629b54b1681461093c9087306e0e0c95f8fece74260b1b0e05b5060b0cf4d",
+        "overlap": "e87689beb925395a5163b089b925303f0bc7628295cbe7159e6e6352fb419b29",
+        "speech": "84daabb1ca6323d2883fea8af55b891d08453b2417c072233f5a9d6b07520948"
+      }
+    },
+    {
+      "name": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "source": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_song_only/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_song_only/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_song_only/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_song_only/ref_singing.wav"
+      },
+      "provenance": {
+        "song_title": "Cristina Vane - So Easy",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Cristina Vane - So Easy.stem.mp4",
+        "song_stems_sha256": "88fb67fce628c1146d7fb8873c147ac19c3a435f9fabd7c6fc26b8ae192eb65d",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20161231/source.mp4",
+        "speech_source_sha256": "1b9a3e883ee1b8f8d89e3113e07de20f3ba1959cb815d1e895129c5e076281b1",
+        "speech_source_document": "data/benchmarks/weekly_address_20161231/SOURCE.md",
+        "speech_source_interval_seconds": null,
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "speech_present": false,
+        "shared_gain": 1.48341029105054,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/December/20161231_Weekly_Address_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "e709bd39fd073da8c4bf0552ac69e80b13931e2f918400e4095594533c15aef8",
+        "dialogue": "a73dad8b847203d9a241e68dade0de9046925abf658bb65cd20846ae61412961",
+        "background": "e709bd39fd073da8c4bf0552ac69e80b13931e2f918400e4095594533c15aef8",
+        "singing": "dd502f4902975c2ef5dd663818553894f551e28527e7e1d54d7a4dbb72e6226a"
+      }
+    },
+    {
+      "name": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "source": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/ref_singing.wav",
+        "overlap": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/ref_overlap.jsonl",
+        "speech": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/ref_speech.jsonl"
+      },
+      "provenance": {
+        "song_title": "Louis Cressy Band - Good Time",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Louis Cressy Band - Good Time.stem.mp4",
+        "song_stems_sha256": "0611a9d35d112f42c04b18d620f5e358363ffb03303dd5e64795617e43f24e6f",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20160702/source.mp4",
+        "speech_source_sha256": "8974bb44153a876fd4af926ebbfcf35569b7418a14f71867c71d4f980cb8a521",
+        "speech_source_document": "data/benchmarks/weekly_address_20160702/SOURCE.md",
+        "speech_source_interval_seconds": [
+          3.3,
+          10.1
+        ],
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "dialogue_song_ratio_db": -6,
+        "raw_speech_gain": 1.1590711085126413,
+        "shared_gain": 0.8608619651328107,
+        "overlap_seconds": 5.659999999999999,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/July/20160702_Weekly_Address_w_B_roll_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "1c7f939669a08a1e7daf0e99cea3fe970cc3f8ea58bc00ab4503aa23e71221e3",
+        "dialogue": "3eee5563fdfeed6fbcf62314e026b2c24232c6143ac4ebcad3e56fb100cd8755",
+        "background": "d7a143625cf8b894e8613e28d5c1d18066100e7cdf39d44450213e9fa82f19ff",
+        "singing": "c3bb86715da63f5347a93a435437bcc7522e5b7240f22eda4019afb7caa91091",
+        "overlap": "37b164e360a82eeba695b04ccf3edbe99515692ac9686bd36a13c1f8cd0cb015",
+        "speech": "89d8b7261c89c86ed84902a52cc55eccf0e85bfe41763c6aebc1ef830a85dc2c"
+      }
+    },
+    {
+      "name": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "source": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/ref_singing.wav",
+        "overlap": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/ref_overlap.jsonl",
+        "speech": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/ref_speech.jsonl"
+      },
+      "provenance": {
+        "song_title": "Louis Cressy Band - Good Time",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Louis Cressy Band - Good Time.stem.mp4",
+        "song_stems_sha256": "0611a9d35d112f42c04b18d620f5e358363ffb03303dd5e64795617e43f24e6f",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20160702/source.mp4",
+        "speech_source_sha256": "8974bb44153a876fd4af926ebbfcf35569b7418a14f71867c71d4f980cb8a521",
+        "speech_source_document": "data/benchmarks/weekly_address_20160702/SOURCE.md",
+        "speech_source_interval_seconds": [
+          3.3,
+          10.1
+        ],
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "dialogue_song_ratio_db": 0,
+        "raw_speech_gain": 2.3126509031844784,
+        "shared_gain": 0.4861698292228513,
+        "overlap_seconds": 5.659999999999999,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/July/20160702_Weekly_Address_w_B_roll_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "3b0aad6e94740756b06bd1ca40f7c3a330c044c29b2c830428a18213df099dfa",
+        "dialogue": "4b27b9dfc5763e121231eaea594d329f4445fd1f536416be8a069a8f96ed5354",
+        "background": "43e354b72871a5bb054921e8820252a740cb38846edf46385beee0195b2a6099",
+        "singing": "e8259be6a9a47a16db0fa854e77959d20f26f53b7c39378ce048d0eb899cbb46",
+        "overlap": "37b164e360a82eeba695b04ccf3edbe99515692ac9686bd36a13c1f8cd0cb015",
+        "speech": "89d8b7261c89c86ed84902a52cc55eccf0e85bfe41763c6aebc1ef830a85dc2c"
+      }
+    },
+    {
+      "name": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "source": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/ref_singing.wav",
+        "overlap": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/ref_overlap.jsonl",
+        "speech": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/ref_speech.jsonl"
+      },
+      "provenance": {
+        "song_title": "Louis Cressy Band - Good Time",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Louis Cressy Band - Good Time.stem.mp4",
+        "song_stems_sha256": "0611a9d35d112f42c04b18d620f5e358363ffb03303dd5e64795617e43f24e6f",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20160702/source.mp4",
+        "speech_source_sha256": "8974bb44153a876fd4af926ebbfcf35569b7418a14f71867c71d4f980cb8a521",
+        "speech_source_document": "data/benchmarks/weekly_address_20160702/SOURCE.md",
+        "speech_source_interval_seconds": [
+          3.3,
+          10.1
+        ],
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "dialogue_song_ratio_db": 6,
+        "raw_speech_gain": 4.614345194802732,
+        "shared_gain": 0.25926388588493116,
+        "overlap_seconds": 5.659999999999999,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/July/20160702_Weekly_Address_w_B_roll_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "8ad2fb38dc07f985c69e1fcdb2c50da307ce1e4f5e1ae13450cb6cf1a8d6915f",
+        "dialogue": "9de47b519eefdf9b94db3dfe855d38c0de74f0046ea6c12ab7d4516abe2492b4",
+        "background": "7ed01e1cba2366a74e13db37d503e78211b1ac581a23255e66d7da5aedc4cda9",
+        "singing": "8cad7fd990da1fdfac0f4957a3efe42f8c7f059e91341ba7fcb60175869383a1",
+        "overlap": "37b164e360a82eeba695b04ccf3edbe99515692ac9686bd36a13c1f8cd0cb015",
+        "speech": "89d8b7261c89c86ed84902a52cc55eccf0e85bfe41763c6aebc1ef830a85dc2c"
+      }
+    },
+    {
+      "name": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "source": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_song_only/source.wav",
+      "duration_s": 6.8,
+      "refs": {
+        "dialogue": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_song_only/ref_dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_song_only/ref_background.wav",
+        "singing": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_song_only/ref_singing.wav"
+      },
+      "provenance": {
+        "song_title": "Louis Cressy Band - Good Time",
+        "song_archive_url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+        "song_archive_sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3",
+        "song_archive_member": "test/Louis Cressy Band - Good Time.stem.mp4",
+        "song_stems_sha256": "0611a9d35d112f42c04b18d620f5e358363ffb03303dd5e64795617e43f24e6f",
+        "song_excerpt_seconds": [
+          0,
+          6.8
+        ],
+        "song_subset": "MUSDB18 test",
+        "song_license_url": "https://sigsep.github.io/datasets/musdb.html",
+        "song_original_recording_offset": "Chosen by upstream 7s excerpt release; not inferred from the full track",
+        "singing_ground_truth": "Recorded dataset vocal source (stream 4), no separation",
+        "speech_source_path": "data/benchmarks/weekly_address_20160702/source.mp4",
+        "speech_source_sha256": "8974bb44153a876fd4af926ebbfcf35569b7418a14f71867c71d4f980cb8a521",
+        "speech_source_document": "data/benchmarks/weekly_address_20160702/SOURCE.md",
+        "speech_source_interval_seconds": null,
+        "speech_original_trim_offset_seconds": 10,
+        "speech_attribution": "The White House (Obama administration), via National Archives",
+        "speech_license": "Public domain (see existing source document)",
+        "construction": "Decoded recorded song stems summed in float64; source=dialogue+song; shared final gain; serialized as float32 WAV",
+        "speech_present": false,
+        "shared_gain": 1.1007240035868038,
+        "speech_source_url": "https://obamawhitehouse.archives.gov/videos/2016/July/20160702_Weekly_Address_w_B_roll_HD.mp4",
+        "song_tracklist_url": "https://raw.githubusercontent.com/sigsep/website/master/content/datasets/assets/tracklist.csv",
+        "song_tracklist_terms": "DSD; Restricted (per upstream tracklist)"
+      },
+      "sha256": {
+        "source": "b7916f3c1767206e86bce6b7a00a30f5efaedcdb519578cb929946552f885c4e",
+        "dialogue": "a73dad8b847203d9a241e68dade0de9046925abf658bb65cd20846ae61412961",
+        "background": "b7916f3c1767206e86bce6b7a00a30f5efaedcdb519578cb929946552f885c4e",
+        "singing": "0c563f07e5fd5ad2e3ccc3518ac77f455fc3a4a520675174dfca4764e8041a84"
+      }
+    }
+  ],
+  "total_duration_s": 74.4
+}

@@ -1,23 +1,25 @@
 """Separation-stage metrics.
 
-Reference-free: vocal-vs-background energy ratio (a healthy separation leaves the background
-much quieter than the vocals in the vocal stem). Ground truth (when ref_vocals exists):
-SI-SDR of the produced vocals stem against the reference vocal stem.
+The loudness difference describes the mix balance, not separation quality. Legacy vocals
+SI-SDR applies only to all-vocals outputs. Explicit dialogue references and overlap intervals
+enable dialogue recovery, song preservation and leakage metrics for every separator.
 """
 from __future__ import annotations
 
 from app.media import ffmpeg
 
 from .base import Metric, MetricContext, missing
+from .dialogue import score as dialogue_score
 
 
 async def score(ctx: MetricContext) -> list[Metric]:
     vocals = ctx.path("audio/vocals.wav")
     background = ctx.path("audio/background.wav")
-    out: list[Metric] = []
+    out: list[Metric] = await dialogue_score(ctx)
 
     if not vocals.exists():
-        return [missing("separation.vocal_bg_ratio", "vocals.wav not found (separate did not run)")]
+        return out + [missing("separation.vocal_bg_lufs_gap",
+                              "vocals.wav not found (separate did not run)")]
 
     # --- reference-free: loudness gap between the two stems ---
     if background.exists():
@@ -25,9 +27,9 @@ async def score(ctx: MetricContext) -> list[Metric]:
         b = await ffmpeg.measure_loudness(background)
         out.append(
             Metric("separation.vocal_bg_lufs_gap", round(v - b, 1), "LU", "free",
-                   higher_is_better=True,
-                   note=f"vocals {v:.1f} vs background {b:.1f} LUFS; ~0 (passthrough) means no "
-                        "real separation happened")
+                   higher_is_better=None,
+                   note=f"foreground {v:.1f} vs background {b:.1f} LUFS; mix balance only, "
+                        "not a separation-quality metric")
         )
     else:
         out.append(missing("separation.vocal_bg_lufs_gap", "background.wav not found"))
@@ -38,6 +40,9 @@ async def score(ctx: MetricContext) -> list[Metric]:
 
 
 async def _si_sdr(ctx: MetricContext, vocals) -> Metric:
+    if getattr(ctx.project, "separation_target", "vocals") == "dialogue":
+        return missing("separation.si_sdr", "dialogue output is not an all-vocals stem; "
+                       "use overlap dialogue/background references", provenance="gt", unit="dB")
     if not ctx.case.has("ref_vocals"):
         return missing("separation.si_sdr", "no ref_vocals stem", provenance="gt", unit="dB")
     try:

@@ -131,6 +131,11 @@ Implementation sources: [SAM Audio setup and API](https://github.com/facebookres
 These integrations have automated adapter and pipeline tests; they are not a measured claim
 that either model cleanly separates every song/dialogue mixture.
 
+A [real-audio evaluation of Demucs, Bandit-v2 and MERL MRX](docs/SONG_DIALOGUE_EVALUATION.md)
+includes measured speech/song separation, model settings, reproduction commands, and listening
+comparisons. Bandit improved song preservation and reconstruction in the controlled mixtures,
+with more original-speech leakage than Demucs. SAM Audio and AudioShake were excluded from that run.
+
 ## Project layout
 
 ```
@@ -159,7 +164,7 @@ reference files:
 
 | stage | reference-free | ground truth (optional files) |
 |---|---|---|
-| separation | vocal-vs-background loudness gap | SI-SDR (`ref_vocals.wav`) |
+| separation | foreground/background loudness balance (not quality) | vocal SI-SDR; dialogue/song overlap metrics (below) |
 | transcribe | speech coverage, segments/min | WER / CER (`ref_transcript.jsonl`) |
 | translate | time-budget compliance, LLM judge (adequacy + fluency, via your Ollama) | chrF (`ref_translation.jsonl`) |
 | tts | degenerate-take rate, duration-clamp rate | *(round-trip WER / speaker-sim slots)* |
@@ -167,7 +172,8 @@ reference files:
 | lipsync | *(SyncNet slot — implemented once a live-action clip exists)* | — |
 
 Plus per-stage wall time, peak VRAM, and realtime factor on every run. Install the ground-truth
-extras with `uv pip install -e '.[bench]'` (jiwer, sacrebleu, soundfile); without them those
+extras with `uv sync --locked --inexact --extra dev --extra bench` from `server/`
+(jiwer, sacrebleu, soundfile); without them those
 metrics simply report "not computed" with a reason.
 
 ```bash
@@ -178,6 +184,39 @@ cd server && .venv/bin/python -m bench run moshi
 
 Add a case by dropping `data/benchmarks/<name>/source.mp4` and listing it in `cases.yaml`; add any
 of the ground-truth files next to it to unlock the GT metrics for that case.
+
+Compare separation without running translation, TTS, or creating a project:
+
+```bash
+cd server
+.venv/bin/python -m bench separate heroine_tarumono_pv \
+  --provider separation.demucs --provider separation.sam_audio \
+  --asr-provider asr.faster_whisper --output bench/results/dialogue-trial
+```
+
+Provider settings use the same configuration/environment as the app. `--options options.json`
+overrides them using an object keyed by provider ID. To include AudioShake, add
+`--provider separation.audioshake --allow-hosted`; hosted separation or ASR requires that
+explicit opt-in. Each run requires a new output directory and saves both stems, optional
+transcripts, timings, reference hashes and `results.json`. No model is selected implicitly.
+
+To measure overlapping speech and singing, place these optional references beside the case's
+`source.mp4` (or a native `source.wav` when no video exists):
+
+| File | Contents |
+|---|---|
+| `ref_dialogue.wav` | Isolated spoken dialogue |
+| `ref_background.wav` | Singing, instruments and effects, without dialogue |
+| `ref_singing.wav` | Isolated singing at its original mixture gain |
+| `ref_overlap.jsonl` | Overlap intervals, e.g. `{"start":12.4,"end":16.8}` per line |
+| `ref_speech.jsonl` | Speech-only transcript, e.g. `{"start":12.6,"end":14.1,"text":"spoken words"}` per line |
+
+Reference WAVs must share the full source timeline, sample rate, channel layout and gain
+(video ingestion produces 48 kHz stereo). Scores do not crop, normalize or align away errors.
+Metrics include gain-sensitive dialogue/background SDR, projected dialogue leakage, singing
+gain error, and overlap WER/CER when ASR runs. Text scoring selects utterances by midpoint;
+annotate boundaries accordingly. Missing/invalid references yield null scores with reasons.
+Synthetic tests verify failure detection and routing; listening to real output remains necessary.
 
 ## License
 

@@ -1,0 +1,4148 @@
+{
+  "protocol": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "output_encoding": "IEEE float32 WAV",
+    "construction": "Source is exact sum of independently recorded dialogue and song stems; no model-derived or synthesized ground truth. Resample all to 48 kHz.",
+    "music": "MUSDB18 seven-second TEST excerpt release (actual containers 6.8s), streams 1+2+3+4 sum to background; stream 4 is singing reference. Do not use separately AAC-encoded mixture stream.",
+    "dialogue": "Two clean speech recordings of Barack Obama from existing benchmark sources, including source recording noise. They are the same speaker on two dates.",
+    "ratios": "20*log10(RMS(dialogue)/RMS(full song)) = -6, 0, +6 dB across all stereo samples. Set dialogue gain, then apply one common gain to source and every reference so mixture peak is 0.95. No independent per-stem normalization.",
+    "overlap": "Reference-energy mask, not human annotation: nonoverlapping 20 ms frames where dialogue AND isolated singing RMS exceed -35 dB relative to each stem's maximum frame RMS. No VAD, ASR, or learned model is run.",
+    "speech_text": "Existing official human transcripts. Existing sentence timestamps were previously aligned with ASR, not newly inferred or human verified. Each selected excerpt contains one complete transcript sentence.",
+    "song_only": "Zero dialogue reference and no overlap reference. Score background preservation and unwanted extracted-foreground energy; overlap SDR is undefined.",
+    "anime": "Original mixed scenes for manual comparison only. No independent ground truth; song-region hints are NOT used as speech/singing-overlap truth.",
+    "limitations": [
+      "Two songs and one English male speaker do not establish Japanese anime generalization.",
+      "AAC-origin stems and source videos are not lossless original recordings; generated WAV references are lossless copies of decoded signals.",
+      "No listening-based quality claim is made by this script.",
+      "MUSDB material has dataset-specific academic-use terms; local evaluation artifacts are not licensed for general redistribution by this script."
+    ]
+  },
+  "summary": {
+    "bandit_v2": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.40379807353019714,
+          "min": 0.1868961602449417,
+          "max": 0.7670672535896301,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.9153638482093811,
+          "min": 0.8065258860588074,
+          "max": 0.9541840553283691,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -3.283143468862881,
+          "min": -8.268181900378615,
+          "max": -1.036644143245761,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 12.76122123940064,
+          "min": 8.977859318652202,
+          "max": 17.216970013871695,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": 13.258392049239223,
+          "min": 7.166425955969217,
+          "max": 18.31331878507925,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.919388910156167,
+          "min": 0.8492151732272004,
+          "max": 0.971360807078794,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -0.7303454973935974,
+          "min": -1.4196450948787678,
+          "max": -0.25238847253648783,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 0.08061108984383303,
+          "min": 0.02863919292120598,
+          "max": 0.15078482677279959,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 35.572501966285984,
+          "min": 33.955483119418915,
+          "max": 37.56455243619343,
+          "n": 6
+        },
+        "separation.overlap_background_dialogue_leakage": {
+          "median": -25.412055000000002,
+          "min": -37.71157,
+          "max": -13.01946,
+          "n": 6
+        },
+        "separation.overlap_background_sdr": {
+          "median": 11.837045,
+          "min": 8.38415,
+          "max": 15.91879,
+          "n": 6
+        },
+        "separation.overlap_dialogue_sdr": {
+          "median": 13.345545,
+          "min": 7.19304,
+          "max": 18.50285,
+          "n": 6
+        },
+        "separation.overlap_singing_gain_error": {
+          "median": 0.09906999999999999,
+          "min": 0.04127,
+          "max": 0.19121,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.7628719210624695,
+          "min": 0.6807369589805603,
+          "max": 0.8450068831443787,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.5687104612588882,
+          "min": 0.3468051254749298,
+          "max": 0.7906157970428467,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -8.900084067033745,
+          "min": -12.284077808493805,
+          "max": -5.516090325573685,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 27.899044248748957,
+          "min": 22.63214270736387,
+          "max": 33.165945790134046,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.907727837562561,
+          "min": 0.865581750869751,
+          "max": 0.9498739242553711,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.1019213288964238,
+          "min": 0.00016056298045441508,
+          "max": 0.2036820948123932,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -60.01666616433993,
+          "min": -93.76978446305813,
+          "max": -26.263547865621728,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 37.71736574172871,
+          "min": 25.904814521907795,
+          "max": 49.52991696154963,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 0.9896042247124542,
+          "min": 0.9778916016773005,
+          "max": 1.001316847747608,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": -0.09137760172651577,
+          "min": -0.1941856732154087,
+          "max": 0.011430469762377165,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 0.011712623035153746,
+          "min": 0.0013168477476079854,
+          "max": 0.022108398322699507,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 45.20295096378521,
+          "min": 40.865892359229896,
+          "max": 49.54000956834054,
+          "n": 2
+        }
+      }
+    },
+    "bandit_v2_residual": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.402875080704689,
+          "min": 0.18746227025985718,
+          "max": 0.7691932320594788,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.9153638482093811,
+          "min": 0.8065258860588074,
+          "max": 0.9541840553283691,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -3.283143468862881,
+          "min": -8.268181900378615,
+          "max": -1.036644143245761,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 12.739872371168573,
+          "min": 8.974531136590967,
+          "max": 17.23879277087534,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": 13.258392049239223,
+          "min": 7.166425955969217,
+          "max": 18.31331878507925,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.9203836566369759,
+          "min": 0.8561485396563806,
+          "max": 0.9697400893271363,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -0.7206961765997058,
+          "min": -1.3490175953207793,
+          "max": -0.26689300326202414,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 0.07961634336302409,
+          "min": 0.03025991067286371,
+          "max": 0.1438514603436194,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 6
+        },
+        "separation.overlap_background_dialogue_leakage": {
+          "median": -25.309739999999998,
+          "min": -37.69953,
+          "max": -12.95621,
+          "n": 6
+        },
+        "separation.overlap_background_sdr": {
+          "median": 11.81536,
+          "min": 8.38165,
+          "max": 15.93769,
+          "n": 6
+        },
+        "separation.overlap_dialogue_sdr": {
+          "median": 13.345545,
+          "min": 7.19304,
+          "max": 18.50285,
+          "n": 6
+        },
+        "separation.overlap_singing_gain_error": {
+          "median": 0.09792000000000001,
+          "min": 0.04223,
+          "max": 0.19621,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.8107068538665771,
+          "min": 0.6900197863578796,
+          "max": 0.9313939213752747,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.5687104612588882,
+          "min": 0.3468051254749298,
+          "max": 0.7906157970428467,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -8.900084067033745,
+          "min": -12.284077808493805,
+          "max": -5.516090325573685,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.911313384771347,
+          "min": 0.8726353049278259,
+          "max": 0.9499914646148682,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.1019213288964238,
+          "min": 0.00016056298045441508,
+          "max": 0.2036820948123932,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -60.01666616433993,
+          "min": -93.76978446305813,
+          "max": -26.263547865621728,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 60.016657819256025,
+          "min": 26.26354786950392,
+          "max": 93.76976776900813,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 0.9905112222120335,
+          "min": 0.9810247723938659,
+          "max": 0.9999976720302011,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": -0.08321036899362479,
+          "min": -0.16640051747495893,
+          "max": -2.022051229065205e-05,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 0.00948877778796653,
+          "min": 2.327969798932017e-06,
+          "max": 0.018975227606134126,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      }
+    },
+    "demucs_htdemucs": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.3566741943359375,
+          "min": 0.160186767578125,
+          "max": 0.685089111328125,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.9178314208984375,
+          "min": 0.80377197265625,
+          "max": 0.94744873046875,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -2.353531183514499,
+          "min": -4.996062859041445,
+          "max": -0.7274029859562338,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 6.22962723607216,
+          "min": 5.543086964831301,
+          "max": 7.084486140185794,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": 6.453279202636508,
+          "min": 0.049603660378547965,
+          "max": 12.44176588137628,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.08512214816099933,
+          "min": 0.021902033463090147,
+          "max": 0.20187004113011703,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -24.10712444592817,
+          "min": -33.190311236711935,
+          "max": -13.898562569842845,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 0.9148778518390006,
+          "min": 0.7981299588698829,
+          "max": 0.9780979665369098,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 32.62548514494974,
+          "min": 28.731278828810723,
+          "max": 36.15251639569585,
+          "n": 6
+        },
+        "separation.overlap_background_dialogue_leakage": {
+          "median": -30.00669,
+          "min": -48.27736,
+          "max": -20.80835,
+          "n": 6
+        },
+        "separation.overlap_background_sdr": {
+          "median": 6.046545,
+          "min": 5.42183,
+          "max": 6.69159,
+          "n": 6
+        },
+        "separation.overlap_dialogue_sdr": {
+          "median": 7.26596,
+          "min": 1.43044,
+          "max": 12.79715,
+          "n": 6
+        },
+        "separation.overlap_singing_gain_error": {
+          "median": 0.91787,
+          "min": 0.79649,
+          "max": 0.98134,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.5783843994140625,
+          "min": 0.5628662109375,
+          "max": 0.593902587890625,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.7377166748046875,
+          "min": 0.60601806640625,
+          "max": 0.869415283203125,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -1.7072768744571976,
+          "min": -1.8342839038146153,
+          "max": -1.5802698450997796,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 34.37708114854519,
+          "min": 31.13891427871137,
+          "max": 37.615248018379006,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.844329833984375,
+          "min": 0.815765380859375,
+          "max": 0.872894287109375,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.3169708251953125,
+          "min": 0.310943603515625,
+          "max": 0.322998046875,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -6.875335464417169,
+          "min": -7.4300624242882485,
+          "max": -6.320608504546091,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 6.835530631295606,
+          "min": 6.311104963023604,
+          "max": 7.359956299567609,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 0.06698790059511574,
+          "min": 0.027125591213363835,
+          "max": 0.10685020997686764,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": -25.378454074588063,
+          "min": -31.332415748285115,
+          "max": -19.424492400891012,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 0.9330120994048843,
+          "min": 0.8931497900231323,
+          "max": 0.9728744087866361,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 29.913958295141477,
+          "min": 27.90072504307185,
+          "max": 31.927191547211102,
+          "n": 2
+        }
+      }
+    },
+    "keep_entire_mix": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.949999988079071,
+          "min": 0.949999988079071,
+          "max": 0.949999988079071,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -217.58074670808256,
+          "min": -220.93924290591718,
+          "max": -215.77194996435173,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 6.353370261527728e-10,
+          "min": -6.000000000728983,
+          "max": 6.000000002021929,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": 0.0,
+          "min": -0.0,
+          "max": -0.0,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.9999999999111036,
+          "min": 0.9999999991264859,
+          "max": 1.0000000001725484,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -7.721442349755233e-10,
+          "min": -7.587247506647857e-09,
+          "max": 1.4987365331835522e-09,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 1.610583333366833e-10,
+          "min": 2.822453382123058e-11,
+          "max": 8.735141499016663e-10,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.812225341796875,
+          "min": 0.691314697265625,
+          "max": 0.933135986328125,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -220.14799490621087,
+          "min": -223.3297858718103,
+          "max": -216.96620394061145,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.949999988079071,
+          "min": 0.949999988079071,
+          "max": 0.949999988079071,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -221.76147953938386,
+          "min": -221.89695553510626,
+          "max": -221.62600354366145,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 1.0000000000000289,
+          "min": 1.000000000000027,
+          "max": 1.0000000000000304,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": 2.4976081383729776e-13,
+          "min": 2.352959018389989e-13,
+          "max": 2.6422572583559664e-13,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 2.8754776337791554e-14,
+          "min": 2.708944180085382e-14,
+          "max": 3.042011087472929e-14,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      }
+    },
+    "mrx": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.37096107006073,
+          "min": 0.1867784857749939,
+          "max": 0.7505332231521606,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.9302259087562561,
+          "min": 0.8126376271247864,
+          "max": 0.9684032797813416,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -3.4551693881365497,
+          "min": -12.1843819138045,
+          "max": -1.1178827601354255,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 9.140806483339102,
+          "min": 7.0998421507600105,
+          "max": 12.16169629771336,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": 10.55272157921182,
+          "min": 2.3276813366335154,
+          "max": 15.032590293318119,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.8077168968830292,
+          "min": 0.7167795218364766,
+          "max": 0.9249724186637537,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -1.8594907330820805,
+          "min": -2.8922882164850163,
+          "max": -0.6774243419917393,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 0.19228310311697083,
+          "min": 0.07502758133624632,
+          "max": 0.28322047816352336,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 22.40803736573013,
+          "min": 20.5914802625267,
+          "max": 24.160100513509803,
+          "n": 6
+        },
+        "separation.overlap_background_dialogue_leakage": {
+          "median": -20.37826,
+          "min": -28.43029,
+          "max": -4.73842,
+          "n": 6
+        },
+        "separation.overlap_background_sdr": {
+          "median": 8.386035,
+          "min": 6.49064,
+          "max": 10.90636,
+          "n": 6
+        },
+        "separation.overlap_dialogue_sdr": {
+          "median": 10.620674999999999,
+          "min": 2.33349,
+          "max": 15.15442,
+          "n": 6
+        },
+        "separation.overlap_singing_gain_error": {
+          "median": 0.23567499999999997,
+          "min": 0.07992,
+          "max": 0.30032,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.7715506255626678,
+          "min": 0.6583577394485474,
+          "max": 0.8847435116767883,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.5643527954816818,
+          "min": 0.33239051699638367,
+          "max": 0.79631507396698,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -10.293964784588141,
+          "min": -10.876030222606019,
+          "max": -9.711899346570263,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 18.304995182119793,
+          "min": 16.700152013763375,
+          "max": 19.90983835047621,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.9150458574295044,
+          "min": 0.9044974446296692,
+          "max": 0.9255942702293396,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.005182524211704731,
+          "min": 0.004751197062432766,
+          "max": 0.005613851360976696,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -55.894934392947036,
+          "min": -56.23136557558127,
+          "max": -55.55850321031281,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 27.421959285939263,
+          "min": 27.188395492389745,
+          "max": 27.65552307948878,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 0.9691978356616886,
+          "min": 0.9640479709219913,
+          "max": 0.974347700401386,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": -0.2718739061754699,
+          "min": -0.31802710226770936,
+          "max": -0.2257207100832305,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 0.030802164338311344,
+          "min": 0.025652299598614037,
+          "max": 0.03595202907800865,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 27.446024075623445,
+          "min": 27.2207256390588,
+          "max": 27.67132251218809,
+          "n": 2
+        }
+      }
+    },
+    "mrx_residual": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.3793952763080597,
+          "min": 0.19037869572639465,
+          "max": 0.773446798324585,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.9302259087562561,
+          "min": 0.8126376271247864,
+          "max": 0.9684032797813416,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -3.4551693881365497,
+          "min": -12.1843819138045,
+          "max": -1.1178827601354255,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 9.259136558672758,
+          "min": 7.083891883264759,
+          "max": 12.045553478277526,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": 10.55272157921182,
+          "min": 2.3276813366335154,
+          "max": 15.032590293318119,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.8303506193135848,
+          "min": 0.7485549323516074,
+          "max": 0.9695317195762114,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -1.6167948159819334,
+          "min": -2.515526473103974,
+          "max": -0.2687595561187203,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 0.16964938068641522,
+          "min": 0.030468280423788574,
+          "max": 0.2514450676483926,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 6
+        },
+        "separation.overlap_background_dialogue_leakage": {
+          "median": -20.94059,
+          "min": -30.31438,
+          "max": -3.85151,
+          "n": 6
+        },
+        "separation.overlap_background_sdr": {
+          "median": 8.31752,
+          "min": 6.46486,
+          "max": 10.72463,
+          "n": 6
+        },
+        "separation.overlap_dialogue_sdr": {
+          "median": 10.620674999999999,
+          "min": 2.33349,
+          "max": 15.15442,
+          "n": 6
+        },
+        "separation.overlap_singing_gain_error": {
+          "median": 0.204205,
+          "min": 0.03217,
+          "max": 0.30247,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.8083699643611908,
+          "min": 0.6836039423942566,
+          "max": 0.933135986328125,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.5643527954816818,
+          "min": 0.33239051699638367,
+          "max": 0.79631507396698,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -10.293964784588141,
+          "min": -10.876030222606019,
+          "max": -9.711899346570263,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.9501273334026337,
+          "min": 0.9500037431716919,
+          "max": 0.9502509236335754,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.005182524211704731,
+          "min": 0.004751197062432766,
+          "max": 0.005613851360976696,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": -55.894934392947036,
+          "min": -56.23136557558127,
+          "max": -55.55850321031281,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 55.89493434456032,
+          "min": 55.55850311879442,
+          "max": 56.23136557032622,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 0.9999204834746975,
+          "min": 0.9998461914288782,
+          "max": 0.9999947755205169,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": -0.0006907231984077375,
+          "min": -0.001336067026066637,
+          "max": -4.537937074883798e-05,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 7.951652530246989e-05,
+          "min": 5.22447948314575e-06,
+          "max": 0.00015380857112179402,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      }
+    },
+    "no_separation": {
+      "completed_cases": 10,
+      "controlled_overlap": {
+        "background_peak": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 6
+        },
+        "dialogue_peak": {
+          "median": 0.949999988079071,
+          "min": 0.949999988079071,
+          "max": 0.949999988079071,
+          "n": 6
+        },
+        "extracted_energy_vs_input_db": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 6
+        },
+        "full_background_sdr_db": {
+          "median": 0.0,
+          "min": -0.0,
+          "max": -0.0,
+          "n": 6
+        },
+        "full_dialogue_sdr_db": {
+          "median": -1.8630878971283484e-09,
+          "min": -6.0000000023262725,
+          "max": 6.000000000144789,
+          "n": 6
+        },
+        "full_singing_gain": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 6
+        },
+        "full_singing_gain_db": {
+          "median": -120.0,
+          "min": -120.0,
+          "max": -120.0,
+          "n": 6
+        },
+        "full_singing_gain_error": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 6
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 6
+        }
+      },
+      "original_anime": {
+        "background_peak": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.812225341796875,
+          "min": 0.691314697265625,
+          "max": 0.933135986328125,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      },
+      "song_only": {
+        "background_peak": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "dialogue_peak": {
+          "median": 0.949999988079071,
+          "min": 0.949999988079071,
+          "max": 0.949999988079071,
+          "n": 2
+        },
+        "extracted_energy_vs_input_db": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "full_background_sdr_db": {
+          "median": 0.0,
+          "min": -0.0,
+          "max": -0.0,
+          "n": 2
+        },
+        "full_singing_gain": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 2
+        },
+        "full_singing_gain_db": {
+          "median": -120.0,
+          "min": -120.0,
+          "max": -120.0,
+          "n": 2
+        },
+        "full_singing_gain_error": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2
+        },
+        "mixture_consistency_sdr_db": {
+          "median": 120.0,
+          "min": 120.0,
+          "max": 120.0,
+          "n": 2
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 8.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_43p5_51p5/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_43p5_51p5/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 37.615248018379006,
+        "extracted_energy_vs_input_db": -1.5802698450997796,
+        "dialogue_peak": 0.60601806640625,
+        "background_peak": 0.593902587890625
+      }
+    },
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 8.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_43p5_51p5/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_43p5_51p5/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 16.700152013763375,
+        "extracted_energy_vs_input_db": -10.876030222606019,
+        "dialogue_peak": 0.33239051699638367,
+        "background_peak": 0.6583577394485474
+      }
+    },
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 8.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_43p5_51p5/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_43p5_51p5/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -10.876030222606019,
+        "dialogue_peak": 0.33239051699638367,
+        "background_peak": 0.6836039423942566
+      }
+    },
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 8.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 33.165945790134046,
+        "extracted_energy_vs_input_db": -12.284077808493805,
+        "dialogue_peak": 0.3468051254749298,
+        "background_peak": 0.6807369589805603
+      }
+    },
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 8.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -12.284077808493805,
+        "dialogue_peak": 0.3468051254749298,
+        "background_peak": 0.6900197863578796
+      }
+    },
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.691314697265625,
+        "background_peak": 0.0
+      }
+    },
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "kind": "original_anime",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -216.96620394061145,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.691314697265625
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 12.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_65_77/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/anime_heroine_65_77/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 31.13891427871137,
+        "extracted_energy_vs_input_db": -1.8342839038146153,
+        "dialogue_peak": 0.869415283203125,
+        "background_peak": 0.5628662109375
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 12.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_65_77/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_65_77/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 19.90983835047621,
+        "extracted_energy_vs_input_db": -9.711899346570263,
+        "dialogue_peak": 0.79631507396698,
+        "background_peak": 0.8847435116767883
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 12.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_65_77/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/anime_heroine_65_77/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -9.711899346570263,
+        "dialogue_peak": 0.79631507396698,
+        "background_peak": 0.933135986328125
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 12.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 22.63214270736387,
+        "extracted_energy_vs_input_db": -5.516090325573685,
+        "dialogue_peak": 0.7906157970428467,
+        "background_peak": 0.8450068831443787
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 12.0,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -5.516090325573685,
+        "dialogue_peak": 0.7906157970428467,
+        "background_peak": 0.9313939213752747
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.933135986328125,
+        "background_peak": 0.0
+      }
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "kind": "original_anime",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -223.3297858718103,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.933135986328125
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_minus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 32.20894625386486,
+        "extracted_energy_vs_input_db": -4.208809979431467,
+        "dialogue_peak": 0.90826416015625,
+        "background_peak": 0.639495849609375,
+        "full_dialogue_sdr_db": 0.049603660378547965,
+        "full_background_sdr_db": 6.06501894275442,
+        "full_singing_gain": 0.02306195276556971,
+        "full_singing_gain_error": 0.9769380472344303,
+        "full_singing_gain_db": -32.742078433970306,
+        "separation.overlap_dialogue_sdr": 1.43044,
+        "separation.overlap_background_sdr": 6.10571,
+        "separation.overlap_background_dialogue_leakage": -27.25272,
+        "separation.overlap_singing_gain_error": 0.97776,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 1.43044,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 6.10571,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -27.25272,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.97776,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_minus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_minus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 22.681825166146513,
+        "extracted_energy_vs_input_db": -8.290839732956881,
+        "dialogue_peak": 0.8240237832069397,
+        "background_peak": 0.7505332231521606,
+        "full_dialogue_sdr_db": 6.045553479536777,
+        "full_background_sdr_db": 12.16169629771336,
+        "full_singing_gain": 0.9249724186637537,
+        "full_singing_gain_error": 0.07502758133624632,
+        "full_singing_gain_db": -0.6774243419917393,
+        "separation.overlap_dialogue_sdr": 6.07723,
+        "separation.overlap_background_sdr": 10.90636,
+        "separation.overlap_background_dialogue_leakage": -11.8285,
+        "separation.overlap_singing_gain_error": 0.0939,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 6.07723,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 10.90636,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -11.8285,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.0939,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_minus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_minus6db/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -8.290839732956881,
+        "dialogue_peak": 0.8240237832069397,
+        "background_peak": 0.773446798324585,
+        "full_dialogue_sdr_db": 6.045553479536777,
+        "full_background_sdr_db": 12.045553478277526,
+        "full_singing_gain": 0.9532853656101271,
+        "full_singing_gain_error": 0.04671463438987289,
+        "full_singing_gain_db": -0.4155414802377264,
+        "separation.overlap_dialogue_sdr": 6.07723,
+        "separation.overlap_background_sdr": 10.72463,
+        "separation.overlap_background_dialogue_leakage": -11.91353,
+        "separation.overlap_singing_gain_error": 0.06416,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 6.07723,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 10.72463,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -11.91353,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.06416,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 35.90504097287258,
+        "extracted_energy_vs_input_db": -7.409931136634719,
+        "dialogue_peak": 0.8578798770904541,
+        "background_peak": 0.7670672535896301,
+        "full_dialogue_sdr_db": 11.238792765417976,
+        "full_background_sdr_db": 17.216970013871695,
+        "full_singing_gain": 0.971360807078794,
+        "full_singing_gain_error": 0.02863919292120598,
+        "full_singing_gain_db": -0.25238847253648783,
+        "separation.overlap_dialogue_sdr": 11.2903,
+        "separation.overlap_background_sdr": 15.91879,
+        "separation.overlap_background_dialogue_leakage": -21.5258,
+        "separation.overlap_singing_gain_error": 0.04127,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 11.2903,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 15.91879,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -21.5258,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.04127,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -7.409931136634719,
+        "dialogue_peak": 0.8578798770904541,
+        "background_peak": 0.7691932320594788,
+        "full_dialogue_sdr_db": 11.238792765417976,
+        "full_background_sdr_db": 17.23879277087534,
+        "full_singing_gain": 0.9697400893271363,
+        "full_singing_gain_error": 0.03025991067286371,
+        "full_singing_gain_db": -0.26689300326202414,
+        "separation.overlap_dialogue_sdr": 11.2903,
+        "separation.overlap_background_sdr": 15.93769,
+        "separation.overlap_background_dialogue_leakage": -21.54692,
+        "separation.overlap_singing_gain_error": 0.04223,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 11.2903,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 15.93769,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -21.54692,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.04223,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": -5.999999998943296,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -220.93924290591718,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": -0.0,
+        "full_background_sdr_db": 6.000000001061004,
+        "full_singing_gain": 0.9999999998504318,
+        "full_singing_gain_error": 1.4956824667677893e-10,
+        "full_singing_gain_db": -1.2991332840905442e-09
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus0db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 34.03972201485102,
+        "extracted_energy_vs_input_db": -2.113807617407319,
+        "dialogue_peak": 0.941070556640625,
+        "background_peak": 0.33087158203125,
+        "full_dialogue_sdr_db": 5.853813480451347,
+        "full_background_sdr_db": 5.845845733729423,
+        "full_singing_gain": 0.021902033463090147,
+        "full_singing_gain_error": 0.9780979665369098,
+        "full_singing_gain_db": -33.190311236711935,
+        "separation.overlap_dialogue_sdr": 7.16999,
+        "separation.overlap_background_sdr": 5.81526,
+        "separation.overlap_background_dialogue_leakage": -37.77734,
+        "separation.overlap_singing_gain_error": 0.98134,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 7.16999,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 5.81526,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -37.77734,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.98134,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus0db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus0db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 22.134249565313752,
+        "extracted_energy_vs_input_db": -3.3334782305027537,
+        "dialogue_peak": 0.9199845194816589,
+        "background_peak": 0.37107279896736145,
+        "full_dialogue_sdr_db": 11.619760331220066,
+        "full_background_sdr_db": 11.38802408673859,
+        "full_singing_gain": 0.8342079338929947,
+        "full_singing_gain_error": 0.16579206610700525,
+        "full_singing_gain_db": -1.5745136806078162,
+        "separation.overlap_dialogue_sdr": 11.69554,
+        "separation.overlap_background_sdr": 10.16976,
+        "separation.overlap_background_dialogue_leakage": -22.33264,
+        "separation.overlap_singing_gain_error": 0.22032,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 11.69554,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 10.16976,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -22.33264,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.22032,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus0db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus0db/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -3.3334782305027537,
+        "dialogue_peak": 0.9199845194816589,
+        "background_peak": 0.37878960371017456,
+        "full_dialogue_sdr_db": 11.619760331220066,
+        "full_background_sdr_db": 11.619760340518335,
+        "full_singing_gain": 0.8482790122928213,
+        "full_singing_gain_error": 0.15172098770717868,
+        "full_singing_gain_db": -1.4292255593695784,
+        "separation.overlap_dialogue_sdr": 11.69554,
+        "separation.overlap_background_sdr": 10.34293,
+        "separation.overlap_background_dialogue_leakage": -23.29182,
+        "separation.overlap_singing_gain_error": 0.2096,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 11.69554,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 10.34293,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -23.29182,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.2096,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 35.46725512267958,
+        "extracted_energy_vs_input_db": -3.15477472079621,
+        "dialogue_peak": 0.9327673316001892,
+        "background_peak": 0.4135628044605255,
+        "full_dialogue_sdr_db": 15.342178466485247,
+        "full_background_sdr_db": 15.296085434659531,
+        "full_singing_gain": 0.9274117123671302,
+        "full_singing_gain_error": 0.07258828763286984,
+        "full_singing_gain_db": -0.6545484732188906,
+        "separation.overlap_dialogue_sdr": 15.45833,
+        "separation.overlap_background_sdr": 14.06132,
+        "separation.overlap_background_dialogue_leakage": -30.55653,
+        "separation.overlap_singing_gain_error": 0.10253,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 15.45833,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 14.06132,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -30.55653,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.10253,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -3.15477472079621,
+        "dialogue_peak": 0.9327673316001892,
+        "background_peak": 0.4113176465034485,
+        "full_dialogue_sdr_db": 15.342178466485247,
+        "full_background_sdr_db": 15.342178478877749,
+        "full_singing_gain": 0.9241864753482777,
+        "full_singing_gain_error": 0.07581352465172231,
+        "full_singing_gain_db": -0.6848078257293218,
+        "separation.overlap_dialogue_sdr": 15.45833,
+        "separation.overlap_background_sdr": 14.10572,
+        "separation.overlap_background_dialogue_leakage": -30.74861,
+        "separation.overlap_singing_gain_error": 0.10576,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 15.45833,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 14.10572,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -30.74861,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.10576,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": -3.501299450699625e-09,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -217.63670928100836,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": -0.0,
+        "full_background_sdr_db": -7.025222026019145e-10,
+        "full_singing_gain": 1.0000000001725484,
+        "full_singing_gain_error": 1.7254841999658765e-10,
+        "full_singing_gain_db": 1.4987365331835522e-09
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_speech_plus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 36.15251639569585,
+        "extracted_energy_vs_input_db": -0.7274029859562338,
+        "dialogue_peak": 0.94744873046875,
+        "background_peak": 0.160186767578125,
+        "full_dialogue_sdr_db": 11.566351582254963,
+        "full_background_sdr_db": 5.543086964831301,
+        "full_singing_gain": 0.027141931083703094,
+        "full_singing_gain_error": 0.9728580689162969,
+        "full_singing_gain_db": -31.327185131195975,
+        "separation.overlap_dialogue_sdr": 12.79715,
+        "separation.overlap_background_sdr": 5.42183,
+        "separation.overlap_background_dialogue_leakage": -48.27736,
+        "separation.overlap_singing_gain_error": 0.97881,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 12.79715,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 5.42183,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -48.27736,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.97881,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 24.160100513509803,
+        "extracted_energy_vs_input_db": -1.1178827601354255,
+        "dialogue_peak": 0.9404672980308533,
+        "background_peak": 0.1867784857749939,
+        "full_dialogue_sdr_db": 15.032590293318119,
+        "full_background_sdr_db": 9.100066320480293,
+        "full_singing_gain": 0.7812258598730636,
+        "full_singing_gain_error": 0.2187741401269364,
+        "full_singing_gain_db": -2.1444677855563445,
+        "separation.overlap_dialogue_sdr": 15.15442,
+        "separation.overlap_background_sdr": 7.91115,
+        "separation.overlap_background_dialogue_leakage": -28.43029,
+        "separation.overlap_singing_gain_error": 0.30032,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 15.15442,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 7.91115,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -28.43029,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.30032,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_speech_plus6db/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -1.1178827601354255,
+        "dialogue_peak": 0.9404672980308533,
+        "background_peak": 0.19037869572639465,
+        "full_dialogue_sdr_db": 15.032590293318119,
+        "full_background_sdr_db": 9.032590290274285,
+        "full_singing_gain": 0.7811522486674313,
+        "full_singing_gain_error": 0.21884775133256873,
+        "full_singing_gain_db": -2.145286254280689,
+        "separation.overlap_dialogue_sdr": 15.15442,
+        "separation.overlap_background_sdr": 7.80181,
+        "separation.overlap_background_dialogue_leakage": -30.31438,
+        "separation.overlap_singing_gain_error": 0.30247,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 15.15442,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 7.80181,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -30.31438,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.30247,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 37.56455243619343,
+        "extracted_energy_vs_input_db": -1.036644143245761,
+        "dialogue_peak": 0.9541840553283691,
+        "background_peak": 0.1868961602449417,
+        "full_dialogue_sdr_db": 18.31331878507925,
+        "full_background_sdr_db": 12.320091024767274,
+        "full_singing_gain": 0.863216495254585,
+        "full_singing_gain_error": 0.136783504745415,
+        "full_singing_gain_db": -1.2776053857430283,
+        "separation.overlap_dialogue_sdr": 18.50285,
+        "separation.overlap_background_sdr": 11.15496,
+        "separation.overlap_background_dialogue_leakage": -37.71157,
+        "separation.overlap_singing_gain_error": 0.19121,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 18.50285,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 11.15496,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -37.71157,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.19121,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -1.036644143245761,
+        "dialogue_peak": 0.9541840553283691,
+        "background_peak": 0.18746227025985718,
+        "full_dialogue_sdr_db": 18.31331878507925,
+        "full_background_sdr_db": 12.313318787088576,
+        "full_singing_gain": 0.8587714968340403,
+        "full_singing_gain_error": 0.1412285031659597,
+        "full_singing_gain_db": -1.3224475700702345,
+        "separation.overlap_dialogue_sdr": 18.50285,
+        "separation.overlap_background_sdr": 11.15025,
+        "separation.overlap_background_dialogue_leakage": -37.69953,
+        "separation.overlap_singing_gain_error": 0.19621,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 18.50285,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 11.15025,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -37.69953,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.19621,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": 5.999999999378485,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -215.77194996435173,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": -0.0,
+        "full_background_sdr_db": -6.000000000728983,
+        "full_singing_gain": 1.000000000058129,
+        "full_singing_gain_error": 5.8129057123323946e-11,
+        "full_singing_gain_db": 5.049025749232953e-10
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/cristina_vane_so_easy_song_only/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 31.927191547211102,
+        "extracted_energy_vs_input_db": -6.320608504546091,
+        "dialogue_peak": 0.322998046875,
+        "background_peak": 0.815765380859375,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 6.311104963023604,
+        "full_singing_gain": 0.027125591213363835,
+        "full_singing_gain_error": 0.9728744087866361,
+        "full_singing_gain_db": -31.332415748285115
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_song_only/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_song_only/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 27.67132251218809,
+        "extracted_energy_vs_input_db": -55.55850321031281,
+        "dialogue_peak": 0.005613851360976696,
+        "background_peak": 0.9255942702293396,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 27.65552307948878,
+        "full_singing_gain": 0.974347700401386,
+        "full_singing_gain_error": 0.025652299598614037,
+        "full_singing_gain_db": -0.2257207100832305
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_song_only/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/cristina_vane_so_easy_song_only/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -55.55850321031281,
+        "dialogue_peak": 0.005613851360976696,
+        "background_peak": 0.9500037431716919,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 55.55850311879442,
+        "full_singing_gain": 0.9998461914288782,
+        "full_singing_gain_error": 0.00015380857112179402,
+        "full_singing_gain_db": -0.001336067026066637
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 49.54000956834054,
+        "extracted_energy_vs_input_db": -93.76978446305813,
+        "dialogue_peak": 0.00016056298045441508,
+        "background_peak": 0.9498739242553711,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 49.52991696154963,
+        "full_singing_gain": 1.001316847747608,
+        "full_singing_gain_error": 0.0013168477476079854,
+        "full_singing_gain_db": 0.011430469762377165
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -93.76978446305813,
+        "dialogue_peak": 0.00016056298045441508,
+        "background_peak": 0.9499914646148682,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 93.76976776900813,
+        "full_singing_gain": 0.9999976720302011,
+        "full_singing_gain_error": 2.327969798932017e-06,
+        "full_singing_gain_db": -2.022051229065205e-05
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "kind": "song_only",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -221.89695553510626,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 120.0,
+        "full_singing_gain": 1.000000000000027,
+        "full_singing_gain_error": 2.708944180085382e-14,
+        "full_singing_gain_db": 2.352959018389989e-13
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_minus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 28.731278828810723,
+        "extracted_energy_vs_input_db": -4.996062859041445,
+        "dialogue_peak": 0.80377197265625,
+        "background_peak": 0.685089111328125,
+        "full_dialogue_sdr_db": 1.159675191599018,
+        "full_background_sdr_db": 7.084486140185794,
+        "full_singing_gain": 0.1431023652382956,
+        "full_singing_gain_error": 0.8568976347617044,
+        "full_singing_gain_db": -16.887063760660364,
+        "separation.overlap_dialogue_sdr": 1.47099,
+        "separation.overlap_background_sdr": 6.69159,
+        "separation.overlap_background_dialogue_leakage": -20.80835,
+        "separation.overlap_singing_gain_error": 0.85798,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 1.47099,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 6.69159,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -20.80835,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.85798,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_minus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_minus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 21.56743993858385,
+        "extracted_energy_vs_input_db": -12.1843819138045,
+        "dialogue_peak": 0.8126376271247864,
+        "background_peak": 0.6727836728096008,
+        "full_dialogue_sdr_db": 2.3276813366335154,
+        "full_background_sdr_db": 8.916368152801681,
+        "full_singing_gain": 0.9227221001799085,
+        "full_singing_gain_error": 0.07727789982009148,
+        "full_singing_gain_db": -0.6985815489499442,
+        "separation.overlap_dialogue_sdr": 2.33349,
+        "separation.overlap_background_sdr": 8.22411,
+        "separation.overlap_background_dialogue_leakage": -4.73842,
+        "separation.overlap_singing_gain_error": 0.07992,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 2.33349,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 8.22411,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -4.73842,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.07992,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_minus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_minus6db/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -12.1843819138045,
+        "dialogue_peak": 0.8126376271247864,
+        "background_peak": 0.7019898891448975,
+        "full_dialogue_sdr_db": 2.3276813366335154,
+        "full_background_sdr_db": 8.327681341349134,
+        "full_singing_gain": 0.9695317195762114,
+        "full_singing_gain_error": 0.030468280423788574,
+        "full_singing_gain_db": -0.2687595561187203,
+        "separation.overlap_dialogue_sdr": 2.33349,
+        "separation.overlap_background_sdr": 7.62092,
+        "separation.overlap_background_dialogue_leakage": -3.85151,
+        "separation.overlap_singing_gain_error": 0.03217,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 2.33349,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 7.62092,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -3.85151,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.03217,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 34.219985482286305,
+        "extracted_energy_vs_input_db": -8.268181900378615,
+        "dialogue_peak": 0.8065258860588074,
+        "background_peak": 0.6715537309646606,
+        "full_dialogue_sdr_db": 7.166425955969217,
+        "full_background_sdr_db": 13.202351454034009,
+        "full_singing_gain": 0.9560148398740336,
+        "full_singing_gain_error": 0.04398516012596643,
+        "full_singing_gain_db": -0.3907073254950713,
+        "separation.overlap_dialogue_sdr": 7.19304,
+        "separation.overlap_background_sdr": 12.51913,
+        "separation.overlap_background_dialogue_leakage": -13.01946,
+        "separation.overlap_singing_gain_error": 0.04606,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 7.19304,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 12.51913,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -13.01946,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.04606,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -8.268181900378615,
+        "dialogue_peak": 0.8065258860588074,
+        "background_peak": 0.6720675826072693,
+        "full_dialogue_sdr_db": 7.166425955969217,
+        "full_background_sdr_db": 13.16642595524857,
+        "full_singing_gain": 0.9594499557958434,
+        "full_singing_gain_error": 0.04055004420415664,
+        "full_singing_gain_db": -0.3595534563715335,
+        "separation.overlap_dialogue_sdr": 7.19304,
+        "separation.overlap_background_sdr": 12.48047,
+        "separation.overlap_background_dialogue_leakage": -12.95621,
+        "separation.overlap_singing_gain_error": 0.04268,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 7.19304,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 12.48047,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -12.95621,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.04268,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": -6.0000000023262725,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "kind": "controlled_overlap",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -220.45335243191118,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": -0.0,
+        "full_background_sdr_db": 6.000000002021929,
+        "full_singing_gain": 0.9999999999717755,
+        "full_singing_gain_error": 2.822453382123058e-11,
+        "full_singing_gain_db": -2.4515518586050256e-10
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus0db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 30.18436183398382,
+        "extracted_energy_vs_input_db": -2.5932547496216785,
+        "dialogue_peak": 0.880279541015625,
+        "background_peak": 0.382476806640625,
+        "full_dialogue_sdr_db": 7.052744924821669,
+        "full_background_sdr_db": 6.971977340334071,
+        "full_singing_gain": 0.1938364532409302,
+        "full_singing_gain_error": 0.8061635467590698,
+        "full_singing_gain_db": -14.251290907661199,
+        "separation.overlap_dialogue_sdr": 7.36193,
+        "separation.overlap_background_sdr": 6.57371,
+        "separation.overlap_background_dialogue_leakage": -26.51323,
+        "separation.overlap_singing_gain_error": 0.80388,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 7.36193,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 6.57371,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -26.51323,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.80388,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus0db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus0db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 20.5914802625267,
+        "extracted_energy_vs_input_db": -3.5768605457703457,
+        "dialogue_peak": 0.942096471786499,
+        "background_peak": 0.3708493411540985,
+        "full_dialogue_sdr_db": 9.485682827203576,
+        "full_background_sdr_db": 9.181546646197912,
+        "full_singing_gain": 0.7610133739278343,
+        "full_singing_gain_error": 0.2389866260721657,
+        "full_singing_gain_db": -2.3721542188060702,
+        "separation.overlap_dialogue_sdr": 9.54581,
+        "separation.overlap_background_sdr": 8.54796,
+        "separation.overlap_background_dialogue_leakage": -18.42388,
+        "separation.overlap_singing_gain_error": 0.25103,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 9.54581,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 8.54796,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -18.42388,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.25103,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus0db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus0db/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -3.5768605457703457,
+        "dialogue_peak": 0.942096471786499,
+        "background_peak": 0.3800009489059448,
+        "full_dialogue_sdr_db": 9.485682827203576,
+        "full_background_sdr_db": 9.48568282707123,
+        "full_singing_gain": 0.8124222263343482,
+        "full_singing_gain_error": 0.18757777366565176,
+        "full_singing_gain_db": -1.8043640725942884,
+        "separation.overlap_dialogue_sdr": 9.54581,
+        "separation.overlap_background_sdr": 8.83323,
+        "separation.overlap_background_dialogue_leakage": -18.58936,
+        "separation.overlap_singing_gain_error": 0.19881,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 9.54581,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 8.83323,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -18.58936,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.19881,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 33.955483119418915,
+        "extracted_energy_vs_input_db": -3.4115122169295513,
+        "dialogue_peak": 0.897960364818573,
+        "background_peak": 0.3940333425998688,
+        "full_dialogue_sdr_db": 11.542252964233901,
+        "full_background_sdr_db": 11.491516804291999,
+        "full_singing_gain": 0.9113661079452038,
+        "full_singing_gain_error": 0.08863389205479622,
+        "full_singing_gain_db": -0.8061425215683042,
+        "separation.overlap_dialogue_sdr": 11.59687,
+        "separation.overlap_background_sdr": 10.83369,
+        "separation.overlap_background_dialogue_leakage": -22.05951,
+        "separation.overlap_singing_gain_error": 0.09561,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 11.59687,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 10.83369,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -22.05951,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.09561,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -3.4115122169295513,
+        "dialogue_peak": 0.897960364818573,
+        "background_peak": 0.39443251490592957,
+        "full_dialogue_sdr_db": 11.542252964233901,
+        "full_background_sdr_db": 11.542252966950013,
+        "full_singing_gain": 0.9165808379256741,
+        "full_singing_gain_error": 0.08341916207432587,
+        "full_singing_gain_db": -0.7565845274700899,
+        "separation.overlap_dialogue_sdr": 11.59687,
+        "separation.overlap_background_sdr": 10.8843,
+        "separation.overlap_background_dialogue_leakage": -21.9814,
+        "separation.overlap_singing_gain_error": 0.09008,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 11.59687,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 10.8843,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -21.9814,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.09008,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": -2.2487634355707176e-10,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "kind": "controlled_overlap",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -217.52478413515675,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": -0.0,
+        "full_background_sdr_db": 1.97319625490746e-09,
+        "full_singing_gain": 0.9999999997932619,
+        "full_singing_gain_error": 2.0673807110682674e-10,
+        "full_singing_gain_db": -1.7957040698059594e-09
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_speech_plus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 33.042024036034626,
+        "extracted_energy_vs_input_db": -0.9299383239307042,
+        "dialogue_peak": 0.927398681640625,
+        "background_peak": 0.2022705078125,
+        "full_dialogue_sdr_db": 12.44176588137628,
+        "full_background_sdr_db": 6.394235529389901,
+        "full_singing_gain": 0.20187004113011703,
+        "full_singing_gain_error": 0.7981299588698829,
+        "full_singing_gain_db": -13.898562569842845,
+        "separation.overlap_dialogue_sdr": 12.7476,
+        "separation.overlap_background_sdr": 5.98738,
+        "separation.overlap_background_dialogue_leakage": -32.76066,
+        "separation.overlap_singing_gain_error": 0.79649,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 12.7476,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 5.98738,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -32.76066,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.79649,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 23.179231657739756,
+        "extracted_energy_vs_input_db": -1.2330417797187514,
+        "dialogue_peak": 0.9684032797813416,
+        "background_peak": 0.19838233292102814,
+        "full_dialogue_sdr_db": 13.083891881009915,
+        "full_background_sdr_db": 7.0998421507600105,
+        "full_singing_gain": 0.7167795218364766,
+        "full_singing_gain_error": 0.28322047816352336,
+        "full_singing_gain_db": -2.8922882164850163,
+        "separation.overlap_dialogue_sdr": 13.17743,
+        "separation.overlap_background_sdr": 6.49064,
+        "separation.overlap_background_dialogue_leakage": -24.42272,
+        "separation.overlap_singing_gain_error": 0.29961,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 13.17743,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 6.49064,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -24.42272,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.29961,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus6db/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_speech_plus6db/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -1.2330417797187514,
+        "dialogue_peak": 0.9684032797813416,
+        "background_peak": 0.20276717841625214,
+        "full_dialogue_sdr_db": 13.083891881009915,
+        "full_background_sdr_db": 7.083891883264759,
+        "full_singing_gain": 0.7485549323516074,
+        "full_singing_gain_error": 0.2514450676483926,
+        "full_singing_gain_db": -2.515526473103974,
+        "separation.overlap_dialogue_sdr": 13.17743,
+        "separation.overlap_background_sdr": 6.46486,
+        "separation.overlap_background_dialogue_leakage": -25.40345,
+        "separation.overlap_singing_gain_error": 0.2682,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 13.17743,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 6.46486,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -25.40345,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.2682,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 35.677748809892385,
+        "extracted_energy_vs_input_db": -1.1587035278005786,
+        "dialogue_peak": 0.9419123530387878,
+        "background_peak": 0.2138257920742035,
+        "full_dialogue_sdr_db": 14.974531134244547,
+        "full_background_sdr_db": 8.977859318652202,
+        "full_singing_gain": 0.8492151732272004,
+        "full_singing_gain_error": 0.15078482677279959,
+        "full_singing_gain_db": -1.4196450948787678,
+        "separation.overlap_dialogue_sdr": 15.09422,
+        "separation.overlap_background_sdr": 8.38415,
+        "separation.overlap_background_dialogue_leakage": -28.7646,
+        "separation.overlap_singing_gain_error": 0.16329,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 15.09422,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 8.38415,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -28.7646,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.16329,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -1.1587035278005786,
+        "dialogue_peak": 0.9419123530387878,
+        "background_peak": 0.2145737260580063,
+        "full_dialogue_sdr_db": 14.974531134244547,
+        "full_background_sdr_db": 8.974531136590967,
+        "full_singing_gain": 0.8561485396563806,
+        "full_singing_gain_error": 0.1438514603436194,
+        "full_singing_gain_db": -1.3490175953207793,
+        "separation.overlap_dialogue_sdr": 15.09422,
+        "separation.overlap_background_sdr": 8.38165,
+        "separation.overlap_background_dialogue_leakage": -28.63808,
+        "separation.overlap_singing_gain_error": 0.15592,
+        "separation.overlap_speech_wer": null,
+        "separation.overlap_speech_cer": null
+      },
+      "overlap_metric_details": [
+        {
+          "name": "separation.overlap_dialogue_sdr",
+          "value": 15.09422,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_sdr",
+          "value": 8.38165,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": true,
+          "note": "gain-sensitive SDR over overlap; no gain/delay correction; capped \u00b1120 dB"
+        },
+        {
+          "name": "separation.overlap_background_dialogue_leakage",
+          "value": -28.63808,
+          "unit": "dB",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "dialogue gain fitted jointly with reference background over overlap; 0 dB = original dialogue level, floor -120 dB; projection diagnostic"
+        },
+        {
+          "name": "separation.overlap_singing_gain_error",
+          "value": 0.15592,
+          "unit": "gain",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "absolute singing gain error in background over overlap; joint fit with dialogue and non-singing background; 0 preserved, 1 deleted; diagnostic"
+        },
+        {
+          "name": "separation.overlap_speech_wer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        },
+        {
+          "name": "separation.overlap_speech_cer",
+          "value": null,
+          "unit": "ratio",
+          "provenance": "gt",
+          "higher_is_better": false,
+          "note": "no ASR prediction; run transcription to evaluate spoken-word recovery"
+        }
+      ]
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": 6.000000000144789,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "kind": "controlled_overlap",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -216.029522549983,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": -0.0,
+        "full_background_sdr_db": -5.999999999023329,
+        "full_singing_gain": 0.9999999991264859,
+        "full_singing_gain_error": 8.735141499016663e-10,
+        "full_singing_gain_db": -7.587247506647857e-09
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "demucs_htdemucs",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/demucs_htdemucs/louis_cressy_good_time_song_only/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 27.90072504307185,
+        "extracted_energy_vs_input_db": -7.4300624242882485,
+        "dialogue_peak": 0.310943603515625,
+        "background_peak": 0.872894287109375,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 7.359956299567609,
+        "full_singing_gain": 0.10685020997686764,
+        "full_singing_gain_error": 0.8931497900231323,
+        "full_singing_gain_db": -19.424492400891012
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "mrx",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_song_only/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_song_only/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 27.2207256390588,
+        "extracted_energy_vs_input_db": -56.23136557558127,
+        "dialogue_peak": 0.004751197062432766,
+        "background_peak": 0.9044974446296692,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 27.188395492389745,
+        "full_singing_gain": 0.9640479709219913,
+        "full_singing_gain_error": 0.03595202907800865,
+        "full_singing_gain_db": -0.31802710226770936
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "mrx_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_song_only/vocals.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/mrx/louis_cressy_good_time_song_only/background_residual.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -56.23136557558127,
+        "dialogue_peak": 0.004751197062432766,
+        "background_peak": 0.9502509236335754,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 56.23136557032622,
+        "full_singing_gain": 0.9999947755205169,
+        "full_singing_gain_error": 5.22447948314575e-06,
+        "full_singing_gain_db": -4.537937074883798e-05
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "bandit_v2",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 40.865892359229896,
+        "extracted_energy_vs_input_db": -26.263547865621728,
+        "dialogue_peak": 0.2036820948123932,
+        "background_peak": 0.865581750869751,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 25.904814521907795,
+        "full_singing_gain": 0.9778916016773005,
+        "full_singing_gain_error": 0.022108398322699507,
+        "full_singing_gain_db": -0.1941856732154087
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "bandit_v2_residual",
+      "status": "done",
+      "duration_s": 6.8,
+      "artifacts": {
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/residual_background.wav"
+      },
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -26.263547865621728,
+        "dialogue_peak": 0.2036820948123932,
+        "background_peak": 0.8726353049278259,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 26.26354786950392,
+        "full_singing_gain": 0.9810247723938659,
+        "full_singing_gain_error": 0.018975227606134126,
+        "full_singing_gain_db": -0.16640051747495893
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "no_separation",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": 0.0,
+        "dialogue_peak": 0.949999988079071,
+        "background_peak": 0.0,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": -0.0,
+        "full_singing_gain": 0.0,
+        "full_singing_gain_error": 1.0,
+        "full_singing_gain_db": -120.0
+      }
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "kind": "song_only",
+      "model": "keep_entire_mix",
+      "status": "done",
+      "metrics": {
+        "mixture_consistency_sdr_db": 120.0,
+        "extracted_energy_vs_input_db": -221.62600354366145,
+        "dialogue_peak": 0.0,
+        "background_peak": 0.949999988079071,
+        "full_dialogue_sdr_db": null,
+        "full_background_sdr_db": 120.0,
+        "full_singing_gain": 1.0000000000000304,
+        "full_singing_gain_error": 3.042011087472929e-14,
+        "full_singing_gain_db": 2.6422572583559664e-13
+      }
+    }
+  ],
+  "notes": [
+    "Scores use actual model inference on real recorded audio; no sine fixtures.",
+    "Six mixtures are correlated conditions from two songs and one speech speaker.",
+    "No reference gain fitting, delay alignment, cropping or stem normalization.",
+    "Singing gain is a linear projection diagnostic, not a perceptual quality score.",
+    "Original anime has no ground truth and no asserted quality ranking.",
+    "HF/API models excluded by user request. No ASR evaluation was run."
+  ]
+}

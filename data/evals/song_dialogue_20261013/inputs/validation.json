@@ -1,0 +1,115 @@
+{
+  "all_passed": true,
+  "cases": [
+    {
+      "name": "anime_heroine_43p5_51p5",
+      "sample_rate": 48000,
+      "frames": 384000,
+      "channels": 2,
+      "mixture_peak": 0.691314697265625,
+      "finite": true,
+      "hashes_verified": true
+    },
+    {
+      "name": "anime_heroine_65_77",
+      "sample_rate": 48000,
+      "frames": 576000,
+      "channels": 2,
+      "mixture_peak": 0.933135986328125,
+      "finite": true,
+      "hashes_verified": true
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_minus6db",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 5.960464477539063e-08,
+      "dialogue_song_ratio_db": -5.999999998931303,
+      "ratio_error_db": 1.0686971307904969e-09
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_plus0db",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 5.960464477539063e-08,
+      "dialogue_song_ratio_db": -2.6566406854959346e-09,
+      "ratio_error_db": 2.6566406854959346e-09
+    },
+    {
+      "name": "cristina_vane_so_easy_speech_plus6db",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 5.960464477539063e-08,
+      "dialogue_song_ratio_db": 6.000000000295785,
+      "ratio_error_db": 2.957847300422145e-10
+    },
+    {
+      "name": "cristina_vane_so_easy_song_only",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 0.0
+    },
+    {
+      "name": "louis_cressy_good_time_speech_minus6db",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 5.587935447692871e-08,
+      "dialogue_song_ratio_db": -6.00000000226133,
+      "ratio_error_db": 2.2613297900875295e-09
+    },
+    {
+      "name": "louis_cressy_good_time_speech_plus0db",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 5.960464477539063e-08,
+      "dialogue_song_ratio_db": -3.048072776356597e-09,
+      "ratio_error_db": 3.048072776356597e-09
+    },
+    {
+      "name": "louis_cressy_good_time_speech_plus6db",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 5.960464477539063e-08,
+      "dialogue_song_ratio_db": 5.999999998627579,
+      "ratio_error_db": 1.3724212877264108e-09
+    },
+    {
+      "name": "louis_cressy_good_time_song_only",
+      "sample_rate": 48000,
+      "frames": 326400,
+      "channels": 2,
+      "mixture_peak": 0.949999988079071,
+      "finite": true,
+      "hashes_verified": true,
+      "source_sum_max_error": 0.0
+    }
+  ]
+}

@@ -1,0 +1,289 @@
+{
+  "model": "Bandit-v2 multilingual DnR",
+  "repository": "https://github.com/kwatcharasupat/bandit-v2",
+  "revision": "d5563d9031e95fdaa3e5a73d5020b9a0df61adb6",
+  "checkpoint": "data/evals/song_dialogue_20261013/models/checkpoint-multi.ckpt",
+  "checkpoint_source": "https://zenodo.org/records/12701995/files/checkpoint-multi.ckpt",
+  "checkpoint_md5": "fea2868787551b0cff36cfcf7c3622a3",
+  "checkpoint_sha256": "abcfccf65446752a057f4a302c941479a54b7560ebf8d7bca039d2ea98e64cfc",
+  "checkpoint_license": "CC-BY-SA-4.0",
+  "code_license": "Apache-2.0",
+  "state_tensors_strictly_loaded": 2946,
+  "ignored_non_model_state_keys": [
+    "loss_handler.l1snr/audio/speech_weight",
+    "loss_handler.l1snr/audio/music_weight",
+    "loss_handler.l1snr/audio/sfx_weight",
+    "loss_handler.l1snr/spectrogram/speech_weight",
+    "loss_handler.l1snr/spectrogram/music_weight",
+    "loss_handler.l1snr/spectrogram/sfx_weight"
+  ],
+  "parameters": 37022688,
+  "python": "3.12.3 (main, Jul 15 2026, 23:46:41) [GCC 13.3.0]",
+  "torch": "2.13.0+cu130",
+  "torchaudio": "2.11.0+cu130",
+  "device": "NVIDIA GB10",
+  "dtype": "float32, TF32 enabled, matmul precision high",
+  "inference": {
+    "sample_rate": 48000,
+    "chunk_seconds": 8.0,
+    "hop_seconds": 1.0,
+    "batch_size": 4,
+    "stereo": "official handler independently processes each channel"
+  },
+  "command": [
+    "server/.venv/bin/python",
+    "data/evals/song_dialogue_20261013/run_bandit.py",
+    "--batch-size",
+    "4"
+  ],
+  "manifest": "data/evals/song_dialogue_20261013/inputs/manifest.json",
+  "results": [
+    {
+      "case": "anime_heroine_43p5_51p5",
+      "input": "data/evals/song_dialogue_20261013/inputs/anime_heroine_43p5_51p5/source.wav",
+      "input_sha256": "cff8e14654523c4b10d8dab54faf5348a3f0274df90163cb0a08f314bc210180",
+      "duration_s": 8.0,
+      "inference_seconds": 21.847512596985325,
+      "real_time_factor": 2.7309390746231657,
+      "peak_cuda_memory_bytes": 7926840832,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_43p5_51p5/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.6807544231414795,
+        "sfx": 0.12013911455869675,
+        "dialogue": 0.3468051254749298,
+        "background": 0.6807369589805603,
+        "residual_background": 0.6900197863578796
+      },
+      "native_reconstruction_rmse": 0.0017673895927146077
+    },
+    {
+      "case": "anime_heroine_65_77",
+      "input": "data/evals/song_dialogue_20261013/inputs/anime_heroine_65_77/source.wav",
+      "input_sha256": "2dee6bd9219f508118fe7a8475f9a8bf60fe59f62198864325eb4f92b8c7ffc9",
+      "duration_s": 12.0,
+      "inference_seconds": 22.763430327002425,
+      "real_time_factor": 1.8969525272502021,
+      "peak_cuda_memory_bytes": 7977576960,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/anime_heroine_65_77/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.8293808102607727,
+        "sfx": 0.3417699933052063,
+        "dialogue": 0.7906157970428467,
+        "background": 0.8450068831443787,
+        "residual_background": 0.9313939213752747
+      },
+      "native_reconstruction_rmse": 0.010096153244376183
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_minus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_minus6db/source.wav",
+      "input_sha256": "20a090d1a47e13cb66c067196a5f0824b6b9af4d4b9ccac8dfabde50ee5bea9a",
+      "duration_s": 6.8,
+      "inference_seconds": 18.58570456597954,
+      "real_time_factor": 2.733191847938168,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_minus6db/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.7668739557266235,
+        "sfx": 0.006986234802752733,
+        "dialogue": 0.8578798770904541,
+        "background": 0.7670672535896301,
+        "residual_background": 0.7691932320594788
+      },
+      "native_reconstruction_rmse": 0.0022096324246376753
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus0db",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus0db/source.wav",
+      "input_sha256": "ef60b25f9cb61663f9d021a337d3b58ccc3f6ab203661afa23f76c70a54e4a90",
+      "duration_s": 6.8,
+      "inference_seconds": 18.55190300999675,
+      "real_time_factor": 2.728221030881875,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus0db/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.4134203791618347,
+        "sfx": 0.004118581302464008,
+        "dialogue": 0.9327673316001892,
+        "background": 0.4135628044605255,
+        "residual_background": 0.4113176465034485
+      },
+      "native_reconstruction_rmse": 0.0015888490015640855
+    },
+    {
+      "case": "cristina_vane_so_easy_speech_plus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_speech_plus6db/source.wav",
+      "input_sha256": "af5f9c0737201241041792aaff1ee3988cb330b3eb90eb7cef51ea916968f719",
+      "duration_s": 6.8,
+      "inference_seconds": 18.550672315002885,
+      "real_time_factor": 2.7280400463239536,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_speech_plus6db/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.18671821057796478,
+        "sfx": 0.0023953113704919815,
+        "dialogue": 0.9541840553283691,
+        "background": 0.1868961602449417,
+        "residual_background": 0.18746227025985718
+      },
+      "native_reconstruction_rmse": 0.0010068848496302962
+    },
+    {
+      "case": "cristina_vane_so_easy_song_only",
+      "input": "data/evals/song_dialogue_20261013/inputs/cristina_vane_so_easy_song_only/source.wav",
+      "input_sha256": "e709bd39fd073da8c4bf0552ac69e80b13931e2f918400e4095594533c15aef8",
+      "duration_s": 6.8,
+      "inference_seconds": 18.706259536003927,
+      "real_time_factor": 2.7509205200005775,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/cristina_vane_so_easy_song_only/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.9497711658477783,
+        "sfx": 0.03704244643449783,
+        "dialogue": 0.00016056298045441508,
+        "background": 0.9498739242553711,
+        "residual_background": 0.9499914646148682
+      },
+      "native_reconstruction_rmse": 0.0005134015809744596
+    },
+    {
+      "case": "louis_cressy_good_time_speech_minus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_minus6db/source.wav",
+      "input_sha256": "1c7f939669a08a1e7daf0e99cea3fe970cc3f8ea58bc00ab4503aa23e71221e3",
+      "duration_s": 6.8,
+      "inference_seconds": 18.617050148983253,
+      "real_time_factor": 2.737801492497537,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_minus6db/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.6715033650398254,
+        "sfx": 0.005034459289163351,
+        "dialogue": 0.8065258860588074,
+        "background": 0.6715537309646606,
+        "residual_background": 0.6720675826072693
+      },
+      "native_reconstruction_rmse": 0.002536753425374627
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus0db",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus0db/source.wav",
+      "input_sha256": "3b0aad6e94740756b06bd1ca40f7c3a330c044c29b2c830428a18213df099dfa",
+      "duration_s": 6.8,
+      "inference_seconds": 18.566703041025903,
+      "real_time_factor": 2.730397506033221,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus0db/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.3939957916736603,
+        "sfx": 0.002736287424340844,
+        "dialogue": 0.897960364818573,
+        "background": 0.3940333425998688,
+        "residual_background": 0.39443251490592957
+      },
+      "native_reconstruction_rmse": 0.0018667018739506602
+    },
+    {
+      "case": "louis_cressy_good_time_speech_plus6db",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_speech_plus6db/source.wav",
+      "input_sha256": "8ad2fb38dc07f985c69e1fcdb2c50da307ce1e4f5e1ae13450cb6cf1a8d6915f",
+      "duration_s": 6.8,
+      "inference_seconds": 18.563855842978228,
+      "real_time_factor": 2.7299788004379746,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_speech_plus6db/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.21377871930599213,
+        "sfx": 0.0017087203450500965,
+        "dialogue": 0.9419123530387878,
+        "background": 0.2138257920742035,
+        "residual_background": 0.2145737260580063
+      },
+      "native_reconstruction_rmse": 0.0012888388009741902
+    },
+    {
+      "case": "louis_cressy_good_time_song_only",
+      "input": "data/evals/song_dialogue_20261013/inputs/louis_cressy_good_time_song_only/source.wav",
+      "input_sha256": "b7916f3c1767206e86bce6b7a00a30f5efaedcdb519578cb929946552f885c4e",
+      "duration_s": 6.8,
+      "inference_seconds": 18.53788962602266,
+      "real_time_factor": 2.7261602391209796,
+      "peak_cuda_memory_bytes": 7923308032,
+      "outputs": {
+        "music": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/music.wav",
+        "sfx": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/sfx.wav",
+        "dialogue": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/dialogue.wav",
+        "background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/background.wav",
+        "residual_background": "data/evals/song_dialogue_20261013/outputs/bandit_v2/louis_cressy_good_time_song_only/residual_background.wav"
+      },
+      "peak_absolute": {
+        "music": 0.865609347820282,
+        "sfx": 0.005471985787153244,
+        "dialogue": 0.2036820948123932,
+        "background": 0.865581750869751,
+        "residual_background": 0.8726353049278259
+      },
+      "native_reconstruction_rmse": 0.0013508760603144765
+    }
+  ],
+  "notes": [
+    "No Hugging Face or API inference; all input audio stays local.",
+    "Official speech/music/sfx semantics are evaluated, not assumed to preserve singing.",
+    "background.wav sums music+sfx; residual_background.wav is mixture\u2212speech.",
+    "compatibility.patch removes training/unused streaming dependency only.",
+    "Initial evaluation overlaps other GPU jobs; timings are descriptive only, not a controlled performance comparison."
+  ]
+}

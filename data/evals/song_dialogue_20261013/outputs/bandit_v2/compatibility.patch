@@ -1,0 +1,34 @@
+diff --git a/src/models/base.py b/src/models/base.py
+index 49fd419..c598e1d 100644
+--- a/src/models/base.py
++++ b/src/models/base.py
+@@ -1,7 +1,7 @@
+-import pytorch_lightning as pl
++from torch import nn
+ 
+ 
+-class BaseEndToEndModule(pl.LightningModule):
++class BaseEndToEndModule(nn.Module):
+     def __init__(
+         self,
+     ) -> None:
+diff --git a/src/system/inference_handler.py b/src/system/inference_handler.py
+index 20d3982..a951b4f 100644
+--- a/src/system/inference_handler.py
++++ b/src/system/inference_handler.py
+@@ -1,3 +1,5 @@
++from __future__ import annotations
++
+ import math
+ from typing import List
+ 
+@@ -5,7 +7,8 @@ import torch
+ import torchaudio as ta
+ from torch import nn
+ from torch.nn import functional as F
+-from torchaudio.io import StreamReader
++# StreamReader was removed from recent torchaudio. It is only used by the
++# streaming handler below; this evaluation uses the tensor handler.
+ from tqdm import tqdm
+ 
+ 

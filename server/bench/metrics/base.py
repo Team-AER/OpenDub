@@ -43,6 +43,12 @@ class BenchCase:
     ref_transcript: Path | None = None  # jsonl: {start,end,text} per line
     ref_translation: Path | None = None  # jsonl: {text} per line, aligned to ref_transcript
     ref_vocals: Path | None = None  # isolated vocal stem for separation SI-SDR
+    # Dialogue separation references must share the source timeline, rate and channel layout.
+    ref_dialogue: Path | None = None  # spoken words only (no singing)
+    ref_background: Path | None = None  # singing + instruments + effects, without dialogue
+    ref_singing: Path | None = None  # isolated singing at its original mixture gain
+    ref_overlap: Path | None = None  # jsonl: {start,end}, simultaneous speech and singing
+    ref_speech: Path | None = None  # jsonl: {start,end,text}, spoken words only (no lyrics)
 
     def has(self, attr: str) -> bool:
         p = getattr(self, attr, None)

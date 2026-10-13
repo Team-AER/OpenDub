@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/merlresearch/cocktail-fork-separation",
+  "revision": "19b3de827ebc4bfb014570cf92dd32b4ee3b6921",
+  "checkpoint_url": "https://media.githubusercontent.com/media/merlresearch/cocktail-fork-separation/19b3de827ebc4bfb014570cf92dd32b4ee3b6921/checkpoints/default_mrx_pre_trained_weights.pth",
+  "checkpoint_sha256": "9cecc071c9e58afda34d1a98609a1540f61320e718bafecc4c9c1c5e3ed20a0c",
+  "checkpoint_bytes": 122317463,
+  "license": "MIT",
+  "checkpoint_name": "default_mrx_pre_trained_weights.pth",
+  "normalization": "official -27 LUFS input then inverse output gain",
+  "sources": [
+    "music",
+    "speech",
+    "sfx"
+  ]
+}
