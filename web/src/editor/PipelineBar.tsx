@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import { Button } from '../components/primitives'
 import { Icon } from '../components/Icon'
 import { useActiveJob, useProject, useStore } from '../state/store'
-import { STAGE_LABELS, STAGE_ORDER } from '../types'
+import { STAGE_LABELS, STAGE_ORDER, keepsOriginal } from '../types'
 import type { StageKey, StageStatus } from '../types'
 
 export function stageDot(status: StageStatus): { fill: string; ring: string; color: string; pulse?: boolean } {
@@ -122,7 +122,10 @@ export function RunControls() {
     )
   }
 
-  const changed = project.segments.filter((s) => s.translate_dirty || s.synth_dirty).length
+  // kept song lines are skipped by translate/synthesize, so their dirty flags don't count
+  const changed = project.segments.filter(
+    (s) => !keepsOriginal(project, s) && (s.translate_dirty || s.synth_dirty),
+  ).length
   return (
     <Button variant="primary" onClick={() => void runAll()} disabled={!project.media}>
       <Icon name="play" size={12} />

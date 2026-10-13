@@ -13,7 +13,15 @@ from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field
 
-from ..models import ASRSegment, ProviderKind, TranslationRequest, TTSRequest
+from ..models import (
+    ASRSegment,
+    ProviderKind,
+    SeparationTarget,
+    SongDetection,
+    SongSegmentInput,
+    TranslationRequest,
+    TTSRequest,
+)
 
 # progress(fraction 0..1, message)
 ProgressFn = Callable[[float, str], None]
@@ -35,6 +43,7 @@ class ProviderMeta(BaseModel):
     name: str  # display name, e.g. "F5-TTS"
     description: str = ""
     runtime: Literal["local", "cloud"] = "local"
+    separation_target: SeparationTarget | None = None
     fields: list[ConfigField] = Field(default_factory=list)
 
 
@@ -120,6 +129,24 @@ class DiarizationProvider(Provider):
         ...
 
 
+class SongDetectionProvider(Provider):
+    @abstractmethod
+    async def detect(
+        self,
+        vocals: Path,
+        background: Path,
+        segments: list[SongSegmentInput],
+        duration: float,
+        language: str,
+        progress: ProgressFn,
+    ) -> SongDetection:
+        """Classify each transcribed segment as sung or spoken (keyed by segment id; omit a
+        segment to leave it unscored) and optionally return sung spans found independently of
+        the transcript. `vocals`/`background` are the separation outputs (48k s16 stereo);
+        `duration` is the full media length in seconds; `language` the source language code."""
+        ...
+
+
 class TranslationProvider(Provider):
     @abstractmethod
     async def translate(
@@ -162,8 +189,16 @@ def get_provider_class(provider_id: str) -> type[Provider]:
 
 def load_all() -> None:
     """Import every module in the kind sub-packages so @register side effects run."""
-    from . import asr, diarization, lipsync, separation, translation, tts  # noqa: F401
+    from . import (  # noqa: F401
+        asr,
+        diarization,
+        lipsync,
+        separation,
+        song_detection,
+        translation,
+        tts,
+    )
 
-    for pkg in (asr, diarization, lipsync, separation, translation, tts):
+    for pkg in (asr, diarization, lipsync, separation, song_detection, translation, tts):
         for mod in pkgutil.iter_modules(pkg.__path__):
             importlib.import_module(f"{pkg.__name__}.{mod.name}")

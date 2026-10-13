@@ -7,22 +7,25 @@ import { Icon } from '../components/Icon'
 import { Badge, Button, Field, Select, Spinner, TextInput } from '../components/primitives'
 import { NavLink, TopBar } from '../components/TopBar'
 import { useStore } from '../state/store'
-import { PROVIDER_KINDS, SECRET_MASK } from '../types'
-import type { ConfigField, ProviderInfo, ProviderKind } from '../types'
+import { PROVIDER_KINDS, SECRET_MASK, SONG_MODE_LABELS } from '../types'
+import type { ConfigField, Project, ProviderInfo, ProviderKind, SongMode } from '../types'
 
 const KIND_LABELS: Record<ProviderKind, string> = {
   separation: 'Separation',
   asr: 'Transcription',
   diarization: 'Diarization',
+  song_detection: 'Songs',
   translation: 'Translation',
   tts: 'Voice',
   lipsync: 'Lip sync',
 }
 
 const KIND_DESCRIPTIONS: Record<ProviderKind, string> = {
-  separation: 'Splits dialogue vocals from music and sound effects before transcription.',
+  separation: 'Dialogue separators keep songs, including singing, in the background. Vocal separators extract speech and singing together.',
   asr: 'Transcribes the spoken dialogue in the source language to text.',
   diarization: 'Identifies who is speaking and groups lines by speaker.',
+  song_detection:
+    'Finds sung passages (theme songs, inserts) so they can keep the original vocals instead of being dubbed. Runs only when song handling is set to "Keep original songs".',
   translation: "Translates the transcript into the project's target language.",
   tts: "Synthesizes the dubbed voice, cloning each speaker's tone and emotional delivery.",
   lipsync: 'Re-times mouth movement in the video to match the new dub audio.',
@@ -104,7 +107,7 @@ export function Settings() {
       return a.meta.name.localeCompare(b.meta.name)
     })
 
-  const BUILT_IN = /(mock|passthrough|none|single_speaker)$/
+  const BUILT_IN = /(mock|passthrough|none|single_speaker|heuristic)$/
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -186,6 +189,8 @@ export function Settings() {
               {KIND_DESCRIPTIONS[activeKind]}
             </div>
 
+            {activeKind === 'song_detection' && project && <SongModeField project={project} />}
+
             {kindProviders.length === 0 && (
               <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>No providers registered for this stage.</div>
             )}
@@ -196,6 +201,52 @@ export function Settings() {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+const SONG_MODES = Object.keys(SONG_MODE_LABELS) as SongMode[]
+
+/** Per-project song handling — the switch that makes the Songs stage run at all. */
+function SongModeField({ project }: { project: Project }) {
+  const applyProject = useStore((s) => s.applyProject)
+  const toast = useStore((s) => s.toast)
+  const providers = useStore((s) => s.providers)
+  const dialogue = providers.find((p) => p.meta.id === project.pipeline.separation.provider_id)
+    ?.meta.separation_target === 'dialogue'
+
+  async function selectMode(song_mode: SongMode) {
+    if (song_mode === project.song_mode) return
+    try {
+      applyProject(await api.updateProject(project.id, { song_mode }))
+      toast('success', `${SONG_MODE_LABELS[song_mode]} for ‹${project.name}›`)
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Failed to update song handling')
+    }
+  }
+
+  if (dialogue) {
+    return (
+      <p style={{ maxWidth: 520, fontSize: 13, color: 'var(--text-dim)' }}>
+        The selected dialogue separator keeps songs, including singing, in the background
+        automatically. Song detection and per-line song overrides are unused after separation.
+        Run the pipeline from Separate to apply a changed separator.
+      </p>
+    )
+  }
+
+  return (
+    <div style={{ maxWidth: 420, marginBottom: 18 }}>
+      <Field
+        label={`Song handling for ‹${project.name}›`}
+        help="Keep original songs: sung passages keep the source vocals at the music-bed level; only spoken lines are dubbed."
+      >
+        <Select
+          value={project.song_mode}
+          onChange={(v) => void selectMode(v as SongMode)}
+          options={SONG_MODES.map((m) => ({ value: m, label: SONG_MODE_LABELS[m] }))}
+        />
+      </Field>
     </div>
   )
 }

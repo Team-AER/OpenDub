@@ -4,11 +4,15 @@ local options again.
 """
 from __future__ import annotations
 
+from typing import get_args
+
+from app.models import ProviderKind
 from app.providers.base import REGISTRY, get_provider_class, load_all
 
 load_all()
 
 # ingest/mix/render are pure ffmpeg (no provider); these six are the model-backed stages.
+# `song_detection` is deliberately absent: its zero-dependency heuristic is local-only.
 MODEL_KINDS = ["separation", "asr", "diarization", "translation", "tts", "lipsync"]
 NEW_CLOUD = ["separation.lalalai", "diarization.pyannote_api", "lipsync.replicate"]
 
@@ -42,3 +46,17 @@ def test_cloud_providers_declare_an_api_key_field():
         assert "api_key" in keys, f"{pid} has no api_key config field"
         secret_fields = {f.key for f in REGISTRY[pid].meta.fields if f.type == "secret"}
         assert "api_key" in secret_fields, f"{pid} api_key must be a secret field"
+
+
+def test_song_detection_heuristic_is_registered_local_and_available():
+    cls = get_provider_class("song_detection.heuristic")
+    assert cls.meta.kind == "song_detection"
+    assert cls.meta.runtime == "local"
+    ok, _ = cls({}).available()
+    assert ok is True
+
+
+def test_every_provider_kind_has_a_registered_provider():
+    kinds = {cls.meta.kind for cls in REGISTRY.values()}
+    missing = [k for k in get_args(ProviderKind) if k not in kinds]
+    assert not missing, f"provider kinds without any provider: {missing}"

@@ -6,9 +6,14 @@
 # Default provider per pipeline stage for NEW projects (existing projects keep their own choice,
 # editable per-project in Settings while the project is open).
 defaults:
-  separation: separation.demucs          # or separation.passthrough (no GPU needed)
+  separation: separation.demucs          # speech + singing; see dialogue providers below
   asr: asr.faster_whisper                # or asr.openai_whisper / asr.mock
   diarization: diarization.single_speaker # or diarization.pyannote
+  song_detection: song_detection.heuristic # zero-dependency song detector
+  # Song handling for NEW projects (per-project afterwards, in Settings → Songs). `dub` is the
+  # default: sung lines are translated and voiced like dialogue. `keep_original` keeps the sung
+  # passages' original vocals under the music bed and dubs only the spoken lines.
+  # song_mode: keep_original
   translation: translation.openai_compatible
   tts: tts.f5_tts                        # or tts.elevenlabs / tts.mock
   lipsync: lipsync.none                  # or lipsync.wav2lip / lipsync.latentsync
@@ -24,8 +29,29 @@ providers:
     model: htdemucs
     device: auto
 
+  # Extract spoken dialogue and retain singing in the background, including during overlap.
+  # Requires a separate official SAM Audio checkout/environment and gated checkpoint access.
+  # Select separation.sam_audio per project (or as defaults.separation) after configuring.
+  # Song mode/detection are unused for dialogue stems; singing is retained automatically.
+  separation.sam_audio:
+    repo_dir: ""                         # https://github.com/facebookresearch/sam-audio
+    python_bin: python3                  # absolute path to the external venv's Python
+    model: facebook/sam-audio-base
+    prompt: spoken dialogue
+    device: auto
+    chunk_seconds: 10
+    overlap_seconds: 2
+    predict_spans: false
+    seed: 0
+
   diarization.pyannote:
     hf_token: ""                         # HuggingFace token with pyannote/speaker-diarization-3.1 access
+
+  song_detection.heuristic:              # zero-dependency fallback: transcript cues + bed loudness
+    rate_threshold: 8.0                  # lines slower than this many chars/s are song candidates
+    rate_threshold_cjk: 4.0              # same limit for Japanese/Chinese/Korean text
+    min_duration: 1.5                    # shorter lines are never flagged by rate alone
+    bed_lufs: -32                        # candidates confirmed only over a bed at least this loud
 
   translation.openai_compatible:         # Ollama / vLLM / LM Studio / any OpenAI-compatible endpoint
     base_url: http://localhost:11434/v1
@@ -47,6 +73,12 @@ providers:
     python_bin: python3
 
   # ---- cloud APIs ----
+  separation.audioshake:                 # paid dialogue + music_fx targets; uploads source audio
+    api_key: ""
+    timeout: 1800                        # entire upload/separation/download operation
+    request_timeout: 120
+    poll_interval: 5
+
   translation.anthropic:
     api_key: ""
     model: claude-sonnet-4-5
@@ -65,7 +97,7 @@ providers:
     api_key: ""
     model: eleven_multilingual_v2
 
-  separation.lalalai:                    # cloud vocal/instrumental split — good for music-heavy anime
+  separation.lalalai:                    # cloud vocal/instrumental split; singing stays with speech
     api_key: ""                          # LALAL.AI licence key
     splitter: phoenix                    # phoenix | orion | perseus
     stem: vocals

@@ -34,14 +34,14 @@ export const api = {
   listProjects: () => request<ProjectSummary[]>('/projects'),
   getProject: (pid: string) => request<Project>(`/projects/${pid}`),
   deleteProject: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, { method: 'DELETE' }),
-  updateProject: (pid: string, patch: Partial<Pick<Project, 'name' | 'source_lang' | 'target_lang' | 'pipeline'>>) =>
+  updateProject: (pid: string, patch: Partial<Pick<Project, 'name' | 'source_lang' | 'target_lang' | 'pipeline' | 'song_mode'>>) =>
     request<Project>(`/projects/${pid}`, { method: 'PATCH', ...json(patch) }),
   createProject: (file: File, name: string, sourceLang: string, targetLang: string, onProgress?: (frac: number) => void) =>
     uploadProject(file, name, sourceLang, targetLang, onProgress),
 
   // segments / speakers
   updateSegment: (pid: string, sid: string, patch: Partial<Pick<Segment,
-    'source_text' | 'translated_text' | 'speaker_id' | 'start' | 'end' | 'emotion' | 'active_take_id' | 'notes'>>) =>
+    'source_text' | 'translated_text' | 'speaker_id' | 'start' | 'end' | 'emotion' | 'active_take_id' | 'notes' | 'song_override'>>) =>
     request<Segment>(`/projects/${pid}/segments/${sid}`, { method: 'PATCH', ...json(patch) }),
   updateSpeaker: (pid: string, spid: string, patch: Partial<Pick<Speaker, 'name' | 'color'>>) =>
     request<Speaker>(`/projects/${pid}/speakers/${spid}`, { method: 'PATCH', ...json(patch) }),

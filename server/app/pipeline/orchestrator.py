@@ -179,6 +179,10 @@ def _segment_runner(project_id: str, segment_id: str) -> Runner:
         segment = project.segment(segment_id)
         if segment is None:
             raise RuntimeError(f"segment '{segment_id}' no longer exists")
+        if project.keeps_original(segment):
+            raise RuntimeError(
+                f"segment '{segment_id}' keeps its original audio (song); nothing to regenerate"
+            )
 
         total = len(job.stages)
         completed = 0
@@ -234,13 +238,15 @@ async def _checkpoint(project: Project) -> None:
 def _stage_needs_run(project: Project, key: StageKey) -> bool:
     """Default 'Run pipeline' selection: any non-done stage, plus a 'done' translate/synthesize
     that still owes per-segment work (segment edits set translate_dirty/synth_dirty without
-    flipping the stage status itself)."""
+    flipping the stage status itself). Kept song lines are never translated/voiced, so their
+    flags don't count."""
     if project.stage(key).status != "done":
         return True
+    dubbed = [s for s in project.segments if not project.keeps_original(s)]
     if key == "translate":
-        return any(s.translate_dirty for s in project.segments)
+        return any(s.translate_dirty for s in dubbed)
     if key == "synthesize":
-        return any(s.synth_dirty for s in project.segments)
+        return any(s.synth_dirty for s in dubbed)
     return False
 
 

@@ -27,6 +27,8 @@ from ..models import (
     Project,
     ProviderKind,
     Segment,
+    SongRegion,
+    SongSegmentInput,
     Speaker,
     StageKey,
     Take,
@@ -40,6 +42,7 @@ from ..providers.base import (
     ProgressFn,
     Provider,
     SeparationProvider,
+    SongDetectionProvider,
     TranslationProvider,
     TTSProvider,
     get_provider_class,
@@ -192,17 +195,20 @@ async def run_separate(project: Project, job: Job, progress: ProgressFn) -> str:
     vocals = _out(project, "audio/vocals.wav")
     background = _out(project, "audio/background.wav")
 
-    progress(0.0, f"separating vocals with {provider.meta.id}")
+    target = provider.meta.separation_target or "vocals"
+    progress(0.0, f"separating {target} with {provider.meta.id}")
     await provider.separate(original, vocals, background, _sub(progress, 0.0, 0.9))
     if not vocals.exists() or not background.exists():
         raise StageError(f"separation provider '{provider.meta.id}' did not produce output files")
 
+    # The files already have these semantics even if preview generation subsequently fails.
+    project.separation_target = target
+    project.mark_downstream_dirty("separate")
     progress(0.9, "computing vocals waveform")
     await waveform.generate_peaks(vocals, _out(project, "waveforms/vocals.json"))
 
-    project.mark_downstream_dirty("separate")
     progress(1.0, "separation complete")
-    return f"separated with {provider.meta.id}"
+    return f"separated {target} with {provider.meta.id}"
 
 
 # ---- transcribe ----------------------------------------------------------------------------
@@ -210,7 +216,6 @@ async def run_separate(project: Project, job: Job, progress: ProgressFn) -> str:
 
 async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> str:
     asr = _typed_provider(project, "asr", ASRProvider)
-    diarizer = _typed_provider(project, "diarization", DiarizationProvider)
     vocals = _require(project, "audio/vocals.wav", "run separate first")
 
     progress(0.0, f"transcribing with {asr.meta.id}")
@@ -220,16 +225,19 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
         for s in raw
         if s.text.strip() and (s.end - s.start) > _MIN_SLOT
     ]
-    if not cleaned:
+    if not cleaned and (project.separation_target != "dialogue" or raw):
         raise StageError(f"ASR ({asr.meta.id}) produced no usable segments")
 
-    progress(0.55, f"diarizing with {diarizer.meta.id}")
-    labels = await diarizer.diarize(vocals, cleaned, _sub(progress, 0.55, 0.75))
-    if len(labels) != len(cleaned):
-        raise StageError(
-            f"diarization ({diarizer.meta.id}) returned {len(labels)} labels "
-            f"for {len(cleaned)} segments"
-        )
+    labels: list[str] = []
+    if cleaned:
+        diarizer = _typed_provider(project, "diarization", DiarizationProvider)
+        progress(0.55, f"diarizing with {diarizer.meta.id}")
+        labels = await diarizer.diarize(vocals, cleaned, _sub(progress, 0.55, 0.75))
+        if len(labels) != len(cleaned):
+            raise StageError(
+                f"diarization ({diarizer.meta.id}) returned {len(labels)} labels "
+                f"for {len(cleaned)} segments"
+            )
 
     # Speakers named in label order of first appearance, colors from the palette.
     speakers: list[Speaker] = []
@@ -269,10 +277,16 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
 
 async def _build_speaker_reference(project: Project, speaker: Speaker, vocals: Path) -> None:
     """Concat the speaker's longest segments (each ≥1 s, sliced from vocals.wav with a small pad)
-    up to ~30 s total into speakers/<id>/reference.wav."""
+    up to ~30 s total into speakers/<id>/reference.wav.
+
+    Sung lines are excluded (singing is a poor identity reference for spoken TTS) unless the
+    speaker only sings, in which case all of their lines are used."""
     segs = [s for s in project.segments if s.speaker_id == speaker.id]
     if not segs:
         return
+    spoken = [s for s in segs if project.separation_target == "dialogue" or not s.is_song]
+    if spoken:
+        segs = spoken
     candidates = sorted(
         (s for s in segs if s.duration >= _REF_MIN_SEGMENT),
         key=lambda s: s.duration,
@@ -325,15 +339,19 @@ def _translation_request(
 
 
 async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str:
-    provider = _typed_provider(project, "translation", TranslationProvider)
-    targets = [s for s in project.segments if s.translate_dirty or not s.translated_text.strip()]
+    # Kept song lines are never translated (their dirty flags are left as is: harmless while
+    # kept, and un-keeping re-translates them automatically); they also stay out of the context
+    # window so lyrics don't bleed into neighbouring dialogue.
+    dubbed = [s for s in project.segments if not project.keeps_original(s)]
+    targets = [s for s in dubbed if s.translate_dirty or not s.translated_text.strip()]
     for s in [t for t in targets if not t.source_text.strip()]:
         s.translate_dirty = False  # nothing to translate for empty lines
     targets = [s for s in targets if s.source_text.strip()]
     if not targets:
         return "nothing to translate"
 
-    ordered = sorted(project.segments, key=lambda s: (s.start, s.end))
+    provider = _typed_provider(project, "translation", TranslationProvider)
+    ordered = sorted(dubbed, key=lambda s: (s.start, s.end))
     pos = {s.id: i for i, s in enumerate(ordered)}
     requests = [_translation_request(project, ordered, pos, s) for s in targets]
 
@@ -367,9 +385,14 @@ async def translate_one(
     """Force-translate a single segment (per-segment regeneration)."""
     if not isinstance(provider, TranslationProvider):
         raise StageError(f"provider '{provider.meta.id}' is not a translation provider")
+    if project.keeps_original(segment):
+        raise StageError("segment keeps its original audio (song); nothing to translate")
     if not segment.source_text.strip():
         raise StageError("segment has no source text to translate")
-    ordered = sorted(project.segments, key=lambda s: (s.start, s.end))
+    ordered = sorted(
+        (s for s in project.segments if not project.keeps_original(s)),
+        key=lambda s: (s.start, s.end),
+    )
     pos = {s.id: i for i, s in enumerate(ordered)}
     request = _translation_request(project, ordered, pos, segment)
     results = await provider.translate(
@@ -445,12 +468,16 @@ async def _synthesize_segment(
 
 
 async def run_synthesize(project: Project, job: Job, progress: ProgressFn) -> str:
-    provider = _typed_provider(project, "tts", TTSProvider)
-    vocals = _require(project, "audio/vocals.wav", "run separate first")
-    targets = [s for s in project.segments if s.synth_dirty or not s.takes]
+    targets = [
+        s
+        for s in project.segments
+        if not project.keeps_original(s) and (s.synth_dirty or not s.takes)
+    ]
     if not targets:
         return "nothing to synthesize"
 
+    provider = _typed_provider(project, "tts", TTSProvider)
+    vocals = _require(project, "audio/vocals.wav", "run separate first")
     total = len(targets)
     errors: list[str] = []
     done = 0
@@ -483,6 +510,8 @@ async def synthesize_one(
     """Force-synthesize a single segment (per-segment regeneration)."""
     if not isinstance(provider, TTSProvider):
         raise StageError(f"provider '{provider.meta.id}' is not a TTS provider")
+    if project.keeps_original(segment):
+        raise StageError("segment keeps its original audio (song); nothing to synthesize")
     vocals = _require(project, "audio/vocals.wav", "run separate first")
     return await _synthesize_segment(project, provider, segment, vocals, progress)
 
@@ -494,16 +523,28 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
     if project.media is None or project.media.duration <= 0:
         raise StageError("project media info is missing; run ingest first")
     background = _require(project, "audio/background.wav", "run separate first")
+    duration = project.media.duration
 
+    # Kept song lines play the original vocals (see song_keep_spans) instead of a take — even a
+    # stale take left over from before the line was marked as a song is ignored.
+    keep_spans = audio_utils.song_keep_spans(project)
     entries = [
         (seg, take)
         for seg in sorted(project.segments, key=lambda s: (s.start, s.end))
-        if (take := seg.active_take()) is not None
+        if not project.keeps_original(seg) and (take := seg.active_take()) is not None
     ]
-    if not entries:
+    # A dialogue separator can legitimately leave a song-only clip with no speech. Require a
+    # completed transcription so missing/unrun ASR cannot silently produce a background-only dub.
+    background_only = (
+        project.separation_target == "dialogue"
+        and not project.segments
+        and project.stage("transcribe").status == "done"
+    )
+    if not entries and not keep_spans and not background_only:
         raise StageError("no segments have an active take; run synthesize first")
 
     placements: list[tuple[float, Path]] = []
+    duck_spans: list[tuple[float, float]] = []
     skipped = 0
     for i, (seg, take) in enumerate(entries):
         take_path = store.resolve(project, take.path)
@@ -514,17 +555,29 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
         rate = await audio_utils.fit_to_duration(take_path, fitted, seg.duration)
         take.rate_factor = rate
         placements.append((seg.start, fitted))
-        progress(0.7 * (i + 1) / len(entries), f"fitting take {i + 1}/{len(entries)}")
-    if not placements:
+        duck_spans.append((seg.start, seg.end))
+        progress(0.6 * (i + 1) / len(entries), f"fitting take {i + 1}/{len(entries)}")
+    if not placements and not keep_spans and not background_only:
         raise StageError("no usable take files found on disk; re-run synthesize")
 
-    progress(0.72, "assembling dub vocal track")
+    progress(0.62, "assembling dub vocal track")
     dub_vocals = _out(project, "audio/dub_vocals.wav")
-    await audio_utils.assemble_track(placements, project.media.duration, dub_vocals)
+    # An all-song project has no placements: the dub track is simply silent.
+    await audio_utils.assemble_track(placements, duration, dub_vocals)
+
+    song_vocals = _out(project, "audio/song_vocals.wav")
+    if keep_spans:
+        progress(0.72, "extracting kept song vocals")
+        vocals = _require(project, "audio/vocals.wav", "run separate first")
+        await audio_utils.build_song_track(vocals, keep_spans, duck_spans, duration, song_vocals)
+    else:
+        song_vocals.unlink(missing_ok=True)  # stale from an earlier keep_original run
 
     progress(0.85, "mixing with background")
     dub_mix = _out(project, "audio/dub_mix.wav")
-    await audio_utils.mix_tracks(dub_vocals, background, dub_mix)
+    await audio_utils.mix_tracks(
+        dub_vocals, background, dub_mix, song_vocals=song_vocals if keep_spans else None
+    )
 
     progress(0.91, "encoding preview")
     # AAC preview for the editor's <audio> element — browsers (Safari especially) stream m4a
@@ -536,9 +589,105 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
 
     project.mark_downstream_dirty("mix")
     progress(1.0, "mix complete")
-    detail = f"mixed {len(placements)} take(s) over {project.media.duration:.1f}s"
+    detail = f"mixed {len(placements)} take(s) over {duration:.1f}s"
+    if project.separation_target == "dialogue":
+        detail += "; singing retained in background"
+    if keep_spans:
+        kept = sum(e - s for s, e in keep_spans)
+        detail += f"; kept original vocals in {len(keep_spans)} span(s) ({kept:.1f}s)"
     if skipped:
         detail += f"; {skipped} skipped (missing take file or zero-length slot)"
+    return detail
+
+
+# ---- songs ---------------------------------------------------------------------------------
+
+
+def _song_sets(project: Project) -> dict[str, frozenset[str]]:
+    """Per speaker, the ids of their lines currently classified as sung."""
+    return {
+        spk.id: frozenset(
+            s.id for s in project.segments if s.speaker_id == spk.id and s.is_song
+        )
+        for spk in project.speakers
+    }
+
+
+async def run_songs(project: Project, job: Job, progress: ProgressFn) -> str:
+    if project.separation_target == "dialogue":
+        # Singing already lives in background.wav. Gating vocals.wav here would reinsert
+        # original dialogue, including speech that overlaps music. Retain user overrides for
+        # a later switch back to vocal separation, but clear stale automatic classifications.
+        for seg in project.segments:
+            seg.song_detected = False
+            seg.song_score = None
+        project.song_regions = [r for r in project.song_regions if r.source == "manual"]
+        raise StageSkipped("dialogue separation keeps singing in the background automatically")
+    if project.song_mode == "dub":
+        raise StageSkipped("song mode is 'dub' (songs are treated as dialogue)")
+    provider = _typed_provider(project, "song_detection", SongDetectionProvider)
+    vocals = _require(project, "audio/vocals.wav", "run separate first")
+    background = _require(project, "audio/background.wav", "run separate first")
+    if project.media is not None and project.media.duration > 0:
+        duration = project.media.duration
+    else:
+        duration = await ffmpeg.wav_duration(vocals)
+
+    before = _song_sets(project)
+    ordered = sorted(project.segments, key=lambda s: (s.start, s.end))
+    inputs = [
+        SongSegmentInput(id=s.id, start=s.start, end=s.end, text=s.source_text) for s in ordered
+    ]
+    progress(0.0, f"detecting songs with {provider.meta.id}")
+    result = await provider.detect(
+        vocals, background, inputs, duration, project.source_lang, _sub(progress, 0.0, 0.8)
+    )
+
+    # Job-owned fields only: `song_override` is the user's and is never touched here.
+    changed = False
+    for seg in project.segments:
+        score = result.segments.get(seg.id)
+        detected = bool(score.sung) if score is not None else False
+        value = None
+        if score is not None and score.score is not None:
+            value = round(max(0.0, min(1.0, score.score)), 3)
+        if seg.song_detected != detected or seg.song_score != value:
+            changed = True
+        seg.song_detected = detected
+        seg.song_score = value
+
+    manual = [r for r in project.song_regions if r.source == "manual"]
+    auto: list[SongRegion] = []
+    for start, end in result.regions:
+        s = round(max(0.0, start), 3)
+        e = round(min(duration, end), 3) if duration > 0 else round(end, 3)
+        if e > s:
+            auto.append(SongRegion(start=s, end=e, source="auto"))
+    auto.sort(key=lambda r: (r.start, r.end))
+    regions = manual + auto
+    if [r.model_dump() for r in regions] != [r.model_dump() for r in project.song_regions]:
+        changed = True
+    project.song_regions = regions
+
+    # Speaker references exclude sung lines, so rebuild them where the sung set moved.
+    after = _song_sets(project)
+    rebuilt = 0
+    for i, speaker in enumerate(project.speakers):
+        if after.get(speaker.id) != before.get(speaker.id):
+            await _build_speaker_reference(project, speaker, vocals)
+            rebuilt += 1
+            changed = True
+        progress(0.8 + 0.2 * (i + 1) / len(project.speakers), f"reference for {speaker.name}")
+
+    if changed:
+        project.mark_downstream_dirty("songs")
+    progress(1.0, "song detection complete")
+    sung = sum(1 for s in project.segments if s.is_song)
+    detail = f"{sung}/{len(project.segments)} sung line(s), {len(auto)} auto region(s)"
+    if manual:
+        detail += f", {len(manual)} manual"
+    if rebuilt:
+        detail += f"; rebuilt {rebuilt} speaker reference(s)"
     return detail
 
 
@@ -579,6 +728,7 @@ STAGE_RUNNERS: dict[StageKey, StageRunner] = {
     "ingest": run_ingest,
     "separate": run_separate,
     "transcribe": run_transcribe,
+    "songs": run_songs,
     "translate": run_translate,
     "synthesize": run_synthesize,
     "mix": run_mix,

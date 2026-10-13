@@ -73,6 +73,7 @@ _USER_SEGMENT_FIELDS = (
     "notes",
     "translate_dirty",
     "synth_dirty",
+    "song_override",
 )
 
 
@@ -100,6 +101,11 @@ def _reapply_user_edits(ours: Project, base: dict, fresh: Project) -> None:
     ours.source_lang = fresh.source_lang
     ours.target_lang = fresh.target_lang
     ours.pipeline = fresh.pipeline
+    ours.song_mode = fresh.song_mode
+    # Manual song regions are user-owned (disk wins); auto regions are written by the songs job.
+    ours.song_regions = [r for r in fresh.song_regions if r.source == "manual"] + [
+        r for r in ours.song_regions if r.source == "auto"
+    ]
 
     base_segments = {s["id"]: s for s in base.get("segments", [])}
     for seg in ours.segments:

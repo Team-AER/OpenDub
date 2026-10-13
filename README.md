@@ -57,7 +57,7 @@ Each pipeline stage delegates to a provider you pick per project in Settings. In
 
 | Stage | Self-hosted (OSS) | Cloud API | Zero-dep fallback |
 |---|---|---|---|
-| Separation | Demucs (htdemucs) | LALAL.AI | passthrough |
+| Separation | Demucs (all vocals), SAM Audio (dialogue, experimental) | AudioShake (dialogue), LALAL.AI (all vocals) | passthrough |
 | Transcription | Faster-Whisper | OpenAI Whisper | silence segmenter |
 | Diarization | pyannote 3.1 | pyannoteAI | single speaker |
 | Translation | any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio…) | Claude, OpenAI, DeepL | mock |
@@ -89,6 +89,47 @@ decorate with `@register`. Details in `ARCHITECTURE.md`.
 
 Edits mark exactly the right downstream work dirty (edit a translation → that line re-voices →
 mix and render re-run), and the pipeline only redoes dirty work.
+
+## Spoken dialogue over songs
+
+Demucs and vocal/instrumental separators put speech **and singing** in the same foreground
+stem. Classifying song intervals afterwards cannot separate two voices sounding at once.
+For dialogue over a song, select a **dialogue separator** in the project's Settings → Separation:
+
+- **AudioShake dialogue** (`separation.audioshake`) requests the documented `dialogue` and
+  `music_fx` targets. Configure its paid API key in Settings or
+  `OPENDUB_SEPARATION_AUDIOSHAKE_API_KEY`. Running it uploads audio to AudioShake.
+- **SAM Audio** (`separation.sam_audio`) uses the prompt `spoken dialogue` and retains
+  input minus extracted speech as the background. It is experimental: independent channel
+  predictions can affect stereo imaging, and speech versus singing quality needs auditioning.
+
+After changing the separator, rerun the pipeline from **Separate** to rebuild the transcript,
+voice references, takes, and mix. Dialogue stems preserve singing in the background regardless
+of the legacy song-mode setting; song detection and per-line song overrides are then unused.
+An empty ASR result is valid for a song-only clip with dialogue stems, allowing a background-only
+mix. Existing projects retain their prior vocal-stem behavior until separation succeeds.
+
+SAM Audio runs in a separate environment so its ML dependencies do not change the server lock:
+
+```bash
+git clone https://github.com/facebookresearch/sam-audio.git /path/to/sam-audio
+python3 -m venv /path/to/sam-audio/.venv
+/path/to/sam-audio/.venv/bin/python -m pip install /path/to/sam-audio soundfile
+/path/to/sam-audio/.venv/bin/hf auth login
+```
+
+First request access to the selected SAM checkpoint on Hugging Face. Set `repo_dir` to that
+checkout and `python_bin` to its `.venv/bin/python` in Settings. Python 3.11+ is required and
+CUDA is recommended; upstream TorchCodec can require FFmpeg shared libraries. Weights download
+on the first run unless already cached. The default 10-second chunks with 2-second overlap
+bound inference memory; increase them only if GPU memory permits. Outputs preserve source
+duration, sample rate, channels and floating-point headroom.
+
+Implementation sources: [SAM Audio setup and API](https://github.com/facebookresearch/sam-audio),
+[AudioShake dubbing guide](https://developer.audioshake.ai/remove-dialogue-for-dubbing), and
+[AudioShake API schema](https://developer.audioshake.ai/api-reference/openapi.json).
+These integrations have automated adapter and pipeline tests; they are not a measured claim
+that either model cleanly separates every song/dialogue mixture.
 
 ## Project layout
 

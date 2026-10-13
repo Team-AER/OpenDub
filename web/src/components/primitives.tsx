@@ -106,6 +106,33 @@ export function TextInput({
   )
 }
 
+export function Checkbox({ checked, onChange, label, disabled, title }: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: ReactNode
+  disabled?: boolean
+  title?: string
+}) {
+  return (
+    <label
+      title={title}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '6px 0',
+        cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: 'inherit', flexShrink: 0 }}
+      />
+      <span>{label}</span>
+    </label>
+  )
+}
+
 export function Badge({ children, color = 'var(--text-dim)', bg }: {
   children: ReactNode; color?: string; bg?: string
 }) {

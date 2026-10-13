@@ -3,7 +3,7 @@
 // redraws from a single requestAnimationFrame loop and stay at 60fps.
 
 import type { Project, Segment, Speaker, Waveform } from '../types'
-import { formatTime } from '../types'
+import { formatTime, keepsOriginal } from '../types'
 
 // ---------------------------------------------------------------- layout ----
 
@@ -265,6 +265,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, theme: Theme, s: Dra
   ctx.fillRect(0, layout.dubTop, w, layout.dubH)
 
   drawGrid(rc, dur, step, RULER_H, bottom)
+  if (p.separation_target !== 'dialogue' && p.song_mode !== 'dub') drawSongRegions(rc, p, layout)
   drawWaveLane(rc, layout.waveTop, layout.waveH, s.waveMain, theme.accent)
   drawWaveLane(rc, layout.dubTop, layout.dubH, s.waveDub, theme.ok)
   drawSegments(rc, p, layout, s.selection, s.override)
@@ -286,7 +287,9 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, theme: Theme, s: Dra
 
   drawLanePills(rc, p, layout)
   drawRuler(rc, dur, step)
-  if (p.segments.length === 0) drawEmptyHint(rc)
+  if (p.segments.length === 0) {
+    drawEmptyHint(rc, p.separation_target === 'dialogue' && p.stages.transcribe?.status === 'done')
+  }
   drawPlayhead(rc, s.playhead, bottom)
   drawRulerHover(rc, s.rulerHover, bottom)
 }
@@ -346,6 +349,50 @@ function displayGain(wf: Waveform): number {
     gainCache.set(wf, g)
   }
   return g
+}
+
+/** Detected/manual song spans: a translucent accent band over the original-audio lane plus a
+ *  2px bar along the lane top, so the kept passages read at a glance even when zoomed out. */
+function drawSongRegions(rc: RC, p: Project, layout: Layout): void {
+  const { ctx, theme, w } = rc
+  const t0 = rc.scrollX
+  const t1 = rc.scrollX + w / rc.zoom
+  for (const region of p.song_regions) {
+    if (region.end < t0 || region.start > t1) continue
+    const x0 = Math.max(0, (region.start - rc.scrollX) * rc.zoom)
+    const x1 = Math.min(w, (region.end - rc.scrollX) * rc.zoom)
+    const bw = Math.max(1, x1 - x0)
+    ctx.fillStyle = withAlpha(theme.accent, 0.12)
+    ctx.fillRect(x0, layout.waveTop, bw, layout.waveH)
+    ctx.fillStyle = withAlpha(theme.accent, 0.85)
+    ctx.fillRect(x0, layout.waveTop, bw, 2)
+  }
+}
+
+/** 6px diagonal hatch, one offscreen tile per colour. `null` when no 2D context is available
+ *  (jsdom) or the pattern can't be built — callers fall back to a flat fill. */
+const hatchCache = new Map<string, CanvasPattern | null>()
+function hatchPattern(ctx: CanvasRenderingContext2D, color: string): CanvasPattern | null {
+  const cached = hatchCache.get(color)
+  if (cached !== undefined) return cached
+  let pattern: CanvasPattern | null = null
+  const tile = document.createElement('canvas')
+  tile.width = 6
+  tile.height = 6
+  const tc = tile.getContext('2d')
+  if (tc) {
+    tc.strokeStyle = withAlpha(color, 0.45)
+    tc.lineWidth = 1
+    tc.beginPath()
+    // three parallel strokes so the diagonal wraps seamlessly across tile edges
+    tc.moveTo(-3, 3); tc.lineTo(3, -3)
+    tc.moveTo(0, 6); tc.lineTo(6, 0)
+    tc.moveTo(3, 9); tc.lineTo(9, 3)
+    tc.stroke()
+    pattern = ctx.createPattern(tile, 'repeat')
+  }
+  hatchCache.set(color, pattern)
+  return pattern
 }
 
 /** Min/max waveform fill: one column per CSS pixel over the visible time range. */
@@ -414,13 +461,15 @@ function drawSegments(
       selected = { seg, lane, start, end } // draw last, on top
       continue
     }
-    drawSegmentBlock(rc, seg, colorById.get(seg.speaker_id) ?? rc.theme.textDim, start, end, lane, false)
+    drawSegmentBlock(
+      rc, seg, colorById.get(seg.speaker_id) ?? rc.theme.textDim, start, end, lane, false, keepsOriginal(p, seg),
+    )
   }
   if (selected) {
     drawSegmentBlock(
       rc, selected.seg,
       colorById.get(selected.seg.speaker_id) ?? rc.theme.textDim,
-      selected.start, selected.end, selected.lane, true,
+      selected.start, selected.end, selected.lane, true, keepsOriginal(p, selected.seg),
     )
   }
 }
@@ -433,44 +482,59 @@ function drawSegmentBlock(
   end: number,
   lane: SpeakerLane,
   selected: boolean,
+  kept: boolean,
 ): void {
   const { ctx, theme, dpr } = rc
   const x0 = (start - rc.scrollX) * rc.zoom
   const x1 = (end - rc.scrollX) * rc.zoom
   const hollow = seg.takes.length === 0
-  const dirty = seg.translate_dirty || seg.synth_dirty
+  const dirty = !kept && (seg.translate_dirty || seg.synth_dirty)
   const bw = Math.max(2, x1 - x0)
   const by = lane.top + 3
   const bh = lane.height - 6
   const r = Math.min(4, bw / 2, bh / 2)
 
   roundRectPath(ctx, crisp(x0, dpr), crisp(by, dpr), bw, bh, r)
-  ctx.fillStyle = withAlpha(color, hollow ? (selected ? 0.1 : 0.05) : selected ? 0.3 : 0.18)
-  ctx.fill()
+  if (kept) {
+    // kept song: hatched (original audio plays here, no dub) with a dashed outline
+    ctx.fillStyle = withAlpha(color, selected ? 0.12 : 0.06)
+    ctx.fill()
+    const hatch = hatchPattern(ctx, color)
+    if (hatch) {
+      ctx.fillStyle = hatch
+      ctx.fill()
+    }
+  } else {
+    ctx.fillStyle = withAlpha(color, hollow ? (selected ? 0.1 : 0.05) : selected ? 0.3 : 0.18)
+    ctx.fill()
+  }
   if (selected) {
     ctx.strokeStyle = theme.text
     ctx.lineWidth = 1.5
   } else {
-    ctx.strokeStyle = hollow ? withAlpha(color, 0.45) : color
+    ctx.strokeStyle = hollow && !kept ? withAlpha(color, 0.45) : color
     ctx.lineWidth = 1
   }
+  if (kept) ctx.setLineDash([3, 2])
   ctx.stroke()
+  if (kept) ctx.setLineDash([])
   ctx.lineWidth = 1
 
   // label — keep it visible when the block extends past the left edge
-  const label = seg.translated_text || seg.source_text
+  const text = seg.translated_text || seg.source_text
+  const label = kept ? `♪ ${text}` : text
   const textX = Math.max(x0, 0) + 6
   const room = Math.min(x1, rc.w) - textX - 8
   if (label && bw > 24 && room > 12) {
     ctx.font = `11px ${theme.font}`
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = hollow ? theme.textFaint : theme.text
+    ctx.fillStyle = hollow && !kept ? theme.textFaint : theme.text
     const shown = ellipsize(ctx, label, room)
     if (shown) ctx.fillText(shown, textX, lane.top + lane.height / 2 + 0.5)
   }
 
-  // amber dirty dot, top-right
+  // amber dirty dot, top-right (never on a kept line — its flags are filtered by the pipeline)
   if (dirty && bw > 12) {
     ctx.fillStyle = theme.warn
     ctx.beginPath()
@@ -511,13 +575,14 @@ function drawPill(rc: RC, x: number, cy: number, label: string, textColor: strin
   ctx.fillText(label, x + 7, cy + 0.5)
 }
 
-function drawEmptyHint(rc: RC): void {
+function drawEmptyHint(rc: RC, noDialogue: boolean): void {
   const { ctx, theme } = rc
   ctx.font = `12px ${theme.font}`
   ctx.fillStyle = theme.textDim
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('Run the pipeline to transcribe segments', rc.w / 2, RULER_H + Math.max(24, (rc.h - RULER_H) / 2))
+  const text = noDialogue ? 'No spoken dialogue detected' : 'Run the pipeline to transcribe segments'
+  ctx.fillText(text, rc.w / 2, RULER_H + Math.max(24, (rc.h - RULER_H) / 2))
 }
 
 function drawPlayhead(rc: RC, playhead: number, bottom: number): void {

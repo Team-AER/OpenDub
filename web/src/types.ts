@@ -1,24 +1,40 @@
 // Mirrors server/app/models.py exactly (snake_case). Change both together.
 
 export type StageKey =
-  | 'ingest' | 'separate' | 'transcribe' | 'translate'
+  | 'ingest' | 'separate' | 'transcribe' | 'songs' | 'translate'
   | 'synthesize' | 'mix' | 'lipsync' | 'render'
 
 export const STAGE_ORDER: StageKey[] = [
-  'ingest', 'separate', 'transcribe', 'translate', 'synthesize', 'mix', 'lipsync', 'render',
+  'ingest', 'separate', 'transcribe', 'songs', 'translate', 'synthesize', 'mix', 'lipsync', 'render',
 ]
 
 export const STAGE_LABELS: Record<StageKey, string> = {
-  ingest: 'Ingest', separate: 'Separate', transcribe: 'Transcribe', translate: 'Translate',
-  synthesize: 'Synthesize', mix: 'Mix', lipsync: 'Lip sync', render: 'Render',
+  ingest: 'Ingest', separate: 'Separate', transcribe: 'Transcribe', songs: 'Songs',
+  translate: 'Translate', synthesize: 'Synthesize', mix: 'Mix', lipsync: 'Lip sync', render: 'Render',
 }
 
 export type ProviderKind =
-  | 'separation' | 'asr' | 'diarization' | 'translation' | 'tts' | 'lipsync'
+  | 'separation' | 'asr' | 'diarization' | 'song_detection' | 'translation' | 'tts' | 'lipsync'
 
 export const PROVIDER_KINDS: ProviderKind[] = [
-  'separation', 'asr', 'diarization', 'translation', 'tts', 'lipsync',
+  'separation', 'asr', 'diarization', 'song_detection', 'translation', 'tts', 'lipsync',
 ]
+
+// How sung passages are handled. 'dub' = treat them like dialogue (legacy);
+// 'keep_original' = keep the source vocals in song spans, dub only spoken lines.
+export type SongMode = 'dub' | 'keep_original'
+export type SeparationTarget = 'vocals' | 'dialogue'
+
+export const SONG_MODE_LABELS: Record<SongMode, string> = {
+  dub: 'Dub songs like dialogue',
+  keep_original: 'Keep original songs',
+}
+
+export interface SongRegion {
+  start: number
+  end: number
+  source: 'auto' | 'manual'
+}
 
 export type StageStatus =
   | 'pending' | 'queued' | 'running' | 'done' | 'dirty' | 'error' | 'skipped'
@@ -52,6 +68,9 @@ export interface Segment {
   active_take_id: string | null
   translate_dirty: boolean
   synth_dirty: boolean
+  song_detected: boolean
+  song_score: number | null
+  song_override: boolean | null
 }
 
 export interface Speaker {
@@ -88,6 +107,19 @@ export interface Project {
   stages: Partial<Record<StageKey, StageState>>
   speakers: Speaker[]
   segments: Segment[]
+  song_mode: SongMode
+  song_regions: SongRegion[]
+  separation_target: SeparationTarget
+}
+
+/** Manual override wins over detection. */
+export function isSong(s: Segment): boolean {
+  return s.song_override ?? s.song_detected
+}
+
+/** The single gate for "this line plays the original audio instead of a dub". */
+export function keepsOriginal(p: Project, s: Segment): boolean {
+  return p.separation_target !== 'dialogue' && p.song_mode === 'keep_original' && isSong(s)
 }
 
 export interface ProjectSummary {
@@ -134,6 +166,7 @@ export interface ProviderMeta {
   name: string
   description: string
   runtime: 'local' | 'cloud'
+  separation_target: SeparationTarget | null
   fields: ConfigField[]
 }
 

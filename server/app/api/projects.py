@@ -5,7 +5,7 @@ Mounted under /api by main.py. See ARCHITECTURE.md "HTTP API".
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -18,6 +18,7 @@ from ..models import (
     ProjectSummary,
     ProviderChoice,
     ProviderKind,
+    SongMode,
     StageKey,
     now,
 )
@@ -32,6 +33,7 @@ KIND_STAGE: dict[str, StageKey] = {
     "separation": "separate",
     "asr": "transcribe",
     "diarization": "transcribe",
+    "song_detection": "songs",
     "translation": "translate",
     "tts": "synthesize",
     "lipsync": "lipsync",
@@ -45,6 +47,7 @@ class ProjectPatchBody(BaseModel):
     source_lang: str | None = None
     target_lang: str | None = None
     pipeline: dict[ProviderKind, ProviderChoice] | None = None
+    song_mode: SongMode | None = None
 
 
 class PipelineRunBody(BaseModel):
@@ -88,6 +91,10 @@ async def create_project(
     for kind, provider_id in defaults.items():
         if hasattr(project.pipeline, kind) and isinstance(provider_id, str) and provider_id:
             setattr(project.pipeline, kind, ProviderChoice(provider_id=provider_id))
+    # `defaults: song_mode: keep_original` makes new projects keep sung passages.
+    song_mode = defaults.get("song_mode")
+    if isinstance(song_mode, str) and song_mode in get_args(SongMode):
+        project.song_mode = song_mode  # type: ignore[assignment]
 
     dest_dir = store.project_dir(project.id)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -135,6 +142,16 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
             project.source_lang = body.source_lang
         if body.target_lang is not None:
             project.target_lang = body.target_lang
+
+        if body.song_mode is not None and body.song_mode != project.song_mode:
+            project.song_mode = body.song_mode
+            # The songs stage must re-run (it is "skipped" in dub mode, so "done" alone would
+            # not catch it), and every stage after it depends on which lines are kept.
+            stage = project.stage("songs")
+            if stage.status in ("done", "skipped", "error"):
+                stage.status = "dirty"
+                stage.updated_at = now()
+            project.mark_downstream_dirty("songs")
 
         if body.pipeline:
             for kind, choice in body.pipeline.items():

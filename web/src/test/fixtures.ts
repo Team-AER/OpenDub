@@ -20,6 +20,7 @@ export const demoSummary: ProjectSummary = {
     ingest: doneStage('29.4s, 640x360 @ 24 fps'),
     separate: doneStage(),
     transcribe: doneStage('5 segments, 1 speaker(s)'),
+    songs: { status: 'skipped', detail: '', updated_at: null },
     translate: doneStage(),
     synthesize: doneStage(),
     mix: doneStage(),
@@ -40,6 +41,7 @@ export const demoProject: Project = {
     separation: { provider_id: 'separation.passthrough', options: {} },
     asr: { provider_id: 'asr.mock', options: {} },
     diarization: { provider_id: 'diarization.single_speaker', options: {} },
+    song_detection: { provider_id: 'song_detection.heuristic', options: {} },
     translation: { provider_id: 'translation.mock', options: {} },
     tts: { provider_id: 'tts.mock', options: {} },
     lipsync: { provider_id: 'lipsync.none', options: {} },
@@ -51,14 +53,19 @@ export const demoProject: Project = {
       id: 'seg_019e618e', start: 1.0, end: 3.2, speaker_id: 'spk_d639006e',
       source_text: '[line 1]', translated_text: '(en) [line 1]', emotion: '', notes: '',
       takes: [], active_take_id: null, translate_dirty: false, synth_dirty: false,
+      song_detected: false, song_score: null, song_override: null,
     },
   ],
+  song_mode: 'dub',
+  song_regions: [],
+  separation_target: 'vocals',
 }
 
 export const mockProvider: ProviderInfo = {
   meta: {
     id: 'translation.mock', kind: 'translation', name: 'Mock translator',
     description: 'Always-available fallback', runtime: 'local', fields: [],
+    separation_target: null,
   },
   available: true,
   reason: 'ready',

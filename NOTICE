@@ -10,6 +10,10 @@ they enable — in particular, some model weights are released under NON-COMMERC
 upstream license/model card before any commercial use, e.g.:
 
   - Demucs (Meta)                 - separation.demucs
+  - SAM Audio (Meta)              - separation.sam_audio (gated weights; SAM license)
+    https://github.com/facebookresearch/sam-audio
+  - AudioShake                   - separation.audioshake (paid API; service terms)
+    https://developer.audioshake.ai/
   - Faster-Whisper / Whisper      - asr.faster_whisper
   - pyannote.audio                - diarization.pyannote (gated; HF token)
   - F5-TTS                        - tts.f5_tts        (model weights may be non-commercial)

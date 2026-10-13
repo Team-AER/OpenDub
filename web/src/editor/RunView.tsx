@@ -14,6 +14,7 @@ const HEADLINES: Record<StageKey, string> = {
   ingest: 'Opening the reel',
   separate: 'Lifting voices off the music',
   transcribe: 'Listening to every line',
+  songs: 'Telling the songs from the speech',
   translate: 'Writing the script in its new language',
   synthesize: 'Giving every line its new voice',
   mix: 'Setting the dub into the scene',

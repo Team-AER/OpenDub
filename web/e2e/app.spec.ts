@@ -38,6 +38,8 @@ test.describe('OpenDub — real browser rendering', () => {
     await page.getByRole('button', { name: 'Settings' }).click()
     // Wait for the settings view to paint something recognizable.
     await expect(page.getByText(/Translation|Voice|Transcription|Providers|Settings/i).first()).toBeVisible()
+    await expect(page.getByText('SAM Audio (dialogue, experimental)', { exact: true })).toBeVisible()
+    await expect(page.getByText('AudioShake dialogue (cloud)', { exact: true })).toBeVisible()
     await page.screenshot({ path: `${SHOTS}/settings.png`, fullPage: true })
   })
 })

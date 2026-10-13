@@ -489,20 +489,64 @@ async def pad_or_trim(wav: Path, out_wav: Path, target: float) -> None:
     )
 
 
-async def amix(vocals: Path, background: Path, out_wav: Path, background_gain_db: float = -2.0) -> None:
-    """Mix two wavs (ffmpeg amix, normalize=0) with a volume filter applied to `background`."""
+async def amix_weighted(inputs: list[tuple[Path, float]], out_wav: Path) -> None:
+    """Sum any number of wavs (ffmpeg amix, normalize=0), each through a static `volume` gain
+    in dB. Output length follows the FIRST input (duration=first)."""
+    if not inputs:
+        raise ValueError("amix_weighted needs at least one input")
     out_wav.parent.mkdir(parents=True, exist_ok=True)
-    filt = (
-        f"[1:a]volume={background_gain_db}dB[bg];"
-        "[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]"
-    )
+    args: list[str] = []
+    parts: list[str] = []
+    labels: list[str] = []
+    for i, (path, gain_db) in enumerate(inputs):
+        args += ["-i", str(path)]
+        parts.append(f"[{i}:a]volume={gain_db:.2f}dB[g{i}]")
+        labels.append(f"[g{i}]")
+    parts.append(f"{''.join(labels)}amix=inputs={len(inputs)}:duration=first:normalize=0[out]")
     await _ffmpeg(
-        "-i", str(vocals),
-        "-i", str(background),
-        "-filter_complex", filt,
+        *args,
+        "-filter_complex", ";".join(parts),
         "-map", "[out]",
         "-ar", str(_STD_SAMPLE_RATE),
         "-ac", str(_STD_CHANNELS),
         "-c:a", "pcm_s16le",
         str(out_wav),
     )
+
+
+async def amix(vocals: Path, background: Path, out_wav: Path, background_gain_db: float = -2.0) -> None:
+    """Mix two wavs (ffmpeg amix, normalize=0) with a volume filter applied to `background`."""
+    await amix_weighted([(vocals, 0.0), (background, background_gain_db)], out_wav)
+
+
+async def apply_envelope(
+    wav: Path, envelope_f32le: bytes, envelope_rate: int, out_wav: Path, duration: float
+) -> None:
+    """Multiply `wav` sample-by-sample by a mono float32 gain envelope sampled at
+    `envelope_rate` Hz (resampled to 48 kHz by ffmpeg), writing exactly `duration` seconds of
+    48k s16 stereo. Both inputs are padded so a short envelope/source just yields silence."""
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    env_path = out_wav.parent / f".{out_wav.stem}.env.{uuid.uuid4().hex[:8]}.f32"
+    env_path.write_bytes(envelope_f32le)
+    filt = (
+        f"[0:a]aresample={_STD_SAMPLE_RATE},"
+        "aformat=sample_fmts=fltp:channel_layouts=stereo,apad[src];"
+        f"[1:a]aresample={_STD_SAMPLE_RATE},"
+        "aformat=sample_fmts=fltp:channel_layouts=mono,pan=stereo|c0=c0|c1=c0,apad[env];"
+        "[src][env]amultiply[out]"
+    )
+    try:
+        await _ffmpeg(
+            "-i", str(wav),
+            "-f", "f32le", "-ar", str(int(envelope_rate)), "-ac", "1",
+            "-i", str(env_path),
+            "-filter_complex", filt,
+            "-map", "[out]",
+            "-t", f"{max(0.01, duration):.3f}",
+            "-ar", str(_STD_SAMPLE_RATE),
+            "-ac", str(_STD_CHANNELS),
+            "-c:a", "pcm_s16le",
+            str(out_wav),
+        )
+    finally:
+        env_path.unlink(missing_ok=True)

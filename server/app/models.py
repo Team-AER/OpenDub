@@ -11,13 +11,23 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 StageKey = Literal[
-    "ingest", "separate", "transcribe", "translate", "synthesize", "mix", "lipsync", "render"
+    "ingest", "separate", "transcribe", "songs", "translate", "synthesize", "mix", "lipsync",
+    "render",
 ]
 STAGE_ORDER: list[StageKey] = [
-    "ingest", "separate", "transcribe", "translate", "synthesize", "mix", "lipsync", "render"
+    "ingest", "separate", "transcribe", "songs", "translate", "synthesize", "mix", "lipsync",
+    "render",
 ]
 
-ProviderKind = Literal["separation", "asr", "diarization", "translation", "tts", "lipsync"]
+ProviderKind = Literal[
+    "separation", "asr", "diarization", "song_detection", "translation", "tts", "lipsync"
+]
+
+# How sung passages are handled. "dub": treat them like dialogue (legacy behaviour).
+# "keep_original": keep the source vocals in song spans and dub only the spoken lines.
+# Reserved for later: "sing" (dub the song too).
+SongMode = Literal["dub", "keep_original"]
+SeparationTarget = Literal["vocals", "dialogue"]
 
 StageStatus = Literal["pending", "queued", "running", "done", "dirty", "error", "skipped"]
 JobStatus = Literal["queued", "running", "done", "error", "cancelled"]
@@ -63,10 +73,20 @@ class Segment(BaseModel):
     active_take_id: str | None = None
     translate_dirty: bool = False
     synth_dirty: bool = False
+    # Sung-vs-spoken classification. `song_detected`/`song_score` are written only by the songs
+    # stage; `song_override` only by PATCH /segments (None = follow detection), so re-detection
+    # never clobbers a manual choice.
+    song_detected: bool = False
+    song_score: float | None = None
+    song_override: bool | None = None
 
     @property
     def duration(self) -> float:
         return max(0.0, self.end - self.start)
+
+    @property
+    def is_song(self) -> bool:
+        return self.song_override if self.song_override is not None else self.song_detected
 
     def active_take(self) -> Take | None:
         for t in self.takes:
@@ -101,6 +121,7 @@ class PipelineConfig(BaseModel):
     separation: ProviderChoice = ProviderChoice(provider_id="separation.passthrough")
     asr: ProviderChoice = ProviderChoice(provider_id="asr.mock")
     diarization: ProviderChoice = ProviderChoice(provider_id="diarization.single_speaker")
+    song_detection: ProviderChoice = ProviderChoice(provider_id="song_detection.heuristic")
     translation: ProviderChoice = ProviderChoice(provider_id="translation.mock")
     tts: ProviderChoice = ProviderChoice(provider_id="tts.mock")
     lipsync: ProviderChoice = ProviderChoice(provider_id="lipsync.none")
@@ -115,6 +136,15 @@ class MediaInfo(BaseModel):
     height: int = 0
     fps: float = 0.0
     has_audio: bool = True
+
+
+class SongRegion(BaseModel):
+    """A sung time span (seconds) that may lie outside any transcribed segment. Re-detection
+    replaces only "auto" regions."""
+
+    start: float
+    end: float
+    source: Literal["auto", "manual"] = "auto"
 
 
 class Project(BaseModel):
@@ -134,9 +164,23 @@ class Project(BaseModel):
     stages: dict[str, StageState] = Field(default_factory=dict)
     speakers: list[Speaker] = Field(default_factory=list)
     segments: list[Segment] = Field(default_factory=list)
+    song_mode: SongMode = "dub"
+    song_regions: list[SongRegion] = Field(default_factory=list)
+    # Semantics of the last successfully produced stems, independent of selected settings.
+    # Legacy manifests contain singing and speech together in vocals.wav.
+    separation_target: SeparationTarget = "vocals"
 
     def stage(self, key: StageKey) -> StageState:
         return self.stages.setdefault(key, StageState())
+
+    def keeps_original(self, seg: Segment) -> bool:
+        """The single gate for "this line plays the original audio instead of a dub": used by
+        translate/synthesize/mix, the orchestrator's dirty checks, regenerate and the UI."""
+        return (
+            self.separation_target == "vocals"
+            and self.song_mode == "keep_original"
+            and seg.is_song
+        )
 
     def segment(self, sid: str) -> Segment | None:
         return next((s for s in self.segments if s.id == sid), None)
@@ -186,6 +230,25 @@ class ASRSegment(BaseModel):
     start: float
     end: float
     text: str
+
+
+class SongSegmentInput(BaseModel):
+    id: str
+    start: float
+    end: float
+    text: str
+
+
+class SegmentSongScore(BaseModel):
+    sung: bool
+    score: float | None = None  # 0..1 confidence that the line is sung
+
+
+class SongDetection(BaseModel):
+    # Keyed by segment id; a segment absent here was not scored (e.g. placeholder text).
+    segments: dict[str, SegmentSongScore] = Field(default_factory=dict)
+    # Sung spans (seconds) found independently of the transcript; may be empty.
+    regions: list[tuple[float, float]] = Field(default_factory=list)
 
 
 class TranslationRequest(BaseModel):

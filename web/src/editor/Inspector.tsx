@@ -3,11 +3,11 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../components/Icon'
-import { Button, Select, TextInput } from '../components/primitives'
+import { Badge, Button, Checkbox, Select, TextInput } from '../components/primitives'
 import { api, ApiError } from '../api/client'
 import { speakerColor, useProject, useSelectedSegment, useStore } from '../state/store'
 import type { Toast } from '../state/store'
-import { formatTime } from '../types'
+import { formatTime, isSong, keepsOriginal } from '../types'
 import type { Job, Project, Segment, Take } from '../types'
 
 type SegmentPatch = Parameters<typeof api.updateSegment>[2]
@@ -143,33 +143,40 @@ export function Inspector() {
     })
   }
 
+  // A kept song line plays the original audio: the dub-side sections stay editable but step back.
+  const kept = keepsOriginal(project, segment)
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{
         flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 18px',
         display: 'flex', flexDirection: 'column', gap: 16,
       }}>
-        <HeaderSection segment={segment} project={project} commit={commit} />
+        <HeaderSection segment={segment} project={project} kept={kept} commit={commit} />
+        <SongSection segment={segment} project={project} commit={commit} />
         <SourceTextSection segment={segment} sourceLang={project.source_lang.toUpperCase()} commit={commit} />
-        <TranslationSection segment={segment} targetLang={project.target_lang.toUpperCase()} commit={commit} />
-        <EmotionSection segment={segment} commit={commit} />
-        <TakesSection segment={segment} project={project} commit={commit} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, opacity: kept ? 0.55 : 1, transition: 'opacity var(--ease)' }}>
+          <TranslationSection segment={segment} targetLang={project.target_lang.toUpperCase()} commit={commit} />
+          <EmotionSection segment={segment} commit={commit} />
+          <TakesSection segment={segment} project={project} commit={commit} />
+        </div>
       </div>
-      <ActionsRow project={project} segment={segment} jobs={jobs} toast={toast} applyJob={applyJob} />
+      <ActionsRow project={project} segment={segment} kept={kept} jobs={jobs} toast={toast} applyJob={applyJob} />
     </div>
   )
 }
 
 // ---- header: timecode range, duration badge, speaker select ---------------
 
-function HeaderSection({ segment, project, commit }: {
-  segment: Segment; project: Project; commit: (p: SegmentPatch) => void
+function HeaderSection({ segment, project, kept, commit }: {
+  segment: Segment; project: Project; kept: boolean; commit: (p: SegmentPatch) => void
 }) {
   const duration = Math.max(0, segment.end - segment.start)
   const color = speakerColor(project, segment.speaker_id)
   const lineNo = [...project.segments].sort((a, b) => a.start - b.start).findIndex((sg) => sg.id === segment.id) + 1
-  const stale = segment.translate_dirty
-    ? 'Source changed — re-translate to update this line.'
+  // dirty flags are meaningless on a kept line (the pipeline filters it out), so don't nag
+  const stale = kept ? ''
+    : segment.translate_dirty ? 'Source changed — re-translate to update this line.'
     : segment.synth_dirty ? 'Translation changed — re-voice to update the dub.' : ''
 
   return (
@@ -200,6 +207,80 @@ function HeaderSection({ segment, project, commit }: {
         </div>
       )}
     </div>
+  )
+}
+
+// ---- song: keep-original override -------------------------------------------
+
+function SongSection({ segment, project, commit }: {
+  segment: Segment; project: Project; commit: (p: SegmentPatch) => void
+}) {
+  const song = isSong(segment)
+  const manual = segment.song_override !== null
+  const keepEnabled = project.song_mode === 'keep_original'
+  const kept = keepsOriginal(project, segment)
+  // song_score is the detector's 0..1 confidence that the line is sung
+  const score = segment.song_score == null ? null : Math.round(Math.min(1, Math.max(0, segment.song_score)) * 100)
+
+  if (project.separation_target === 'dialogue') {
+    return (
+      <Section label="Song">
+        <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+          Singing stays in the background track. This line is dubbed as dialogue.
+        </div>
+      </Section>
+    )
+  }
+
+  const badge = manual
+    ? <Badge color="var(--accent-text)" bg="var(--accent-dim)">manual</Badge>
+    : score != null ? <Badge>auto · {score}%</Badge> : null
+
+  return (
+    <Section
+      label="Song"
+      extra={(
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {badge}
+          {manual && (
+            <Button
+              variant="ghost"
+              title={score != null ? `Back to the detector's call (auto · ${score}%)` : "Back to the detector's call"}
+              onClick={() => commit({ song_override: null })}
+              style={{ padding: '0 6px', minHeight: 24, fontSize: 11 }}
+            >
+              Reset to auto
+            </Button>
+          )}
+        </span>
+      )}
+    >
+      <Checkbox
+        label="Song — keep original audio"
+        checked={song}
+        disabled={!keepEnabled}
+        title={keepEnabled ? undefined : 'Song handling is "Dub songs like dialogue" for this project'}
+        onChange={(checked) => commit({ song_override: checked })}
+      />
+      {!keepEnabled && (
+        <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+          Set Songs → "Keep original songs" in Settings to keep sung lines.
+        </div>
+      )}
+      {kept && (
+        <div role="status" style={{
+          display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 'var(--r-md)',
+          background: 'var(--accent-dim)', color: 'var(--accent-text)', fontSize: 12, marginTop: 4,
+        }}>
+          ♪ Plays the original song — not translated or voiced.
+        </div>
+      )}
+      {keepEnabled && (
+        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 6 }}>
+          Toggling doesn't rebuild speaker references or re-voice existing takes.
+        </div>
+      )}
+    </Section>
   )
 }
 
@@ -367,9 +448,10 @@ function TakeRow({ take, n, pid, active, playing, onSelect }: {
 
 // ---- sticky actions row -------------------------------------------------------
 
-function ActionsRow({ project, segment, jobs, toast, applyJob }: {
+function ActionsRow({ project, segment, kept, jobs, toast, applyJob }: {
   project: Project
   segment: Segment
+  kept: boolean
   jobs: Record<string, Job>
   toast: (kind: Toast['kind'], text: string) => void
   applyJob: (j: Job) => void
@@ -394,8 +476,8 @@ function ActionsRow({ project, segment, jobs, toast, applyJob }: {
     }}>
       <Button
         variant="default"
-        disabled={hasActiveJob}
-        title="translate again, then re-voice"
+        disabled={hasActiveJob || kept}
+        title={kept ? 'kept as original song' : 'translate again, then re-voice'}
         onClick={() => void run(['translate', 'synthesize'])}
         style={{ flex: 1, minHeight: 44 }}
       >
@@ -403,8 +485,8 @@ function ActionsRow({ project, segment, jobs, toast, applyJob }: {
       </Button>
       <Button
         variant="ok"
-        disabled={hasActiveJob}
-        title="re-voice with the current translation"
+        disabled={hasActiveJob || kept}
+        title={kept ? 'kept as original song' : 're-voice with the current translation'}
         onClick={() => void run(['synthesize'])}
         style={{ flex: 1, minHeight: 44 }}
       >

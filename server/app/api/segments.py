@@ -25,6 +25,8 @@ class SegmentPatchBody(BaseModel):
     emotion: str | None = None
     active_take_id: str | None = None
     notes: str | None = None
+    # Sung/spoken override: true/false force it, an explicit null resets to auto-detection.
+    song_override: bool | None = None
 
 
 class RegenerateBody(BaseModel):
@@ -127,6 +129,24 @@ def _update_segment_locked(pid: str, sid: str, body: SegmentPatchBody) -> tuple[
     if "notes" in data:
         segment.notes = data["notes"]
 
+    if "song_override" in data and data["song_override"] != segment.song_override:
+        was_kept = project.keeps_original(segment)
+        segment.song_override = data["song_override"]
+        now_kept = project.keeps_original(segment)
+        if now_kept and not was_kept:
+            # The line drops out of the dub: its take (if any) is no longer mixed.
+            project.mark_downstream_dirty("synthesize")
+        elif was_kept and not now_kept:
+            # The line joins the dub again: owe whatever work it never had done.
+            if not segment.translated_text.strip():
+                segment.translate_dirty = True
+                project.mark_downstream_dirty("translate")
+            elif segment.active_take() is None:
+                segment.synth_dirty = True
+                project.mark_downstream_dirty("synthesize")
+            else:
+                project.mark_downstream_dirty("synthesize")  # existing take must be mixed in
+
     store.save(project)
     return segment, project
 
@@ -134,10 +154,16 @@ def _update_segment_locked(pid: str, sid: str, body: SegmentPatchBody) -> tuple[
 @router.post("/projects/{pid}/segments/{sid}/regenerate")
 async def regenerate_segment(pid: str, sid: str, body: RegenerateBody) -> Job:
     project = _load_project_or_404(pid)
-    _load_segment_or_404(project, sid)
+    segment = _load_segment_or_404(project, sid)
 
     if not body.stages:
         raise HTTPException(400, "stages must be a non-empty subset of ('translate', 'synthesize')")
+    if project.keeps_original(segment):
+        raise HTTPException(
+            400,
+            f"segment '{sid}' keeps its original audio (song); "
+            "clear its song override or switch song mode to 'dub' to regenerate it",
+        )
 
     try:
         return orchestrator.start_segment_job(pid, sid, list(body.stages))

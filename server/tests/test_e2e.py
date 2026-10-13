@@ -130,6 +130,12 @@ async def test_full_pipeline_with_mock_providers():
             for key in ("separate", "transcribe", "translate", "synthesize", "mix", "render"):
                 assert project["stages"][key]["status"] == "done", (key, project["stages"][key])
             assert project["stages"]["lipsync"]["status"] == "skipped"
+            # Default song handling is "dub": the songs stage is skipped and nothing is flagged.
+            assert project["stages"]["songs"]["status"] == "skipped"
+            assert project["song_mode"] == "dub" and project["song_regions"] == []
+            for s in segs:
+                assert s["song_detected"] is False
+                assert s["song_score"] is None and s["song_override"] is None
 
             # artifacts exist and are served
             for rel in ("audio/dub_mix.wav", "render/dubbed.mp4"):
@@ -187,6 +193,125 @@ async def test_full_pipeline_with_mock_providers():
             assert r.status_code == 200
             r = await client.get(f"/api/projects/{pid}")
             assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_song_mode_keep_original_flow():
+    """song_mode=keep_original with a manual per-line override: the kept line is never
+    translated/voiced, the mix keeps its original audio, regenerate refuses it, resetting the
+    override brings it back into the dub, and switching back to dub re-dirties downstream."""
+    video = TMP / "songs.mp4"
+    make_test_video(video)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=30) as client:
+        async with app.router.lifespan_context(app):
+            with video.open("rb") as f:
+                r = await client.post(
+                    "/api/projects",
+                    files={"file": ("songs.mp4", f, "video/mp4")},
+                    data={"name": "Songs", "source_lang": "ja", "target_lang": "en"},
+                )
+            assert r.status_code == 200, r.text
+            pid = r.json()["id"]
+            r = await client.get(f"/api/jobs?project_id={pid}")
+            ingest = await wait_for_job(client, r.json()[0]["id"])
+            assert ingest["status"] == "done", f"ingest failed: {ingest['error']}"
+
+            # Up to the songs stage in dub mode: skipped, segments exist, nothing translated yet.
+            r = await client.post(
+                f"/api/projects/{pid}/pipeline/run",
+                json={"stages": ["separate", "transcribe", "songs"]},
+            )
+            assert r.status_code == 200, r.text
+            job = await wait_for_job(client, r.json()["id"], timeout=180)
+            assert job["status"] == "done", f"pipeline failed: {job['error']}"
+            r = await client.get(f"/api/projects/{pid}")
+            project = r.json()
+            assert project["stages"]["songs"]["status"] == "skipped"
+            segs = project["segments"]
+            assert len(segs) >= 2
+
+            # 1. PATCH song_mode → songs stage dirty (even though it was skipped).
+            r = await client.patch(f"/api/projects/{pid}", json={"song_mode": "keep_original"})
+            assert r.status_code == 200, r.text
+            assert r.json()["song_mode"] == "keep_original"
+            assert r.json()["stages"]["songs"]["status"] == "dirty"
+
+            # 2. Mark the first line as a song, run everything.
+            sid = segs[0]["id"]
+            r = await client.patch(
+                f"/api/projects/{pid}/segments/{sid}", json={"song_override": True}
+            )
+            assert r.status_code == 200, r.text
+            assert r.json()["song_override"] is True
+            r = await client.post(f"/api/projects/{pid}/pipeline/run", json={})
+            assert r.status_code == 200, r.text
+            job = await wait_for_job(client, r.json()["id"], timeout=180)
+            assert job["status"] == "done", f"pipeline failed: {job['error']}"
+
+            r = await client.get(f"/api/projects/{pid}")
+            project = r.json()
+            for key in ("songs", "translate", "synthesize", "mix", "render"):
+                assert project["stages"][key]["status"] == "done", (key, project["stages"][key])
+            assert "kept original vocals" in project["stages"]["mix"]["detail"]
+            kept = next(s for s in project["segments"] if s["id"] == sid)
+            assert kept["translated_text"] == "" and kept["takes"] == []
+            assert kept["song_detected"] is False  # "[line N]" placeholders are never scored
+            for s in project["segments"]:
+                if s["id"] != sid:
+                    assert s["translated_text"].startswith("(en)") and s["takes"]
+            r = await client.get(f"/api/media/{pid}/audio/song_vocals.wav")
+            assert r.status_code == 200
+
+            # 3. Regenerating a kept line is refused.
+            r = await client.post(
+                f"/api/projects/{pid}/segments/{sid}/regenerate", json={"stages": ["synthesize"]}
+            )
+            assert r.status_code == 400, r.text
+            assert "keeps its original audio" in r.json()["detail"]
+
+            # 4. Reset the override to auto → the line owes a translation; run → voiced.
+            r = await client.patch(
+                f"/api/projects/{pid}/segments/{sid}", json={"song_override": None}
+            )
+            assert r.status_code == 200, r.text
+            seg = r.json()
+            assert seg["song_override"] is None and seg["translate_dirty"] is True
+            r = await client.get(f"/api/projects/{pid}")
+            assert r.json()["stages"]["mix"]["status"] == "dirty"
+            r = await client.post(f"/api/projects/{pid}/pipeline/run", json={})
+            assert r.status_code == 200, r.text
+            job = await wait_for_job(client, r.json()["id"], timeout=180)
+            assert job["status"] == "done", f"pipeline failed: {job['error']}"
+            r = await client.get(f"/api/projects/{pid}")
+            project = r.json()
+            seg = next(s for s in project["segments"] if s["id"] == sid)
+            assert seg["translated_text"].startswith("(en)") and seg["takes"]
+            assert seg["translate_dirty"] is False and seg["synth_dirty"] is False
+            assert project["stages"]["mix"]["status"] == "done"
+            assert "kept original vocals" not in project["stages"]["mix"]["detail"]
+            r = await client.get(f"/api/media/{pid}/audio/song_vocals.wav")
+            assert r.status_code == 404
+
+            # 5. Back to dub mode → everything after songs is dirty; run → songs skipped.
+            r = await client.patch(f"/api/projects/{pid}", json={"song_mode": "dub"})
+            assert r.status_code == 200, r.text
+            stages = r.json()["stages"]
+            for key in ("songs", "translate", "synthesize", "mix", "render"):
+                assert stages[key]["status"] == "dirty", (key, stages[key])
+            r = await client.post(f"/api/projects/{pid}/pipeline/run", json={})
+            assert r.status_code == 200, r.text
+            job = await wait_for_job(client, r.json()["id"], timeout=180)
+            assert job["status"] == "done", f"pipeline failed: {job['error']}"
+            r = await client.get(f"/api/projects/{pid}")
+            project = r.json()
+            assert project["stages"]["songs"]["status"] == "skipped"
+            for key in ("translate", "synthesize", "mix", "render"):
+                assert project["stages"][key]["status"] == "done", (key, project["stages"][key])
+
+            r = await client.delete(f"/api/projects/{pid}")
+            assert r.status_code == 200
 
 
 @pytest.mark.asyncio
