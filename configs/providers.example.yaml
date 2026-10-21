@@ -90,6 +90,15 @@ providers:
     segment_style: true                  # use each line's own source audio as the emotion reference
     model: F5TTS_v1_Base
 
+  tts.chatterbox:                        # Resemble AI Chatterbox (MIT): `uv sync --extra tts-chatterbox`
+    device: auto
+    reference: segment                   # segment = clone each line's own source audio; speaker = 30 s identity clip
+    exaggeration: 0.5                    # base emotion intensity (0.25 flat .. 1.0 very dramatic)
+    cfg_weight: 0.5                      # lower = slower, more deliberate pacing
+    delivery_hints: true                 # let the line's hint (loud, whispering, ...) move the two knobs above
+    takes: 3                             # candidates per line; the one closest to the slot length wins
+    fit_tolerance: 0.15                  # stop sampling once a take is within this of the slot (ratio)
+
   lipsync.wav2lip:
     repo_dir: ""                         # path to a cloned https://github.com/Rudrabha/Wav2Lip
     checkpoint: ""                       # path to wav2lip_gan.pth

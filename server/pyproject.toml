@@ -23,6 +23,8 @@ separation = ["demucs>=4.0", "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12"]
 diarization = ["pyannote.audio>=3.1"]
 # pykakasi: Hepburn romaji for Japanese reference transcripts (F5-TTS's base vocab can't read them)
 tts = ["f5-tts>=1.1", "pykakasi>=2.2"]
+# Chatterbox (Resemble AI) zero-shot cloning with emotion exaggeration; see tool.uv.dependency-metadata
+tts-chatterbox = ["chatterbox-tts==0.1.7", "soundfile>=0.12", "numpy>=1.26"]
 # song detection (AudioSet AST classifier via transformers); soundfile reads the 16 kHz stem
 songs = ["transformers>=4.40", "torch>=2.2", "soundfile>=0.12", "numpy>=1.26"]
 # benchmarking harness extras (ground-truth metrics). All lazy-imported: without them the bench
@@ -35,6 +37,26 @@ bench-data = ["datasets>=3.0"]
 bench-ml = ["faster-whisper>=1.0", "nvidia-cublas-cu12; sys_platform == 'linux'", "speechbrain>=1.0",
             "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12"]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "ruff>=0.5"]
+
+# chatterbox-tts 0.1.7 pins torch==2.6.0, torchaudio==2.6.0, transformers==5.2.0, numpy<2 and
+# drags in gradio for its demo app. It runs on this project's torch/transformers (checked Oct 2026
+# on aarch64, torch 2.13 / transformers 5.13), so only its real runtime imports are declared here.
+[[tool.uv.dependency-metadata]]
+name = "chatterbox-tts"
+version = "0.1.7"
+requires-python = ">=3.10"
+requires-dist = [
+    "numpy>=1.24", "librosa>=0.10", "s3tokenizer>=0.3", "torch>=2.6", "torchaudio>=2.6",
+    "transformers>=4.46", "diffusers>=0.29", "resemble-perth>=1.0", "conformer>=0.3",
+    "safetensors>=0.5", "pyloudnorm>=0.1", "omegaconf>=2.3", "huggingface-hub>=0.25",
+    "tokenizers>=0.20", "scipy>=1.11", "einops>=0.8", "tqdm>=4.66", "pykakasi>=2.2",
+]
+
+# s3tokenizer lists pre-commit (a developer tool) as a runtime dependency.
+[[tool.uv.dependency-metadata]]
+name = "s3tokenizer"
+version = "0.3.0"
+requires-dist = ["numpy", "torch", "onnx", "tqdm", "torchaudio", "einops"]
 
 [build-system]
 requires = ["hatchling"]
