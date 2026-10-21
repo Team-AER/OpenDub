@@ -8,7 +8,7 @@
 defaults:
   separation: separation.demucs          # speech + singing; see dialogue providers below
   asr: asr.faster_whisper                # or asr.openai_whisper / asr.mock
-  diarization: diarization.single_speaker # or diarization.pyannote
+  diarization: diarization.single_speaker # or diarization.ecapa_cluster / diarization.pyannote
   song_detection: song_detection.ast     # or song_detection.heuristic (zero-dep)
   # Song handling for NEW projects (per-project afterwards, in Settings → Songs). `dub` is the
   # default: sung lines are translated and voiced like dialogue. `keep_original` keeps the sung
@@ -46,6 +46,14 @@ providers:
 
   diarization.pyannote:
     hf_token: ""                         # HuggingFace token with pyannote/speaker-diarization-3.1 access
+
+  diarization.ecapa_cluster:           # no HF token: clusters ECAPA-TDNN embeddings of the
+    threshold: 0.55                    # transcribed lines (`diarization-local` extra). Cosine
+                                       # distance between voices; lower = more speakers
+    num_speakers: 0                    # fix the count if known (0 = decide from threshold)
+    min_lines: 4                       # voices with fewer lines merge into the closest voice
+    device: auto                       # auto | cuda | cpu
+    model: speechbrain/spkrec-ecapa-voxceleb   # HF repo id or local directory
 
   song_detection.ast:                    # AudioSet AST classifier on the vocals stem (needs the
     model: MIT/ast-finetuned-audioset-10-10-0.4593   # `songs` extra: transformers + torch)

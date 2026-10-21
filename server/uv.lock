@@ -3276,6 +3276,14 @@ dev = [
 diarization = [
     { name = "pyannote-audio" },
 ]
+diarization-local = [
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "soundfile" },
+    { name = "speechbrain" },
+    { name = "torch" },
+    { name = "torchaudio" },
+]
 separation = [
     { name = "demucs" },
     { name = "soundfile" },
@@ -3324,22 +3332,27 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
     { name = "sacrebleu", marker = "extra == 'bench'", specifier = ">=2.4" },
     { name = "scipy", marker = "extra == 'bench'", specifier = ">=1.11" },
+    { name = "scipy", marker = "extra == 'diarization-local'", specifier = ">=1.11" },
     { name = "soundfile", marker = "extra == 'bench'", specifier = ">=0.12" },
     { name = "soundfile", marker = "extra == 'bench-ml'", specifier = ">=0.12" },
+    { name = "soundfile", marker = "extra == 'diarization-local'", specifier = ">=0.12" },
     { name = "soundfile", marker = "extra == 'separation'", specifier = ">=0.12" },
     { name = "soundfile", marker = "extra == 'songs'", specifier = ">=0.12" },
     { name = "soundfile", marker = "extra == 'tts-chatterbox'", specifier = ">=0.12" },
     { name = "speechbrain", marker = "extra == 'bench-ml'", specifier = ">=1.0" },
+    { name = "speechbrain", marker = "extra == 'diarization-local'", specifier = ">=1.0" },
     { name = "sse-starlette", specifier = ">=2.1" },
     { name = "torch", marker = "extra == 'bench-ml'", specifier = ">=2.2" },
+    { name = "torch", marker = "extra == 'diarization-local'", specifier = ">=2.2" },
     { name = "torch", marker = "extra == 'separation'", specifier = ">=2.2" },
     { name = "torch", marker = "extra == 'songs'", specifier = ">=2.2" },
     { name = "torchaudio", marker = "extra == 'bench-ml'", specifier = ">=2.2" },
+    { name = "torchaudio", marker = "extra == 'diarization-local'", specifier = ">=2.2" },
     { name = "torchaudio", marker = "extra == 'separation'", specifier = ">=2.2" },
     { name = "transformers", marker = "extra == 'songs'", specifier = ">=4.40" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
-provides-extras = ["asr", "separation", "diarization", "tts", "tts-chatterbox", "songs", "bench", "bench-data", "bench-ml", "dev"]
+provides-extras = ["asr", "separation", "diarization", "diarization-local", "tts", "tts-chatterbox", "songs", "bench", "bench-data", "bench-ml", "dev"]
 
 [[package]]
 name = "opentelemetry-api"

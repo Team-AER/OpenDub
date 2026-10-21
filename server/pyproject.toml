@@ -21,6 +21,10 @@ asr = ["faster-whisper>=1.0", "nvidia-cublas-cu12; sys_platform == 'linux'"]
 # soundfile: the demucs runner falls back to it when torchaudio.save (torchcodec) has no FFmpeg libs
 separation = ["demucs>=4.0", "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12"]
 diarization = ["pyannote.audio>=3.1"]
+# local diarization without a HF token: ECAPA-TDNN line embeddings (speechbrain) clustered with
+# scipy. soundfile reads the vocals stem; torchaudio resamples it to 16 kHz.
+diarization-local = ["speechbrain>=1.0", "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12",
+                     "scipy>=1.11"]
 # pykakasi: Hepburn romaji for Japanese reference transcripts (F5-TTS's base vocab can't read them)
 tts = ["f5-tts>=1.1", "pykakasi>=2.2"]
 # Chatterbox (Resemble AI) zero-shot cloning with emotion exaggeration; see tool.uv.dependency-metadata
