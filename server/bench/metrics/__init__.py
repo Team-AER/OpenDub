@@ -9,6 +9,7 @@ from . import (
     lipsync,
     mix,
     separation,
+    songs,
     system,
     transcribe,
     translate,
@@ -19,6 +20,7 @@ from . import (
 MODULES = [
     ("separation", separation),
     ("transcribe", transcribe),
+    ("songs", songs),
     ("translate", translate),
     ("tts", tts),
     ("mix", mix),

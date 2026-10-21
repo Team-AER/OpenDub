@@ -12,7 +12,7 @@ test.describe('OpenDub — real browser rendering', () => {
     await expect(page.getByText('voice-preserving dubbing studio')).toBeVisible()
     await expect(page.getByText(/Drop a video here/)).toBeVisible()
 
-    // The backend's demo project renders as a card (duration + segment count + target lang).
+    // The seeded demo project (e2e/global-setup.ts) renders as a card (duration + segment count + target lang).
     const card = page.getByText('Demo Episode')
     await expect(card).toBeVisible()
     await expect(page.getByText(/→ EN · \d+ lines?/).first()).toBeVisible()

@@ -1,13 +1,21 @@
 .PHONY: setup dev server web build test e2e bench lint gpu-extras
 
-# one-time: install server (core) + web deps
+# Server deps are installed from server/uv.lock (exact pinned versions) into server/.venv.
+# --locked fails if uv.lock is out of date with pyproject.toml (fix: `cd server && uv lock`).
+# --inexact: `uv sync` normally uninstalls anything not in the requested extras, so without it
+# `make setup` would silently remove GPU packages installed by `make gpu-extras` (or diarization).
+# To get an exact env again, rerun `uv sync --locked --extra ...` in server/ without --inexact.
+UV_SYNC = uv sync --locked --inexact --python 3.12
+
+# one-time: install server (core + dev + bench) + web deps
 setup:
-	cd server && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e '.[dev]'
+	cd server && $(UV_SYNC) --extra dev --extra bench
 	cd web && npm install
 
-# optional heavy OSS model deps (GPU recommended)
+# optional heavy OSS model deps (GPU recommended). diarization (pyannote) stays opt-in:
+#   cd server && uv sync --locked --inexact --extra diarization
 gpu-extras:
-	cd server && uv pip install --python .venv/bin/python -e '.[asr,separation,tts]'
+	cd server && $(UV_SYNC) --extra dev --extra bench --extra asr --extra separation --extra tts --extra songs
 
 # run both dev servers (API :8000, UI :5173 with proxy)
 dev:

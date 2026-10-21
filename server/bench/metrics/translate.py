@@ -1,12 +1,19 @@
 """Translate-stage metrics.
 
 Reference-free: time-budget compliance (reusing the app's own `max_chars_for`) and an LLM judge
-(adequacy + fluency, 1-5) that reuses the project's configured Ollama endpoint. Ground truth
-(when ref_translation.jsonl exists): chrF via sacrebleu.
+(adequacy + fluency, 1-5). Ground truth (when ref_translation.jsonl exists): chrF via sacrebleu.
+
+The judge endpoint is pinned independently of the translation provider under test via
+``OPENDUB_BENCH_JUDGE_BASE_URL`` / ``OPENDUB_BENCH_JUDGE_MODEL`` (optional
+``OPENDUB_BENCH_JUDGE_API_KEY``). Without them it falls back to the configured
+``translation.openai_compatible`` endpoint, and the metric note says SELF-JUDGE when that is also
+the model that produced the translations — those scores are fine for regression checks and
+useless for comparing translation models.
 """
 from __future__ import annotations
 
 import json
+import os
 
 import httpx
 
@@ -17,12 +24,45 @@ from .base import Metric, MetricContext, load_jsonl, missing
 
 _JUDGE_SYSTEM = (
     "You are a strict bilingual dubbing-translation judge. For each item you are given the source "
-    "line and its English translation. Score two axes from 1 (terrible) to 5 (perfect):\n"
+    "line and its {lang} translation. Score two axes from 1 (terrible) to 5 (perfect):\n"
     "- adequacy: does the translation preserve the source meaning?\n"
-    "- fluency: is the English natural, colloquial spoken dialogue?\n"
-    "Return ONLY a JSON array of objects {\"n\":<int>,\"adequacy\":<1-5>,\"fluency\":<1-5>}, "
+    "- fluency: is the {lang} natural, colloquial spoken dialogue?\n"
+    "Return ONLY a JSON array of objects {{\"n\":<int>,\"adequacy\":<1-5>,\"fluency\":<1-5>}}, "
     "one per item, no prose."
 )
+
+_LANG_NAMES = {
+    "en": "English", "hi": "Hindi", "ja": "Japanese", "zh": "Chinese", "ko": "Korean",
+    "es": "Spanish", "fr": "French", "de": "German", "pt": "Portuguese", "it": "Italian",
+    "ru": "Russian", "ar": "Arabic", "id": "Indonesian", "ta": "Tamil", "te": "Telugu",
+    "bn": "Bengali", "mr": "Marathi",
+}
+
+
+def _lang_name(code: str) -> str:
+    return _LANG_NAMES.get(code.lower(), code)
+
+
+def _judge_endpoint(ctx: MetricContext) -> tuple[str, str, str, str] | None:
+    """(base_url, model, api_key, note) for the judge, or None when nothing is configured."""
+    if os.environ.get("OPENDUB_BENCH_DISABLE_JUDGE") == "1":
+        return None
+    env_url = os.environ.get("OPENDUB_BENCH_JUDGE_BASE_URL", "").rstrip("/")
+    env_model = os.environ.get("OPENDUB_BENCH_JUDGE_MODEL", "")
+    if env_url and env_model:
+        return env_url, env_model, os.environ.get("OPENDUB_BENCH_JUDGE_API_KEY", ""), "pinned judge"
+    opts = config.provider_options("translation.openai_compatible")
+    base_url = str(opts.get("base_url") or "").rstrip("/")
+    model = str(opts.get("model") or "")
+    if not base_url or not model:
+        return None
+    choice = ctx.project.pipeline.translation
+    self_judge = (choice.provider_id == "translation.openai_compatible"
+                  and str(choice.options.get("model") or model) == model)
+    note = ("SELF-JUDGE: same model as the translation provider; set "
+            "OPENDUB_BENCH_JUDGE_MODEL/_BASE_URL for a fair comparison" if self_judge
+            else "judge = configured openai_compatible endpoint")
+    return base_url, model, str(opts.get("api_key") or ""), note
 
 
 async def score(ctx: MetricContext) -> list[Metric]:
@@ -51,7 +91,7 @@ async def score(ctx: MetricContext) -> list[Metric]:
                higher_is_better=False, note="mean fractional overrun of over-budget lines")
     )
 
-    # --- reference-free: LLM judge (reuses the configured Ollama endpoint) ---
+    # --- reference-free: LLM judge (pinned via env, else the configured endpoint) ---
     out.extend(await _judge(ctx, segs))
 
     # --- ground truth: chrF ---
@@ -60,15 +100,15 @@ async def score(ctx: MetricContext) -> list[Metric]:
 
 
 async def _judge(ctx: MetricContext, segs) -> list[Metric]:
-    opts = config.provider_options("translation.openai_compatible")
-    base_url = str(opts.get("base_url") or "").rstrip("/")
-    model = opts.get("model")
-    if not base_url or not model:
-        return [missing("translate.judge_adequacy", "no openai_compatible endpoint configured",
-                        unit="1-5")]
+    endpoint = _judge_endpoint(ctx)
+    if endpoint is None:
+        return [missing("translate.judge_adequacy", "no judge endpoint configured "
+                        "(OPENDUB_BENCH_JUDGE_* or translation.openai_compatible)", unit="1-5")]
+    base_url, model, api_key, how = endpoint
     items = [{"n": i, "source": s.source_text, "translation": s.translated_text}
              for i, s in enumerate(segs)]
-    headers = {"Authorization": f"Bearer {opts['api_key']}"} if opts.get("api_key") else {}
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    system = _JUDGE_SYSTEM.format(lang=_lang_name(ctx.case.target_lang))
     try:
         async with httpx.AsyncClient(timeout=180.0) as client:
             resp = await client.post(
@@ -77,7 +117,7 @@ async def _judge(ctx: MetricContext, segs) -> list[Metric]:
                 json={
                     "model": model, "temperature": 0.0,
                     "messages": [
-                        {"role": "system", "content": _JUDGE_SYSTEM},
+                        {"role": "system", "content": system},
                         {"role": "user", "content": json.dumps(items, ensure_ascii=False)},
                     ],
                 },
@@ -95,10 +135,12 @@ async def _judge(ctx: MetricContext, segs) -> list[Metric]:
     res = []
     if adeq:
         res.append(Metric("translate.judge_adequacy", round(sum(adeq) / len(adeq), 2), "1-5",
-                          "free", higher_is_better=True, note=f"LLM judge ({model}), n={len(adeq)}"))
+                          "free", higher_is_better=True,
+                          note=f"LLM judge ({model}), n={len(adeq)}; {how}"))
     if flu:
         res.append(Metric("translate.judge_fluency", round(sum(flu) / len(flu), 2), "1-5",
-                          "free", higher_is_better=True, note=f"LLM judge ({model}), n={len(flu)}"))
+                          "free", higher_is_better=True,
+                          note=f"LLM judge ({model}), n={len(flu)}; {how}"))
     return res or [missing("translate.judge_adequacy", "judge scores empty", unit="1-5")]
 
 

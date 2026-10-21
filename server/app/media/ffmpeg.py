@@ -370,13 +370,9 @@ _EBUR128_I_RE = re.compile(r"I:\s*(-?[0-9.]+)\s*LUFS")
 SILENCE_LUFS = -70.0
 
 
-async def measure_loudness(wav: Path) -> float:
-    """Integrated loudness (LUFS, EBU R128 gated) of `wav`.
-
-    Returns `SILENCE_LUFS` (-70.0) for silent/near-silent input. Runs ffmpeg's ebur128 filter,
-    whose summary is printed to stderr at info level — so this bypasses `_run`'s
-    `-loglevel error` and captures stderr itself.
-    """
+async def _ebur128_log(wav: Path) -> str:
+    """stderr of an ebur128 pass over `wav`: a frame line every 100 ms plus the summary block,
+    all printed at info level — so this bypasses `_run`'s `-loglevel error`."""
     proc = await asyncio.create_subprocess_exec(
         FFMPEG_BIN,
         "-hide_banner", "-nostats",
@@ -395,10 +391,33 @@ async def measure_loudness(wav: Path) -> float:
     text = stderr.decode("utf-8", "replace")
     if proc.returncode != 0:
         raise RuntimeError(f"{FFMPEG_BIN} ebur128 failed (exit {proc.returncode}): {text[-4000:]}")
+    return text
+
+
+async def measure_loudness(wav: Path) -> float:
+    """Integrated loudness (LUFS, EBU R128 gated) of `wav`.
+
+    Returns `SILENCE_LUFS` (-70.0) for silent/near-silent input.
+    """
+    text = await _ebur128_log(wav)
     matches = _EBUR128_I_RE.findall(text)
     if not matches:
         raise RuntimeError(f"could not parse ebur128 integrated loudness for {wav}")
     return max(float(matches[-1]), SILENCE_LUFS)  # summary block's I: is the last match
+
+
+_EBUR128_M_RE = re.compile(r"t:\s*([0-9.]+)\s+TARGET:.*?\bM:\s*(-?[0-9.]+)")
+
+
+async def momentary_loudness(wav: Path) -> list[float]:
+    """Momentary loudness (400 ms window, LUFS) every 100 ms: element i covers t ≈ i/10 s.
+    Floored at `SILENCE_LUFS`; a frame ffmpeg didn't log reads as silence."""
+    text = await _ebur128_log(wav)
+    frames: dict[int, float] = {}
+    for m in _EBUR128_M_RE.finditer(text):
+        frames[round(float(m.group(1)) * 10)] = max(float(m.group(2)), SILENCE_LUFS)
+    n = max(frames) + 1 if frames else 0
+    return [frames.get(i, SILENCE_LUFS) for i in range(n)]
 
 
 async def apply_gain(wav: Path, out_wav: Path, gain_db: float, true_peak_db: float | None = None) -> None:
@@ -473,6 +492,71 @@ async def to_std_wav(src: Path, out_wav: Path) -> None:
 async def trim_start(wav: Path, out_wav: Path, start: float) -> None:
     """Drop the first `start` seconds of a wav."""
     await _ffmpeg("-ss", f"{start:.3f}", "-i", str(wav), str(out_wav))
+
+
+async def trim_silence(
+    wav: Path, out_wav: Path, threshold_db: float = -45.0, keep: float = 0.05
+) -> None:
+    """Strip near-silence (peak below `threshold_db`) from both ends of `wav`, keeping up to
+    `keep` seconds of it on each side so onsets aren't clipped. Interior pauses are untouched.
+    An all-silent input yields an empty (zero-frame) wav."""
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    edge = (
+        f"silenceremove=start_periods=1:start_threshold={threshold_db:.1f}dB"
+        f":start_silence={keep:.3f}:detection=peak"
+    )
+    await _ffmpeg(
+        "-i", str(wav),
+        "-af", f"{edge},areverse,{edge},areverse",
+        "-ar", str(_STD_SAMPLE_RATE),
+        "-ac", str(_STD_CHANNELS),
+        "-c:a", "pcm_s16le",
+        str(out_wav),
+    )
+
+
+_SILENCE_RE = re.compile(r"silence_(start|end): ([0-9.]+)")
+
+
+async def detect_silence(
+    wav: Path, duration: float, noise_db: float = -35.0, min_duration: float = 0.3
+) -> list[tuple[float, float]]:
+    """Spans (seconds) of `wav` where every sample stays below `noise_db` for at least
+    `min_duration`. ffmpeg's silencedetect logs at info level, so like `measure_loudness` this
+    captures stderr itself. A silence still open at the end of the file is closed at
+    `duration`."""
+    proc = await asyncio.create_subprocess_exec(
+        FFMPEG_BIN,
+        "-hide_banner", "-nostats",
+        "-i", str(wav),
+        "-af", f"silencedetect=noise={noise_db:.1f}dB:d={min_duration:.3f}",
+        "-f", "null", "-",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, stderr = await proc.communicate()
+    except asyncio.CancelledError:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        raise
+    text = stderr.decode("utf-8", "replace")
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"{FFMPEG_BIN} silencedetect failed (exit {proc.returncode}): {text[-4000:]}"
+        )
+    spans: list[tuple[float, float]] = []
+    start: float | None = None
+    for m in _SILENCE_RE.finditer(text):
+        t = float(m.group(2))
+        if m.group(1) == "start":
+            start = t
+        elif start is not None:
+            spans.append((start, t))
+            start = None
+    if start is not None:
+        spans.append((start, max(start, duration)))
+    return spans
 
 
 async def pad_or_trim(wav: Path, out_wav: Path, target: float) -> None:

@@ -63,6 +63,7 @@ export interface Segment {
   source_text: string
   translated_text: string
   emotion: string
+  emotion_detected: string
   notes: string
   takes: Take[]
   active_take_id: string | null
@@ -110,6 +111,8 @@ export interface Project {
   song_mode: SongMode
   song_regions: SongRegion[]
   separation_target: SeparationTarget
+  keep_untranscribed_vocals: boolean
+  untranscribed_vocal_spans: [number, number][]
 }
 
 /** Manual override wins over detection. */

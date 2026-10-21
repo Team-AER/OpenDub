@@ -6,11 +6,22 @@ segments-per-minute sanity value that flags "0 usable segments" or runaway over-
 """
 from __future__ import annotations
 
+import re
+import unicodedata
+
 from .base import Metric, MetricContext, load_jsonl, missing
+
+_PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
 
 def _normalize(text: str) -> str:
-    return " ".join(text.lower().split())
+    """Lowercase, strip punctuation (all Unicode P* categories), collapse whitespace.
+
+    Punctuation and casing are transcription style, not recognition errors; without this a
+    perfect transcript with different comma placement scores a non-zero WER."""
+    text = unicodedata.normalize("NFKC", text).lower()
+    text = _PUNCT_RE.sub(" ", text)
+    return " ".join(text.split())
 
 
 async def score(ctx: MetricContext) -> list[Metric]:

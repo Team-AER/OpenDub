@@ -51,7 +51,7 @@ export const demoProject: Project = {
   segments: [
     {
       id: 'seg_019e618e', start: 1.0, end: 3.2, speaker_id: 'spk_d639006e',
-      source_text: '[line 1]', translated_text: '(en) [line 1]', emotion: '', notes: '',
+      source_text: '[line 1]', translated_text: '(en) [line 1]', emotion: '', emotion_detected: '', notes: '',
       takes: [], active_take_id: null, translate_dirty: false, synth_dirty: false,
       song_detected: false, song_score: null, song_override: null,
     },
@@ -59,6 +59,8 @@ export const demoProject: Project = {
   song_mode: 'dub',
   song_regions: [],
   separation_target: 'vocals',
+  keep_untranscribed_vocals: true,
+  untranscribed_vocal_spans: [],
 }
 
 export const mockProvider: ProviderInfo = {

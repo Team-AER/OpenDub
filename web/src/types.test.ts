@@ -45,7 +45,7 @@ describe('stage metadata', () => {
 describe('song gating', () => {
   const seg = (over: Partial<Segment>): Segment => ({
     id: 'seg_1', start: 0, end: 1, speaker_id: '', source_text: '', translated_text: '',
-    emotion: '', notes: '', takes: [], active_take_id: null, translate_dirty: false,
+    emotion: '', emotion_detected: '', notes: '', takes: [], active_take_id: null, translate_dirty: false,
     synth_dirty: false, song_detected: false, song_score: null, song_override: null, ...over,
   })
   const proj = (song_mode: Project['song_mode']) => ({ song_mode } as Project)

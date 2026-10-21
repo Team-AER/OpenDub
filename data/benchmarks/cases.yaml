@@ -3,7 +3,86 @@
 #   ref_transcript.jsonl  -> transcribe WER/CER
 #   ref_translation.jsonl -> translate chrF
 #   ref_vocals.wav        -> separation SI-SDR
+#   ref_songs.jsonl       -> songs region IoU / sung lines dubbed
+# song_mode: keep_original (default dub) keeps the original vocals in sung passages.
 cases:
-  - name: moshi
+  - name: heroine_tarumono_pv
+    source_lang: ja
+    target_lang: en
+    song_mode: keep_original
+  # Clean English talking-head clips (public domain, official transcripts as ground truth).
+  # 20161231 is a single uncut head-and-shoulders shot: the live-action lip-sync case.
+  # 20160702 cuts away to B-roll (crowd, troops) for part of its length.
+  - name: weekly_address_20161231
+    source_lang: en
+    target_lang: hi
+  - name: weekly_address_20160702
+    source_lang: en
+    target_lang: ja
+  # Japanese anime promo clips (CC BY, official YouTube channels, mirrored on Commons).
+  # Full clips, no trimming; see each case's SOURCE.md. bonobono_pv and komekami_girls_pv
+  # have no spoken dialogue (music/song only), as does machine_planet; ramen_akaneko_teaser
+  # and iris_thanks_movie have a single short line each.
+  - name: ramen_akaneko_teaser
+    source_lang: ja
+    target_lang: en
+  - name: kemono_friends2_collab_pv
+    source_lang: ja
+    target_lang: en
+  - name: heroine_tarumono_teaser
+    source_lang: ja
+    target_lang: en
+  - name: heroine_tarumono_comic_pv
+    source_lang: ja
+    target_lang: en
+  - name: heroine_tarumono_ft4_pv
+    source_lang: ja
+    target_lang: en
+  - name: heroine_tarumono_narumi_pv
+    source_lang: ja
+    target_lang: en
+  - name: heroine_tarumono_bd_cm
+    source_lang: ja
+    target_lang: en
+  - name: iris_movie_trailer
+    source_lang: ja
+    target_lang: en
+  - name: lipxlip_secret_story_special
+    source_lang: ja
+    target_lang: en
+  - name: sarazanmai_pv
+    source_lang: ja
+    target_lang: en
+  - name: relife_final_pv
+    source_lang: ja
+    target_lang: en
+  - name: bonobono_pv
+    source_lang: ja
+    target_lang: en
+  - name: anime_mirai_2014_trailer
+    source_lang: ja
+    target_lang: en
+  - name: sekaiichi_hatsukoi_bd_cm
+    source_lang: ja
+    target_lang: en
+  - name: komekami_girls_pv
+    source_lang: ja
+    target_lang: en
+  - name: cafe_chan_pv
+    source_lang: ja
+    target_lang: en
+  - name: daishogun_tvcm
+    source_lang: ja
+    target_lang: en
+  - name: heroine_tarumono_voice_comic
+    source_lang: ja
+    target_lang: en
+  - name: iris_thanks_movie
+    source_lang: ja
+    target_lang: en
+  - name: machine_planet
+    source_lang: ja
+    target_lang: en
+  - name: hanipure_chara_pv
     source_lang: ja
     target_lang: en

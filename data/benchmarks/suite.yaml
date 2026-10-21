@@ -1,0 +1,3684 @@
+version: 1
+seed: 20261013
+categories:
+  separation:
+    task: separation
+    primary_metrics:
+    - si_sdr
+    - si_sdri
+    datasets:
+    - MUSDB18-HQ test
+    - OpenDub speech mixtures
+    notes: ''
+  asr:
+    task: asr
+    primary_metrics:
+    - cer
+    - wer
+    datasets:
+    - FLEURS test
+    - LibriSpeech test-clean/test-other
+    notes: ''
+  translation:
+    task: translation
+    primary_metrics:
+    - chrf++
+    - bleu
+    datasets:
+    - FLORES+ devtest
+    - OpenDub dialogue translations
+    notes: ''
+  tts:
+    task: tts
+    primary_metrics:
+    - round_trip_cer
+    - degenerate
+    datasets:
+    - Seed-TTS eval
+    - OpenDub held-out speakers
+    notes: ''
+  lipsync:
+    task: lipsync
+    primary_metrics:
+    - lse_c
+    - lse_d
+    datasets:
+    - OpenDub live-action talking heads
+    notes: ''
+  diarization:
+    task: diarization
+    primary_metrics:
+    - der
+    - jer
+    datasets:
+    - AMI official test partition
+    notes: ''
+  song_detection:
+    task: detection
+    primary_metrics:
+    - f1
+    - event_f1
+    datasets:
+    - MUSAN with interval annotations
+    - OpenDub songs
+    notes: ''
+  G2_speaker_similarity:
+    task: verification
+    primary_metrics:
+    - eer
+    datasets:
+    - Held-out positive/negative speaker pairs
+    notes: ''
+  G1_intelligibility:
+    task: asr
+    primary_metrics:
+    - cer
+    - wer
+    datasets:
+    - FLEURS test
+    - LibriSpeech test-other
+    notes: ''
+  G3_naturalness:
+    task: regression
+    primary_metrics:
+    - spearman
+    - mae
+    datasets:
+    - Audio with held-out human MOS ratings
+    notes: ''
+  G5_lipsync_judge:
+    task: regression
+    primary_metrics:
+    - spearman
+    datasets:
+    - Human-rated AV sync and known-offset negatives
+    notes: ''
+  G4_emotion_judge:
+    task: classification
+    primary_metrics:
+    - macro_f1
+    datasets:
+    - Human-labeled OpenDub emotion clips
+    notes: ''
+  G6_multimodal_review:
+    task: regression
+    primary_metrics:
+    - spearman
+    - mae
+    datasets:
+    - Human-rated OpenDub outputs
+    notes: ''
+  A2_enhancement:
+    task: enhancement
+    primary_metrics:
+    - si_sdri
+    datasets:
+    - OpenDub clean/noisy paired audio
+    notes: ''
+  A3_speech_music:
+    task: detection
+    primary_metrics:
+    - f1
+    - event_f1
+    datasets:
+    - MUSAN plus manual singing intervals
+    notes: ''
+  A5_alignment:
+    task: alignment
+    primary_metrics:
+    - boundary_recall_100ms
+    - word_coverage
+    datasets:
+    - Manually timed words
+    notes: ''
+  A7_embeddings:
+    task: verification
+    primary_metrics:
+    - eer
+    datasets:
+    - Held-out positive/negative speaker pairs
+    notes: ''
+  A8_delivery:
+    task: classification
+    primary_metrics:
+    - macro_f1
+    datasets:
+    - Human-labeled delivery/emotion clips
+    notes: ''
+  B1_active_speaker:
+    task: classification
+    primary_metrics:
+    - macro_f1
+    datasets:
+    - Face-track speaking/non-speaking labels
+    notes: ''
+  B2_shot_boundary:
+    task: boundary
+    primary_metrics:
+    - boundary_f1
+    datasets:
+    - Manually labeled OpenDub shot cuts
+    notes: ''
+  B3_ocr:
+    task: ocr
+    primary_metrics:
+    - cer
+    datasets:
+    - OpenDub frames with human text transcriptions
+    notes: ''
+  B4_content_type:
+    task: classification
+    primary_metrics:
+    - macro_f1
+    datasets:
+    - OpenDub anime/live-action/mixed clips
+    notes: ''
+  C1_segmentation:
+    task: boundary
+    primary_metrics:
+    - boundary_f1
+    datasets:
+    - Human dub-line boundary token offsets
+    notes: ''
+  C4_translation_qe:
+    task: regression
+    primary_metrics:
+    - spearman
+    - mae
+    datasets:
+    - Human translation adequacy/MQM ratings
+    notes: ''
+  C5_g2p:
+    task: text
+    primary_metrics:
+    - cer
+    datasets:
+    - Held-out pronunciation lexicon in a fixed phone alphabet
+    notes: ''
+  C6_condensation:
+    task: translation
+    primary_metrics:
+    - suber
+    datasets:
+    - Human condensed subtitles with timing
+    notes: ''
+  D6_voice_conversion:
+    task: tts
+    primary_metrics:
+    - round_trip_cer
+    - speaker_similarity
+    datasets:
+    - Held-out speaker pairs
+    notes: ''
+  D7_nonverbals:
+    task: tts
+    primary_metrics:
+    - event_preservation
+    datasets:
+    - Human-labeled laughs/breaths/cries
+    notes: ''
+  D8_s2st:
+    task: tts
+    primary_metrics:
+    - round_trip_cer
+    datasets:
+    - Parallel speech with target transcripts
+    notes: ''
+  E1_timing:
+    task: tts
+    primary_metrics:
+    - duration_error
+    - degenerate
+    datasets:
+    - OpenDub speech with target durations
+    notes: ''
+  E2_bandwidth:
+    task: enhancement
+    primary_metrics:
+    - si_sdr
+    datasets:
+    - Held-out paired low/full-bandwidth audio
+    notes: ''
+  E3_scene_matching:
+    task: enhancement
+    primary_metrics:
+    - si_sdr
+    datasets:
+    - Dry/wet paired speech and room responses
+    notes: ''
+  E5_watermark:
+    task: watermark
+    primary_metrics:
+    - bit_error_rate
+    datasets:
+    - Audio with known bit payloads and codec attacks
+    notes: ''
+  F2_mouth_restoration:
+    task: video
+    primary_metrics:
+    - visual_quality
+    datasets:
+    - Paired degraded/clean face crops
+    notes: ''
+  F3_animation:
+    task: video
+    primary_metrics:
+    - viseme_accuracy
+    datasets:
+    - Manually labeled animated mouth timing
+    notes: ''
+  F4_text_editing:
+    task: video
+    primary_metrics:
+    - text_accuracy
+    - visual_quality
+    datasets:
+    - Frames with target text and masks
+    notes: ''
+  E4_loudness:
+    task: regression
+    primary_metrics:
+    - mae
+    datasets:
+    - BS.1770 fixtures with reference LUFS values
+    notes: ''
+  C3_viseme:
+    task: lipsync
+    primary_metrics:
+    - lse_c
+    - lse_d
+    datasets:
+    - Live-action utterances with target scripts
+    notes: ''
+  pipeline:
+    task: pipeline
+    primary_metrics:
+    - tts.degenerate_take_rate
+    - mix.integrated_lufs
+    datasets:
+    - OpenDub video cases
+    notes: ''
+models:
+- id: demucs-htdemucs
+  name: Demucs htdemucs
+  category: separation
+  adapter: provider
+  python: null
+  provider: separation.demucs
+  runtime: local
+  revision: unresolved
+  options:
+    model: htdemucs
+    device: auto
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: whisper-large-v3-turbo
+  name: Faster-Whisper large-v3-turbo
+  category: asr
+  adapter: faster_whisper
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: large-v3-turbo
+    device: auto
+    compute_type: auto
+    vad: true
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: whisper-large-v3
+  name: Faster-Whisper large-v3
+  category: asr
+  adapter: faster_whisper
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: large-v3
+    device: auto
+    compute_type: auto
+    vad: true
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: whisper-medium
+  name: Faster-Whisper medium
+  category: asr
+  adapter: faster_whisper
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: medium
+    device: auto
+    compute_type: auto
+    vad: true
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: whisper-small
+  name: Faster-Whisper small
+  category: asr
+  adapter: faster_whisper
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: small
+    device: auto
+    compute_type: auto
+    vad: true
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: whisper-base
+  name: Faster-Whisper base
+  category: asr
+  adapter: faster_whisper
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: base
+    device: auto
+    compute_type: auto
+    vad: true
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: qwen3-asr
+  name: Qwen3-ASR-1.7B
+  category: asr
+  adapter: qwen_asr
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: Qwen/Qwen3-ASR-1.7B
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: whisperx
+  name: WhisperX
+  category: asr
+  adapter: whisperx
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: large-v3
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: qwen3-30b
+  name: Qwen3 30B instruct
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen3:30b-instruct
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: hunyuan-mt
+  name: Hunyuan-MT-7B
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: ''
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: hy-mt1.5
+  name: HY-MT1.5-7B
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: ''
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: hy-mt1.5-1.8b
+  name: HY-MT1.5-1.8B
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: ''
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: seed-x
+  name: Seed-X-PPO-7B
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: ''
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: towerplus9b
+  name: TowerPlus-9B
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: ''
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: towerplus72b
+  name: TowerPlus-72B
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai_compatible
+  runtime: local
+  revision: unresolved
+  options:
+    base_url: http://127.0.0.1:11434/v1
+    model: ''
+    temperature: 0.0
+  command: []
+  cwd: null
+  languages: []
+  language_role: both
+  baseline: false
+  notes: Set an installed local model name and its immutable digest before running.
+- id: f5tts
+  name: F5-TTS stock
+  category: tts
+  adapter: provider
+  python: null
+  provider: tts.f5_tts
+  runtime: local
+  revision: unresolved
+  options:
+    model: F5TTS_v1_Base
+    segment_style: false
+  command: []
+  cwd: null
+  languages:
+  - en
+  - zh
+  language_role: target
+  baseline: false
+  notes: ''
+- id: qwen3-tts-clone
+  name: Qwen3-TTS 1.7B Base
+  category: tts
+  adapter: qwen_tts
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+    mode: clone
+  command: []
+  cwd: null
+  languages:
+  - en
+  - zh
+  - ja
+  - ko
+  - de
+  - fr
+  - ru
+  - pt
+  - es
+  - it
+  language_role: target
+  baseline: false
+  notes: ''
+- id: qwen3-tts-custom_voice
+  name: Qwen3-TTS 1.7B CustomVoice
+  category: tts
+  adapter: qwen_tts
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    mode: custom_voice
+  command: []
+  cwd: null
+  languages:
+  - en
+  - zh
+  - ja
+  - ko
+  - de
+  - fr
+  - ru
+  - pt
+  - es
+  - it
+  language_role: target
+  baseline: false
+  notes: ''
+- id: wav2lip
+  name: wav2lip
+  category: lipsync
+  adapter: provider
+  python: null
+  provider: lipsync.wav2lip
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: latentsync
+  name: latentsync
+  category: lipsync
+  adapter: provider
+  python: null
+  provider: lipsync.latentsync
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: pyannote-speaker-diarization-3.1
+  name: pyannote speaker-diarization-3.1
+  category: diarization
+  adapter: pyannote
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: pyannote/speaker-diarization-3.1
+    hf_token: ${HF_TOKEN}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: pyannote-speaker-diarization-community-1
+  name: pyannote speaker-diarization-community-1
+  category: diarization
+  adapter: pyannote
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: pyannote/speaker-diarization-community-1
+    hf_token: ${HF_TOKEN}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: songs-ast
+  name: Song detection ast
+  category: song_detection
+  adapter: provider
+  python: null
+  provider: song_detection.ast
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: songs-heuristic
+  name: Song detection heuristic
+  category: song_detection
+  adapter: provider
+  python: null
+  provider: song_detection.heuristic
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: ''
+- id: qwen3-aligner
+  name: Qwen3 ForcedAligner 0.6B
+  category: A5_alignment
+  adapter: qwen_aligner
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: Qwen/Qwen3-ForcedAligner-0.6B
+  command: []
+  cwd: null
+  languages:
+  - zh
+  - en
+  - yue
+  - fr
+  - de
+  - it
+  - ja
+  - ko
+  - pt
+  - ru
+  - es
+  language_role: source
+  baseline: false
+  notes: ''
+- id: judge-whisper-large-v3
+  name: Whisper large-v3 intelligibility judge
+  category: G1_intelligibility
+  adapter: faster_whisper
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    model: large-v3
+    vad: false
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: ''
+- id: separation.bandit-v2
+  name: Bandit v2
+  category: separation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: separation.bandit-plus
+  name: BandIt Plus DnR v2
+  category: separation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: separation.banquet
+  name: Banquet
+  category: separation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.calm-whisper
+  name: Calm-Whisper
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.parakeet-tdt-v3
+  name: Parakeet TDT 0.6B v3
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.crisper-whisper
+  name: CrisperWhisper
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.granite-speech
+  name: Granite Speech 4.1 2B
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.canary-qwen
+  name: Canary-Qwen-2.5B
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.cohere-transcribe
+  name: Cohere Transcribe 2B
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: asr.ark-asr
+  name: ARK-ASR 3B
+  category: asr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.voxcpm2
+  name: VoxCPM2
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.indextts-2.5
+  name: IndexTTS 2.5
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.chatterbox-multilingual
+  name: Chatterbox Multilingual v3
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.cosyvoice3
+  name: CosyVoice 3
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.kokoro
+  name: Kokoro-82M
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.fish-s2
+  name: Fish Audio S2
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.step-audio-editx
+  name: Step-Audio-EditX
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.moss-tts
+  name: MOSS-TTS
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.dots-tts
+  name: dots.tts 2B
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.confucius4
+  name: Confucius4-TTS
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.higgs-v3
+  name: Higgs Audio v3
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.orpheus
+  name: Orpheus 3B
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.omnivoice
+  name: OmniVoice
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: tts.indicf5
+  name: IndicF5
+  category: tts
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: lipsync.musetalk
+  name: MuseTalk 1.5
+  category: lipsync
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: lipsync.infinitetalk
+  name: InfiniteTalk
+  category: lipsync
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: lipsync.keysync
+  name: KeySync
+  category: lipsync
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: lipsync.ltx-lipdub
+  name: LTX-2.3 IC-LoRA LipDub
+  category: lipsync
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: diarization.diarizen
+  name: DiariZen
+  category: diarization
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: diarization.sortformer-v2
+  name: NVIDIA Streaming Sortformer v2
+  category: diarization
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.redimnet2-b3
+  name: ReDimNet2 B3
+  category: G2_speaker_similarity
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.redimnet2-b4
+  name: ReDimNet2 B4
+  category: G2_speaker_similarity
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.redimnet2-b5
+  name: ReDimNet2 B5
+  category: G2_speaker_similarity
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.redimnet2-b6
+  name: ReDimNet2 B6
+  category: G2_speaker_similarity
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.wespeaker
+  name: WeSpeaker ResNet293-LM
+  category: G2_speaker_similarity
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.ecapa
+  name: SpeechBrain ECAPA
+  category: G2_speaker_similarity
+  adapter: recipe
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    setup:
+    - call: speechbrain.inference.speaker:EncoderClassifier.from_hparams
+      kwargs:
+        source: speechbrain/spkrec-ecapa-voxceleb
+        run_opts:
+          device: cpu
+      save: encoder
+    predict:
+    - call: $state.encoder.encode_file
+      args:
+      - $inputs.audio
+      save: a
+    - call: $state.encoder.encode_file
+      args:
+      - $inputs.reference_audio
+      save: b
+    - call: bench.suite.recipe:cosine
+      args:
+      - $state.a
+      - $state.b
+      save: sim
+    output:
+      similarity: $state.sim
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G2_speaker_similarity.resemblyzer
+  name: Resemblyzer
+  category: G2_speaker_similarity
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G1_intelligibility.parakeet
+  name: Parakeet 0.6B v3
+  category: G1_intelligibility
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G1_intelligibility.canary
+  name: Canary-1B-v2
+  category: G1_intelligibility
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G1_intelligibility.voxtral
+  name: Voxtral Small 24B
+  category: G1_intelligibility
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G3_naturalness.utmosv2
+  name: UTMOSv2
+  category: G3_naturalness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G3_naturalness.distill-mos
+  name: Distill-MOS
+  category: G3_naturalness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G3_naturalness.nisqa
+  name: NISQA
+  category: G3_naturalness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G3_naturalness.dnsmos
+  name: DNSMOS
+  category: G3_naturalness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G3_naturalness.ttsds2
+  name: TTSDS2
+  category: G3_naturalness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G3_naturalness.audiobox
+  name: Audiobox Aesthetics
+  category: G3_naturalness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G5_lipsync_judge.synchformer
+  name: Synchformer
+  category: G5_lipsync_judge
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G5_lipsync_judge.syncnet
+  name: SyncNet
+  category: G5_lipsync_judge
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G5_lipsync_judge.av-hubert
+  name: AV-HuBERT
+  category: G5_lipsync_judge
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G4_emotion_judge.odyssey-ser
+  name: Odyssey 2024 WavLM SER
+  category: G4_emotion_judge
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G4_emotion_judge.emotion2vec
+  name: emotion2vec+ large
+  category: G4_emotion_judge
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G6_multimodal_review.qwen3-omni
+  name: Qwen3-Omni-30B-A3B
+  category: G6_multimodal_review
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G6_multimodal_review.audio-flamingo
+  name: Audio Flamingo 3
+  category: G6_multimodal_review
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: G6_multimodal_review.ollama-review
+  name: Text LLM review via Ollama
+  category: G6_multimodal_review
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A2_enhancement.unipase
+  name: UniPASE
+  category: A2_enhancement
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A2_enhancement.clearervoice
+  name: ClearerVoice-Studio
+  category: A2_enhancement
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A2_enhancement.resemble
+  name: Resemble Enhance
+  category: A2_enhancement
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A2_enhancement.deepfilternet3
+  name: DeepFilterNet3
+  category: A2_enhancement
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A2_enhancement.anyenhance
+  name: AnyEnhance
+  category: A2_enhancement
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A2_enhancement.mel-roformer
+  name: Mel-Band RoFormer
+  category: A2_enhancement
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A3_speech_music.ced
+  name: CED
+  category: A3_speech_music
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A3_speech_music.ina
+  name: inaSpeechSegmenter
+  category: A3_speech_music
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A3_speech_music.whisper-at
+  name: Whisper-AT
+  category: A3_speech_music
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A3_speech_music.sr-sad
+  name: SR-SAD
+  category: A3_speech_music
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A5_alignment.ctc-aligner
+  name: ctc-forced-aligner
+  category: A5_alignment
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A5_alignment.mms-fa
+  name: MMS_FA
+  category: A5_alignment
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A5_alignment.mfa
+  name: MFA 3.x
+  category: A5_alignment
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A5_alignment.charsiu
+  name: Charsiu
+  category: A5_alignment
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A5_alignment.bfa
+  name: BFA
+  category: A5_alignment
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A7_embeddings.redimnet2
+  name: ReDimNet2
+  category: A7_embeddings
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A7_embeddings.wespeaker
+  name: WeSpeaker
+  category: A7_embeddings
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A7_embeddings.ecapa
+  name: ECAPA
+  category: A7_embeddings
+  adapter: recipe
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options:
+    setup:
+    - call: speechbrain.inference.speaker:EncoderClassifier.from_hparams
+      kwargs:
+        source: speechbrain/spkrec-ecapa-voxceleb
+        run_opts:
+          device: cpu
+      save: encoder
+    predict:
+    - call: $state.encoder.encode_file
+      args:
+      - $inputs.audio
+      save: a
+    - call: $state.encoder.encode_file
+      args:
+      - $inputs.reference_audio
+      save: b
+    - call: bench.suite.recipe:cosine
+      args:
+      - $state.a
+      - $state.b
+      save: sim
+    output:
+      similarity: $state.sim
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A7_embeddings.resemblyzer
+  name: Resemblyzer
+  category: A7_embeddings
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A7_embeddings.cam-plus
+  name: CAM++
+  category: A7_embeddings
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A7_embeddings.eres2net
+  name: ERes2NetV2
+  category: A7_embeddings
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A8_delivery.dsp-prosody
+  name: Measured prosody DSP
+  category: A8_delivery
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A8_delivery.emotion2vec
+  name: emotion2vec+ large
+  category: A8_delivery
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A8_delivery.qwen3-omni
+  name: Qwen3-Omni
+  category: A8_delivery
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: A8_delivery.audeering
+  name: audeering wav2vec2 SER
+  category: A8_delivery
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B1_active_speaker.lr-asd
+  name: LR-ASD
+  category: B1_active_speaker
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B1_active_speaker.light-asd
+  name: Light-ASD
+  category: B1_active_speaker
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B1_active_speaker.talknet
+  name: TalkNet
+  category: B1_active_speaker
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B1_active_speaker.loconet
+  name: LoCoNet
+  category: B1_active_speaker
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B1_active_speaker.scrfd-bytetrack
+  name: SCRFD plus ByteTrack
+  category: B1_active_speaker
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B2_shot_boundary.transnetv2
+  name: TransNetV2
+  category: B2_shot_boundary
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B2_shot_boundary.pyscenedetect
+  name: PySceneDetect
+  category: B2_shot_boundary
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B2_shot_boundary.omnishotcut
+  name: OmniShotCut
+  category: B2_shot_boundary
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B3_ocr.qwen3-vl-8b
+  name: Qwen3-VL 8B
+  category: B3_ocr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B3_ocr.qwen3-vl-32b
+  name: Qwen3-VL 32B
+  category: B3_ocr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B3_ocr.pp-ocrv6
+  name: PP-OCRv6
+  category: B3_ocr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B3_ocr.easyocr
+  name: EasyOCR
+  category: B3_ocr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B3_ocr.surya2
+  name: Surya 2
+  category: B3_ocr
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B4_content_type.siglip2
+  name: SigLIP 2 plus linear head
+  category: B4_content_type
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B4_content_type.deepghs
+  name: deepghs anime_classification
+  category: B4_content_type
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: B4_content_type.qwen3-vl
+  name: Qwen3-VL 8B
+  category: B4_content_type
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C1_segmentation.sat
+  name: SaT sat-12l-sm
+  category: C1_segmentation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C1_segmentation.shas
+  name: SHAS
+  category: C1_segmentation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C4_translation_qe.metricx25
+  name: MetricX-25-QE
+  category: C4_translation_qe
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C4_translation_qe.gemba-v2
+  name: GEMBA-v2
+  category: C4_translation_qe
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C4_translation_qe.gemspaneval
+  name: GemSpanEval 27B
+  category: C4_translation_qe
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C4_translation_qe.cometkiwi
+  name: COMETKiwi
+  category: C4_translation_qe
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C4_translation_qe.xcomet
+  name: XCOMET
+  category: C4_translation_qe
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C5_g2p.misaki
+  name: misaki
+  category: C5_g2p
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C5_g2p.nemo-text
+  name: nemo-text-processing
+  category: C5_g2p
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C5_g2p.openphonemizer
+  name: OpenPhonemizer
+  category: C5_g2p
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C5_g2p.charsiu-g2p
+  name: CharsiuG2P
+  category: C5_g2p
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C5_g2p.espeak
+  name: espeak-ng
+  category: C5_g2p
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C6_condensation.suber
+  name: SubER metric tool
+  category: C6_condensation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D6_voice_conversion.vevo2
+  name: Vevo2
+  category: D6_voice_conversion
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D6_voice_conversion.chatterbox-vc
+  name: Chatterbox VC
+  category: D6_voice_conversion
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D6_voice_conversion.seed-vc
+  name: Seed-VC
+  category: D6_voice_conversion
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D6_voice_conversion.knn-vc
+  name: kNN-VC
+  category: D6_voice_conversion
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D6_voice_conversion.freevc
+  name: FreeVC
+  category: D6_voice_conversion
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D7_nonverbals.passthrough
+  name: Pass-through splicing with CED or BEATs
+  category: D7_nonverbals
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D7_nonverbals.step-audio-editx
+  name: Step-Audio-EditX
+  category: D7_nonverbals
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D7_nonverbals.multilinguahah
+  name: MultiLinguahah
+  category: D7_nonverbals
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D8_s2st.hibiki-zero
+  name: Hibiki-Zero 3B
+  category: D8_s2st
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D8_s2st.hibiki
+  name: Hibiki 1.7B
+  category: D8_s2st
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: D8_s2st.uniss
+  name: UniSS
+  category: D8_s2st
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: target
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E1_timing.signalsmith
+  name: Signalsmith Stretch
+  category: E1_timing
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E1_timing.rubberband
+  name: Rubber Band R3
+  category: E1_timing
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E1_timing.atempo
+  name: ffmpeg atempo
+  category: E1_timing
+  adapter: recipe
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options:
+    predict:
+    - call: bench.suite.reference_tools:atempo
+      args:
+      - $inputs.audio
+      - $directory
+      - $inputs.target_duration
+      save: audio
+    output:
+      audio: $state.audio
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E2_bandwidth.ap-bwe
+  name: AP-BWE
+  category: E2_bandwidth
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E2_bandwidth.hifi-sr
+  name: HiFi-SR
+  category: E2_bandwidth
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E2_bandwidth.audiosr
+  name: AudioSR
+  category: E2_bandwidth
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E2_bandwidth.flashsr
+  name: FlashSR
+  category: E2_bandwidth
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E2_bandwidth.voicefixer
+  name: VoiceFixer
+  category: E2_bandwidth
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E2_bandwidth.open-miipher2
+  name: Open-Miipher-2
+  category: E2_bandwidth
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E3_scene_matching.buddy
+  name: BUDDy
+  category: E3_scene_matching
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E3_scene_matching.rec-rir
+  name: Rec-RIR
+  category: E3_scene_matching
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E3_scene_matching.st-ito
+  name: ST-ITO
+  category: E3_scene_matching
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E5_watermark.audioseal
+  name: AudioSeal
+  category: E5_watermark
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E5_watermark.silentcipher
+  name: SilentCipher
+  category: E5_watermark
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E5_watermark.wavmark
+  name: WavMark
+  category: E5_watermark
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E5_watermark.c2pa
+  name: c2pa-python
+  category: E5_watermark
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.annulus
+  name: Classical annulus matching
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.gfpgan
+  name: GFPGAN
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.svfr
+  name: SVFR
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.pgtformer
+  name: PGTFormer
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.dvface
+  name: DVFace
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.rgfvr
+  name: RGFVR
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.codeformer
+  name: CodeFormer
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.keep
+  name: KEEP
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F2_mouth_restoration.dicface
+  name: DicFace
+  category: F2_mouth_restoration
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F3_animation.rhubarb
+  name: Rhubarb
+  category: F3_animation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F3_animation.anisora
+  name: AniSora V3.2
+  category: F3_animation
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F4_text_editing.overlay
+  name: Overlay export
+  category: F4_text_editing
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F4_text_editing.qwen-image-edit
+  name: Qwen-Image-Edit 20B
+  category: F4_text_editing
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F4_text_editing.propainter
+  name: ProPainter
+  category: F4_text_editing
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: F4_text_editing.diffueraser
+  name: DiffuEraser
+  category: F4_text_editing
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E4_loudness.pyloudnorm
+  name: pyloudnorm
+  category: E4_loudness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: E4_loudness.libebur128
+  name: libebur128
+  category: E4_loudness
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: C3_viseme.reranking
+  name: Local LLM N-best reranking plus SyncNet
+  category: C3_viseme
+  adapter: command
+  python: null
+  provider: null
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Research shortlist candidate. Configure a pinned local environment and command;
+    verify weights, license, and language coverage.
+- id: baseline-empty-transcript
+  name: empty-transcript
+  category: asr
+  adapter: baseline
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: ''
+- id: baseline-copy-source
+  name: copy-source
+  category: translation
+  adapter: baseline
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: ''
+- id: baseline-mixture
+  name: mixture
+  category: separation
+  adapter: baseline
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: ''
+- id: baseline-single-speaker
+  name: single-speaker
+  category: diarization
+  adapter: baseline
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: ''
+- id: baseline-no-songs
+  name: no-songs
+  category: song_detection
+  adapter: baseline
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: ''
+- id: pipeline-mock
+  name: Pipeline plumbing baseline
+  category: pipeline
+  adapter: pipeline
+  python: null
+  provider: null
+  runtime: local
+  revision: builtin-v1
+  options:
+    settings: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Smoke validation only.
+- id: provider-asr.faster_whisper
+  name: Faster-Whisper
+  category: asr
+  adapter: provider
+  python: null
+  provider: asr.faster_whisper
+  runtime: local
+  revision: unresolved
+  options:
+    model: large-v3-turbo
+    device: auto
+    compute_type: auto
+    vad: true
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-asr.mock
+  name: Segmenter (mock)
+  category: asr
+  adapter: provider
+  python: null
+  provider: asr.mock
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Discovered from the installed provider registry.
+- id: provider-asr.openai_whisper
+  name: OpenAI Whisper API
+  category: asr
+  adapter: provider
+  python: null
+  provider: asr.openai_whisper
+  runtime: hosted
+  revision: unresolved
+  options:
+    base_url: https://api.openai.com/v1
+    model: whisper-1
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-diarization.pyannote
+  name: Pyannote 3.1
+  category: diarization
+  adapter: provider
+  python: null
+  provider: diarization.pyannote
+  runtime: local
+  revision: unresolved
+  options:
+    device: auto
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-diarization.pyannote_api
+  name: pyannoteAI (cloud)
+  category: diarization
+  adapter: provider
+  python: null
+  provider: diarization.pyannote_api
+  runtime: hosted
+  revision: unresolved
+  options:
+    base_url: https://api.pyannote.ai/v1
+    num_speakers: 0
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-diarization.single_speaker
+  name: Single speaker
+  category: diarization
+  adapter: provider
+  python: null
+  provider: diarization.single_speaker
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Discovered from the installed provider registry.
+- id: provider-lipsync.none
+  name: No lip sync
+  category: lipsync
+  adapter: provider
+  python: null
+  provider: lipsync.none
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Discovered from the installed provider registry.
+- id: provider-lipsync.replicate
+  name: Replicate (cloud)
+  category: lipsync
+  adapter: provider
+  python: null
+  provider: lipsync.replicate
+  runtime: hosted
+  revision: unresolved
+  options:
+    model: bytedance/latentsync
+    video_field: video
+    audio_field: audio
+    base_url: https://api.replicate.com/v1
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-separation.audioshake
+  name: AudioShake dialogue (cloud)
+  category: separation
+  adapter: provider
+  python: null
+  provider: separation.audioshake
+  runtime: hosted
+  revision: unresolved
+  options:
+    timeout: 1800
+    request_timeout: 120
+    poll_interval: 5
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-separation.lalalai
+  name: LALAL.AI (cloud)
+  category: separation
+  adapter: provider
+  python: null
+  provider: separation.lalalai
+  runtime: hosted
+  revision: unresolved
+  options:
+    splitter: phoenix
+    stem: vocals
+    base_url: https://www.lalal.ai/api
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-separation.passthrough
+  name: No separation
+  category: separation
+  adapter: provider
+  python: null
+  provider: separation.passthrough
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Discovered from the installed provider registry.
+- id: provider-separation.sam_audio
+  name: SAM Audio (dialogue, experimental)
+  category: separation
+  adapter: provider
+  python: null
+  provider: separation.sam_audio
+  runtime: local
+  revision: unresolved
+  options:
+    repo_dir: null
+    python_bin: python3
+    model: facebook/sam-audio-base
+    prompt: spoken dialogue
+    device: auto
+    chunk_seconds: 10
+    overlap_seconds: 2
+    predict_spans: false
+    seed: 0
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-translation.anthropic
+  name: Anthropic Claude
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.anthropic
+  runtime: hosted
+  revision: unresolved
+  options:
+    model: claude-sonnet-4-5
+    max_tokens: 4096
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-translation.deepl
+  name: DeepL
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.deepl
+  runtime: hosted
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-translation.mock
+  name: Mock translator
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.mock
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Discovered from the installed provider registry.
+- id: provider-translation.openai
+  name: OpenAI GPT
+  category: translation
+  adapter: provider
+  python: null
+  provider: translation.openai
+  runtime: hosted
+  revision: unresolved
+  options:
+    model: gpt-4o-mini
+    base_url: https://api.openai.com/v1
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-tts.elevenlabs
+  name: ElevenLabs
+  category: tts
+  adapter: provider
+  python: null
+  provider: tts.elevenlabs
+  runtime: hosted
+  revision: unresolved
+  options:
+    model: eleven_multilingual_v2
+    stability: 0.4
+    similarity: 0.8
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: false
+  notes: Discovered from the installed provider registry.
+- id: provider-tts.mock
+  name: Beep voice (mock)
+  category: tts
+  adapter: provider
+  python: null
+  provider: tts.mock
+  runtime: local
+  revision: unresolved
+  options: {}
+  command: []
+  cwd: null
+  languages: []
+  language_role: source
+  baseline: true
+  notes: Discovered from the installed provider registry.
+datasets: []
+self_hosted_hosts: []
+scoring: {}

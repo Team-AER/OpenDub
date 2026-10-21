@@ -1,15 +1,17 @@
 """tts.f5_tts — F5-TTS zero-shot voice cloning (local).
 
 Reference selection: prefers the segment's own source audio (≥1.5s) as the style/emotion
-conditioning clip, falling back to the speaker identity reference. The
-reference transcript passed to F5-TTS is left empty on purpose — F5-TTS then runs its own internal
-ASR pass over the reference clip to align the cloning conditioning, so no ground-truth transcript
-of the reference audio is required (at the cost of a little extra latency per call).
+conditioning clip, with the line's source transcript as the reference text (F5-TTS's internal
+ASR pass fails on hard audio such as sung lines), falling back to the speaker identity reference
+with an empty transcript. Japanese transcripts are romanized for the stock EN/ZH checkpoint (see
+`_romanize_japanese`); custom single-language checkpoints can transliterate via an LLM instead
+(`translit_*` options).
 """
 from __future__ import annotations
 
 import asyncio
 import os
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -56,6 +58,14 @@ def _ensure_audio_loader() -> None:
         return torch.from_numpy(data.T.copy()), sr
 
     torchaudio.load = _sf_load
+
+    # F5-TTS's internal reference ASR (used when ref_text is empty, e.g. the speaker-reference
+    # fallback for short lines) is a transformers pipeline that does `import torchcodec` whenever
+    # the package is installed, which raises here for every input. Without it the pipeline
+    # decodes file paths with the ffmpeg CLI instead.
+    from transformers.pipelines import automatic_speech_recognition as hf_asr
+
+    hf_asr.is_torchcodec_available = lambda: False
 
 
 def _resolve_file(path: str) -> str:
@@ -213,6 +223,30 @@ async def _transliterate(text: str, language: str, base_url: str, model: str) ->
     return out
 
 
+_KANA_RE = re.compile(r"[぀-ヿ]")  # hiragana / katakana: the text is Japanese
+_KAKASI: list[Any] = []
+
+
+def _romanize_japanese(text: str) -> str:
+    """Hepburn romaji for Japanese `text` (pykakasi); `text` unchanged when it isn't installed.
+
+    The stock F5-TTS checkpoint was trained on English and Chinese: its vocab lists kana but
+    never learned them, and `convert_char_to_pinyin` reads kanji as Mandarin (古代の衣装 →
+    "gu3 dai4 の yi1 zhuang1"). A Japanese reference transcript therefore conditions the clone
+    on text that doesn't match the reference audio — garbled words and long silent lead-ins.
+    Romaji is the closest thing the model can read (Whisper read-back of the takes went from
+    0.93 to 0.99 on the bench clip).
+    """
+    try:
+        import pykakasi
+    except ImportError:
+        return text
+    if not _KAKASI:
+        _KAKASI.append(pykakasi.kakasi())
+    words = _KAKASI[0].convert(text)
+    return " ".join(w["hepburn"] for w in words).strip() or text
+
+
 @register
 class F5TTSProvider(TTSProvider):
     meta = ProviderMeta(
@@ -222,10 +256,10 @@ class F5TTSProvider(TTSProvider):
         description=(
             "Local zero-shot voice cloning (F5-TTS). Conditions on the segment's own source audio "
             "when available (≥1.5s) to carry that line's emotion into the dub, falling back to "
-            "the speaker identity reference otherwise. The reference transcript is left blank, so "
-            "F5-TTS runs its own ASR over the reference clip to align cloning (adds a little "
-            "latency, needs no ground-truth transcript). First call per model/device loads the "
-            "model; subsequent calls reuse the cached instance."
+            "the speaker identity reference otherwise. The line's own transcript conditions the "
+            "clone (Japanese is romanized for the stock EN/ZH checkpoint); the speaker reference "
+            "is transcribed by F5-TTS's own ASR. First call per model/device loads the model; "
+            "subsequent calls reuse the cached instance."
         ),
         runtime="local",
         fields=[
@@ -299,6 +333,8 @@ class F5TTSProvider(TTSProvider):
         translit_model = str(self.opt("translit_model", "") or "").strip()
         if ckpt_file and ref_text and translit_url and translit_model:
             ref_text = await _transliterate(ref_text, req.language, translit_url, translit_model)
+        elif not ckpt_file and _KANA_RE.search(ref_text):
+            ref_text = await asyncio.to_thread(_romanize_japanese, ref_text)
 
         progress(0.4, "synthesizing")
         text = req.text.strip() or " "

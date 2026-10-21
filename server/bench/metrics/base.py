@@ -39,10 +39,12 @@ class BenchCase:
     source: Path  # absolute path to source.mp4
     source_lang: str = "auto"
     target_lang: str = "en"
+    song_mode: str = "dub"  # Project.song_mode to PATCH before the run ("dub" | "keep_original")
     # Optional ground-truth files (absolute paths, present only when the user created them).
     ref_transcript: Path | None = None  # jsonl: {start,end,text} per line
     ref_translation: Path | None = None  # jsonl: {text} per line, aligned to ref_transcript
     ref_vocals: Path | None = None  # isolated vocal stem for separation SI-SDR
+    ref_songs: Path | None = None  # jsonl: {start,end} sung spans for the songs metrics
     # Dialogue separation references must share the source timeline, rate and channel layout.
     ref_dialogue: Path | None = None  # spoken words only (no singing)
     ref_background: Path | None = None  # singing + instruments + effects, without dialogue

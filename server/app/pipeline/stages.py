@@ -48,6 +48,7 @@ from ..providers.base import (
     get_provider_class,
 )
 from . import audio as audio_utils
+from . import prosody
 
 StageRunner = Callable[[Project, Job, ProgressFn], Awaitable[str]]
 
@@ -59,6 +60,12 @@ _REF_MAX_TOTAL = 30.0  # total reference length cap (seconds)
 _REF_PAD = 0.05  # padding around each slice (seconds)
 
 _MIN_SLOT = 0.01  # segments shorter than this are considered degenerate
+_RUN_ON_GAP = 0.1  # a take running past its slot stops this long before the next line (seconds)
+
+# style reference (synthesize stage): the clip of the line itself that conditions its delivery
+_STYLE_REF_MIN = 1.5  # seconds a zero-shot TTS needs before it accepts the clip as a reference
+_STYLE_REF_MAX = 6.0  # never grow it beyond this
+_STYLE_REF_GAP = 1.0  # a neighbouring line further away than this isn't the same moment
 
 
 class StageError(RuntimeError):
@@ -330,7 +337,7 @@ def _translation_request(
     speaker = project.speaker(seg.speaker_id)
     return TranslationRequest(
         text=seg.source_text,
-        emotion=seg.emotion,
+        emotion=seg.delivery(),
         speaker_name=speaker.name if speaker else "",
         duration=seg.duration,
         context_before=[s.source_text for s in ordered[max(0, i - 2) : i]],
@@ -353,6 +360,16 @@ async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str
     provider = _typed_provider(project, "translation", TranslationProvider)
     ordered = sorted(dubbed, key=lambda s: (s.start, s.end))
     pos = {s.id: i for i, s in enumerate(ordered)}
+
+    # How each line was delivered (relative to its speaker) rides along as the `emotion` hint
+    # unless the user typed one. Measured over every dubbed line, so the speaker norm is stable.
+    vocals = store.resolve(project, "audio/vocals.wav")
+    if vocals.exists() and any(not s.emotion_detected for s in targets):
+        progress(0.01, "reading delivery from the source audio")
+        hints = await prosody.detect_delivery(vocals, ordered)
+        for s in ordered:
+            s.emotion_detected = hints.get(s.id, "")
+
     requests = [_translation_request(project, ordered, pos, s) for s in targets]
 
     progress(0.02, f"translating {len(requests)} segment(s) with {provider.meta.id}")
@@ -420,6 +437,38 @@ def _next_take_number(seg_dir: Path) -> int:
     return highest + 1
 
 
+def style_reference_span(project: Project, seg: Segment) -> tuple[float, float, str]:
+    """[start, end] and transcript of the clip that conditions this line's delivery: the line
+    itself, grown into adjacent lines of the same speaker (each within _STYLE_REF_GAP, nearest
+    first) until it is _STYLE_REF_MIN long — so a short exclamation keeps the delivery of its
+    moment instead of falling back to the neutral speaker reference."""
+    same = sorted(
+        (s for s in project.segments if s.speaker_id == seg.speaker_id and not project.keeps_original(s)),
+        key=lambda s: (s.start, s.end),
+    )
+    i = next((k for k, s in enumerate(same) if s.id == seg.id), None)
+    if i is None:
+        return seg.start, seg.end, seg.source_text
+    lo = hi = i
+    while same[hi].end - same[lo].start < _STYLE_REF_MIN:
+        gap_before = same[lo].start - same[lo - 1].end if lo > 0 else None
+        gap_after = same[hi + 1].start - same[hi].end if hi + 1 < len(same) else None
+        before_ok = gap_before is not None and gap_before <= _STYLE_REF_GAP
+        after_ok = gap_after is not None and gap_after <= _STYLE_REF_GAP
+        if before_ok and (not after_ok or gap_before <= gap_after):
+            if same[hi].end - same[lo - 1].start > _STYLE_REF_MAX:
+                break
+            lo -= 1
+        elif after_ok:
+            if same[hi + 1].end - same[lo].start > _STYLE_REF_MAX:
+                break
+            hi += 1
+        else:
+            break
+    text = " ".join(s.source_text.strip() for s in same[lo : hi + 1] if s.source_text.strip())
+    return same[lo].start, same[hi].end, text
+
+
 async def _synthesize_segment(
     project: Project, provider: TTSProvider, seg: Segment, vocals: Path, progress: ProgressFn
 ) -> Take:
@@ -432,9 +481,10 @@ async def _synthesize_segment(
     seg_dir = store.resolve(project, rel_dir)
     seg_dir.mkdir(parents=True, exist_ok=True)
 
-    # The segment's own source audio doubles as the emotion/prosody style reference.
+    # The line's own source audio doubles as the emotion/prosody style reference.
+    ref_start, ref_end, ref_text = style_reference_span(project, seg)
     source_ref = seg_dir / "source.wav"
-    await ffmpeg.slice_audio(vocals, source_ref, seg.start, seg.end)
+    await ffmpeg.slice_audio(vocals, source_ref, ref_start, ref_end)
 
     n = _next_take_number(seg_dir)
     out_wav = seg_dir / f"take_{n}.wav"
@@ -449,11 +499,11 @@ async def _synthesize_segment(
     request = TTSRequest(
         text=seg.translated_text,
         language=project.target_lang,
-        emotion=seg.emotion,
+        emotion=seg.delivery(),
         target_duration=seg.duration,
         speaker_reference=speaker_ref,
         segment_reference=str(source_ref),
-        segment_reference_text=seg.source_text,
+        segment_reference_text=ref_text,
     )
     await provider.synthesize(request, out_wav, progress)
     if not out_wav.exists():
@@ -551,11 +601,24 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
         if not take_path.exists() or seg.duration <= _MIN_SLOT:
             skipped += 1
             continue
+        # A take longer than its slot may run on (rather than be sped up or cut) until just
+        # before the next dubbed line or kept song span, or the end of the media.
+        room = duration - seg.start
+        for later, _ in entries[i + 1:]:
+            if later.start > seg.start:
+                room = min(room, later.start - _RUN_ON_GAP - seg.start)
+                break
+        for keep_start, _ in keep_spans:
+            if keep_start > seg.start:
+                room = min(room, keep_start - _RUN_ON_GAP - seg.start)
+                break
         fitted = _out(project, f"audio/segments/{seg.id}/fitted.wav")
-        rate = await audio_utils.fit_to_duration(take_path, fitted, seg.duration)
+        rate, fitted_duration = await audio_utils.fit_to_duration(
+            take_path, fitted, seg.duration, max_target=room
+        )
         take.rate_factor = rate
         placements.append((seg.start, fitted))
-        duck_spans.append((seg.start, seg.end))
+        duck_spans.append((seg.start, seg.start + fitted_duration))
         progress(0.6 * (i + 1) / len(entries), f"fitting take {i + 1}/{len(entries)}")
     if not placements and not keep_spans and not background_only:
         raise StageError("no usable take files found on disk; re-run synthesize")
@@ -565,18 +628,38 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
     # An all-song project has no placements: the dub track is simply silent.
     await audio_utils.assemble_track(placements, duration, dub_vocals)
 
-    song_vocals = _out(project, "audio/song_vocals.wav")
-    if keep_spans:
-        progress(0.72, "extracting kept song vocals")
+    # Original vocals the ASR never segmented (singing, laughs, shouts — or missed lines) would
+    # otherwise vanish from the dub: keep them like kept songs, clear of every dubbed line.
+    orphan_spans: list[tuple[float, float]] = []
+    if project.keep_untranscribed_vocals and project.separation_target != "dialogue":
+        progress(0.66, "finding untranscribed vocals")
         vocals = _require(project, "audio/vocals.wav", "run separate first")
-        await audio_utils.build_song_track(vocals, keep_spans, duck_spans, duration, song_vocals)
+        voiced = await audio_utils.voiced_spans(vocals, duration)
+        orphan_spans = audio_utils.untranscribed_spans(voiced, duck_spans + keep_spans, duration)
+    project.untranscribed_vocal_spans = orphan_spans
+    kept_spans = audio_utils.merge_spans(keep_spans + orphan_spans, hi=duration)
+
+    song_vocals = _out(project, "audio/song_vocals.wav")
+    if kept_spans:
+        progress(0.72, "extracting kept original vocals")
+        vocals = _require(project, "audio/vocals.wav", "run separate first")
+        await audio_utils.build_song_track(vocals, kept_spans, duck_spans, duration, song_vocals)
     else:
-        song_vocals.unlink(missing_ok=True)  # stale from an earlier keep_original run
+        song_vocals.unlink(missing_ok=True)  # stale from an earlier run
 
     progress(0.85, "mixing with background")
     dub_mix = _out(project, "audio/dub_mix.wav")
-    await audio_utils.mix_tracks(
-        dub_vocals, background, dub_mix, song_vocals=song_vocals if keep_spans else None
+    # The separated source voice sets the bed's level and the original soundtrack the master
+    # loudness (see audio.background_gain / audio.master_target).
+    source_vocals = store.resolve(project, "audio/vocals.wav")
+    source_mix = store.resolve(project, "audio/original.wav")
+    bed_gain = await audio_utils.mix_tracks(
+        dub_vocals,
+        background,
+        dub_mix,
+        song_vocals=song_vocals if kept_spans else None,
+        source_vocals=source_vocals if source_vocals.exists() else None,
+        source_mix=source_mix if source_mix.exists() else None,
     )
 
     progress(0.91, "encoding preview")
@@ -589,12 +672,15 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
 
     project.mark_downstream_dirty("mix")
     progress(1.0, "mix complete")
-    detail = f"mixed {len(placements)} take(s) over {duration:.1f}s"
+    detail = f"mixed {len(placements)} take(s) over {duration:.1f}s; bed at {bed_gain:+.1f} dB"
     if project.separation_target == "dialogue":
         detail += "; singing retained in background"
     if keep_spans:
         kept = sum(e - s for s, e in keep_spans)
         detail += f"; kept original vocals in {len(keep_spans)} span(s) ({kept:.1f}s)"
+    if orphan_spans:
+        kept = sum(e - s for s, e in orphan_spans)
+        detail += f"; kept untranscribed vocals in {len(orphan_spans)} span(s) ({kept:.1f}s)"
     if skipped:
         detail += f"; {skipped} skipped (missing take file or zero-length slot)"
     return detail

@@ -9,6 +9,9 @@ import { useProject, useStore } from '../state/store'
 import { formatTime } from '../types'
 
 const RATES = [0.5, 1, 1.5, 2]
+// Seconds the muted element may lag the audible one before it is seeked to catch up. Lip-sync
+// stays unnoticeable below ~0.1 s; the old 0.08 s on the *audio* element caused audible repeats.
+const DRIFT_TOLERANCE = 0.12
 
 export function Player() {
   const project = useProject()
@@ -40,15 +43,30 @@ export function Player() {
   const ingestDone = ingestState?.status === 'done'
   const ingestUpdatedAt = ingestState?.updated_at ?? null
 
-  // rAF loop: push video.currentTime -> store.playhead, and drift-correct the dub audio.
+  // rAF loop: push the audible element's currentTime -> store.playhead, and drift-correct the
+  // other one. The audible element is the clock: seeking it to catch up is an audible glitch
+  // (a chunk repeats, like a sticking tape), whereas a muted element jumping a frame is not.
+  // Corrections also wait until both elements have data, since a stalled stream (e.g. the 1080p
+  // playback.mp4 over Wi-Fi) is the usual reason they drift apart in the first place.
+  const audioTrackRef = useRef(audioTrack)
+  audioTrackRef.current = audioTrack
   useEffect(() => {
     function tick() {
       const video = videoRef.current
       const audio = audioRef.current
-      if (video) {
-        setPlayhead(video.currentTime)
-        if (audio && Math.abs(audio.currentTime - video.currentTime) > 0.08) {
-          audio.currentTime = video.currentTime
+      const dubAudible = audioTrackRef.current === 'dub' && audio !== null
+      const master = dubAudible ? audio : video
+      const follower = dubAudible ? video : audio
+      if (master) {
+        setPlayhead(master.currentTime)
+        if (
+          follower &&
+          !master.seeking && !follower.seeking &&
+          master.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+          follower.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+          Math.abs(follower.currentTime - master.currentTime) > DRIFT_TOLERANCE
+        ) {
+          follower.currentTime = master.currentTime
         }
       }
       rafRef.current = requestAnimationFrame(tick)

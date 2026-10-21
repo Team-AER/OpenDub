@@ -281,6 +281,8 @@ async def test_run_mix_keeps_song_vocals_and_ducks_under_dubbed_line():
     add_take(project, dubbed, 340.0)
     project.segments = [kept, dubbed]
     project.song_regions = [SongRegion(start=5.0, end=11.0, source="manual")]
+    # The tone counts as untranscribed vocals everywhere else; test the song gate on its own.
+    project.keep_untranscribed_vocals = False
 
     detail = await stages.run_mix(project, job, noop)
     assert "kept original vocals in 2 span(s)" in detail
@@ -320,6 +322,56 @@ async def test_run_mix_allows_all_song_project():
     project.song_mode = "dub"
     with pytest.raises(stages.StageError, match="no segments have an active take"):
         await stages.run_mix(project, job, noop)
+
+
+def test_style_reference_span_grows_short_lines_into_their_moment():
+    project = make_project("styleref", 10.0, song_mode="dub")
+    a = Segment(start=0.0, end=0.6, speaker_id="s1", source_text="a")
+    other = Segment(start=0.6, end=0.75, speaker_id="s2", source_text="x")  # other speaker
+    b = Segment(start=0.8, end=1.4, speaker_id="s1", source_text="b")
+    c = Segment(start=3.0, end=5.0, speaker_id="s1", source_text="c")  # too far from b
+    d = Segment(start=5.2, end=5.5, speaker_id="s1", source_text="d")
+    project.segments = [a, other, b, c, d]
+
+    assert stages.style_reference_span(project, a) == (0.0, 1.4, "a b")
+    assert stages.style_reference_span(project, b) == (0.0, 1.4, "a b")
+    assert stages.style_reference_span(project, c) == (3.0, 5.0, "c")  # long enough already
+    assert stages.style_reference_span(project, d) == (3.0, 5.5, "c d")  # grows backwards
+    assert stages.style_reference_span(project, other) == (0.6, 0.75, "x")  # nobody near
+    # The cap stops growth: a long neighbour isn't pulled in.
+    e = Segment(start=5.6, end=12.0, speaker_id="s1", source_text="e")
+    project.segments = [d, e]
+    assert stages.style_reference_span(project, d) == (5.2, 5.5, "d")
+
+
+async def test_run_mix_keeps_untranscribed_vocals_clear_of_dubbed_lines():
+    project = make_project("orphan", 12.0, song_mode="dub")
+    job = Job(project_id=project.id, kind="pipeline", stages=["mix"])
+    # Source vocals: a dubbed line at 1-3 s and singing at 6-9 s that no segment covers.
+    write_sine(
+        store.resolve(project, "audio/vocals.wav"), 440.0, 12.0, amp=0.1,
+        spans=[(1.0, 3.0), (6.0, 9.0)],
+    )
+    write_sine(store.resolve(project, "audio/background.wav"), 100.0, 12.0, amp=0.0)
+    dubbed = Segment(start=1.0, end=3.0, source_text="hi", translated_text="hi")
+    add_take(project, dubbed, 340.0)
+    project.segments = [dubbed]
+
+    detail = await stages.run_mix(project, job, noop)
+    assert "kept untranscribed vocals in 1 span(s) (3.0s)" in detail
+    assert len(project.untranscribed_vocal_spans) == 1
+    assert project.untranscribed_vocal_spans[0][0] == pytest.approx(6.0, abs=0.05)
+    assert project.untranscribed_vocal_spans[0][1] == pytest.approx(9.0, abs=0.05)
+    mix = store.resolve(project, "audio/dub_mix.wav")
+    assert band_db(mix, 440.0, 6.5, 8.5) > -40  # the singing survived
+    assert band_db(mix, 440.0, 1.3, 2.7) < -70  # the original line under the dub did not
+    assert band_db(mix, 340.0, 1.3, 2.7) > -40  # the dub plays
+
+    project.keep_untranscribed_vocals = False
+    detail = await stages.run_mix(project, job, noop)
+    assert "untranscribed" not in detail and project.untranscribed_vocal_spans == []
+    assert not store.resolve(project, "audio/song_vocals.wav").exists()
+    assert band_db(mix, 440.0, 6.5, 8.5) < -70
 
 
 async def test_run_translate_and_synthesize_skip_kept_segments():
@@ -461,3 +513,71 @@ async def test_speaker_reference_excludes_song_segments():
 def test_project_pipeline_choice_includes_song_detection():
     cfg = PipelineConfig()
     assert cfg.choice("song_detection") == ProviderChoice(provider_id="song_detection.heuristic")
+
+
+# ---- AST classifier -------------------------------------------------------------------------
+
+AST_MODEL = "MIT/ast-finetuned-audioset-10-10-0.4593"
+
+
+def _ast_model_cached() -> bool:
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return False
+    try:
+        config = try_to_load_from_cache(AST_MODEL, "config.json")
+        weights = try_to_load_from_cache(AST_MODEL, "model.safetensors") or (
+            try_to_load_from_cache(AST_MODEL, "pytorch_model.bin")
+        )
+    except Exception:  # noqa: BLE001 - any cache lookup failure just means "not cached"
+        return False
+    return isinstance(config, str) and isinstance(weights, str)
+
+
+def test_ast_available_reports_missing_cache_or_package(monkeypatch: pytest.MonkeyPatch):
+    cls = get_provider_class("song_detection.ast")
+    assert cls.meta.kind == "song_detection" and cls.meta.runtime == "local"
+    result = cls({}).available()
+    assert isinstance(result, tuple) and len(result) == 2
+    assert isinstance(result[0], bool) and isinstance(result[1], str)
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    ok, reason = cls({"model": "/nonexistent-not-a-repo"}).available()
+    assert ok is False
+    try:
+        import transformers  # noqa: F401
+    except ImportError:
+        assert "not installed" in reason
+    else:
+        assert "cache" in reason and "pre-fetch" in reason
+
+
+@pytest.mark.skipif(not _ast_model_cached(), reason=f"{AST_MODEL} is not in the HF cache")
+async def test_ast_detect_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    pytest.importorskip("transformers")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")  # cached: never phone home from the test suite
+    provider = get_provider_class("song_detection.ast")({"batch_size": 4})
+    ok, reason = provider.available()
+    assert ok is True, reason
+
+    vocals = tmp_path / "vocals.wav"
+    write_sine(vocals, 220.0, 4.0, amp=0.1)
+    background = tmp_path / "background.wav"
+    write_sine(background, 110.0, 4.0, amp=0.0)
+    segs = [
+        SongSegmentInput(id="a", start=0.2, end=1.8, text="la la"),
+        SongSegmentInput(id="b", start=2.0, end=3.9, text="hello"),
+    ]
+    messages: list[str] = []
+    result = await provider.detect(
+        vocals, background, segs, 4.0, "en", lambda f, m: messages.append(m)
+    )
+    assert set(result.segments) == {"a", "b"}
+    for score in result.segments.values():
+        assert isinstance(score.sung, bool)
+        assert score.score is not None and 0.0 <= score.score <= 1.0
+    assert isinstance(result.regions, list)
+    for start, end in result.regions:
+        assert 0.0 <= start < end <= 4.0
+    assert messages and messages[-1] == "done"

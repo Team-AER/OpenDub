@@ -14,12 +14,10 @@ import argparse
 import asyncio
 import json
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import cases as cases_mod
-from . import report as report_mod
-from .runner import run_case
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
@@ -33,6 +31,9 @@ def _git_hash() -> str:
 
 
 async def _cmd_run(args: argparse.Namespace) -> int:
+    from . import report as report_mod
+    from . import cases as cases_mod
+    from .runner import run_case
     selected = args.cases or None
     cases = cases_mod.load_cases(selected)
     if not cases:
@@ -56,12 +57,14 @@ async def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
+    from . import report as report_mod
     run = json.loads(Path(args.run).read_text())
     print(report_mod.render_markdown(run))
     return 0
 
 
 def _cmd_compare(args: argparse.Namespace) -> int:
+    from . import report as report_mod
     old = json.loads(Path(args.old).read_text())
     new = json.loads(Path(args.new).read_text())
     print(report_mod.render_compare(old, new))
@@ -69,6 +72,9 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["suite"]:
+        from .suite.cli import main as suite_main
+        return suite_main(sys.argv[2:])
     p = argparse.ArgumentParser(prog="bench", description="OpenDub pipeline benchmarking")
     sub = p.add_subparsers(dest="cmd", required=True)
 

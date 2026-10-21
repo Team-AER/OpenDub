@@ -48,6 +48,7 @@ class ProjectPatchBody(BaseModel):
     target_lang: str | None = None
     pipeline: dict[ProviderKind, ProviderChoice] | None = None
     song_mode: SongMode | None = None
+    keep_untranscribed_vocals: bool | None = None
 
 
 class PipelineRunBody(BaseModel):
@@ -152,6 +153,13 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
                 stage.status = "dirty"
                 stage.updated_at = now()
             project.mark_downstream_dirty("songs")
+
+        if (
+            body.keep_untranscribed_vocals is not None
+            and body.keep_untranscribed_vocals != project.keep_untranscribed_vocals
+        ):
+            project.keep_untranscribed_vocals = body.keep_untranscribed_vocals
+            project.mark_downstream_dirty("synthesize")  # the mix must be rebuilt
 
         if body.pipeline:
             for kind, choice in body.pipeline.items():

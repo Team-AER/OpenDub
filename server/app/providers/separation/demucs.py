@@ -2,9 +2,9 @@
 
 Demucs/torch have their own heavy, sometimes conflicting dependency stack, so this provider never
 imports them in-process: `available()` only probes for the packages via `importlib.util.find_spec`,
-and `separate()` runs `python -m demucs.separate` as a subprocess (using the *current* interpreter,
-`sys.executable`, so demucs must be installed into the server's own environment — see the
-`separation` extra in pyproject.toml).
+and `separate()` runs demucs.separate (via `_RUNNER`) as a subprocess (using the *current*
+interpreter, `sys.executable`, so demucs must be installed into the server's own environment —
+see the `separation` extra in pyproject.toml).
 """
 from __future__ import annotations
 
@@ -17,6 +17,28 @@ from pathlib import Path
 from ..base import ConfigField, ProgressFn, ProviderMeta, SeparationProvider, register
 
 _PERCENT_RE = re.compile(r"(\d{1,3})%\|")
+
+# Child-process entry point (run with `python -c`). demucs writes stems with `torchaudio.save`,
+# which in torchaudio >= 2.9 goes through torchcodec and needs FFmpeg *shared* libraries; with only
+# a static ffmpeg binary on PATH every save fails. Probe once and fall back to soundfile.
+_RUNNER = """
+import sys, tempfile
+import torch, torchaudio
+
+def _sf_save(path, src, sample_rate, *args, encoding=None, bits_per_sample=None, **kwargs):
+    import soundfile as sf
+    subtype = "FLOAT" if encoding == "PCM_F" else f"PCM_{bits_per_sample or 16}"
+    sf.write(str(path), src.detach().cpu().numpy().T, sample_rate, subtype=subtype)
+
+with tempfile.NamedTemporaryFile(suffix=".wav") as probe:
+    try:
+        torchaudio.save(probe.name, torch.zeros(1, 160), 16000)
+    except Exception:
+        torchaudio.save = _sf_save
+
+from demucs.separate import main
+main(sys.argv[1:])
+"""
 
 
 async def _run_streaming(
@@ -120,7 +142,7 @@ class DemucsSeparationProvider(SeparationProvider):
 
         with tempfile.TemporaryDirectory(prefix="opendub-demucs-") as tmpdir:
             cmd = [
-                sys.executable, "-m", "demucs.separate",
+                sys.executable, "-c", _RUNNER,
                 "--two-stems", "vocals",
                 "-n", model,
                 "-o", tmpdir,

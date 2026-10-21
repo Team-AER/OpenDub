@@ -68,6 +68,9 @@ class Segment(BaseModel):
     source_text: str = ""
     translated_text: str = ""
     emotion: str = ""  # free-text style hint, e.g. "angry, shouting"
+    # Delivery read from the source audio ("loud, animated"; see pipeline/prosody.py), written
+    # only by the translate stage. A manual `emotion` wins — see `delivery()`.
+    emotion_detected: str = ""
     notes: str = ""
     takes: list[Take] = Field(default_factory=list)
     active_take_id: str | None = None
@@ -78,6 +81,11 @@ class Segment(BaseModel):
     # never clobbers a manual choice.
     song_detected: bool = False
     song_score: float | None = None
+
+    def delivery(self) -> str:
+        """The style hint handed to translation and TTS: the manual `emotion`, else what the
+        source audio sounded like."""
+        return self.emotion.strip() or self.emotion_detected
     song_override: bool | None = None
 
     @property
@@ -169,6 +177,12 @@ class Project(BaseModel):
     # Semantics of the last successfully produced stems, independent of selected settings.
     # Legacy manifests contain singing and speech together in vocals.wav.
     separation_target: SeparationTarget = "vocals"
+    # Original vocals that no segment covers (singing, laughs, shouts — or lines the ASR missed)
+    # are kept in the mix at the bed level instead of going silent. Missed *dialogue* then plays
+    # in the source language, so it can be switched off per project.
+    keep_untranscribed_vocals: bool = True
+    # The spans (seconds) the last mix kept that way; written by the mix stage only.
+    untranscribed_vocal_spans: list[tuple[float, float]] = Field(default_factory=list)
 
     def stage(self, key: StageKey) -> StageState:
         return self.stages.setdefault(key, StageState())

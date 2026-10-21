@@ -23,6 +23,25 @@ _FRAME_SIZE = CHANNELS * SAMPLE_WIDTH
 
 Span = tuple[float, float]
 
+# Take fitting: atempo (WSOLA) outside this range is plainly audible — slower drags and stutters
+# like a sticking tape, faster sounds rushed and choppy — so a take that can't fit within it is
+# padded or cut instead.
+MIN_RATE = 0.8
+MAX_RATE = 1.25
+MIN_SPEECH = 0.05  # a take with less than this left after edge-trimming counts as silent
+
+# Mix balance: the dub vocals are leveled to VOCAL_TARGET_LUFS and the background bed keeps the
+# distance below the voice it had in the source, less BACKGROUND_DUCK_DB (0: the source's own
+# balance — a dub that is louder or quieter than the original is heard as "wrong" when the two
+# are switched in the player). When the source voice level is unknown the bed is simply ducked
+# DEFAULT_BACKGROUND_GAIN_DB. The master lands on the source's integrated loudness (within
+# MASTER_LUFS_RANGE), or MASTER_LUFS when there is no source to match.
+VOCAL_TARGET_LUFS = -18.0
+BACKGROUND_DUCK_DB = 0.0
+DEFAULT_BACKGROUND_GAIN_DB = -8.0
+MASTER_LUFS = -16.0
+MASTER_LUFS_RANGE = (-23.0, -14.0)
+
 # Kept-song track (song_mode == "keep_original"): the original vocals are gated by a gain
 # envelope so they only play in song spans, and ducked (not muted) where a dubbed line overlaps.
 ENVELOPE_RATE = 1000  # envelope samples per second (ffmpeg upsamples to 48 kHz)
@@ -35,37 +54,58 @@ DUCK_RELEASE = 0.25  # seconds to recover after it
 
 
 async def fit_to_duration(
-    take: Path, out_wav: Path, target: float, min_rate: float = 0.6, max_rate: float = 1.6
-) -> float:
-    """Normalize `take` to 48k s16 stereo, atempo-stretch it to fill `target` seconds (rate clamped
-    to [min_rate, max_rate]), then pad with silence or hard-trim to exactly `target`.
+    take: Path,
+    out_wav: Path,
+    target: float,
+    max_target: float | None = None,
+    min_rate: float = MIN_RATE,
+    max_rate: float = MAX_RATE,
+) -> tuple[float, float]:
+    """Normalize `take` to 48k s16 stereo, strip the near-silence TTS leaves at both ends, then
+    atempo-stretch it to fill `target` seconds (rate clamped to [min_rate, max_rate]) and pad with
+    silence or hard-trim to exactly that length.
 
-    Returns the applied (possibly clamped) rate factor, recorded on the Take for the editor UI.
+    A take longer than `target` is first allowed to run on, unstretched, up to `max_target`
+    seconds (the room before the next line): spilling into the pause after a line is far less
+    audible than speeding it up or cutting it off.
+
+    Returns (rate, duration): the applied (possibly clamped) rate factor, recorded on the Take for
+    the editor UI, and the fitted clip's length in seconds.
     """
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     target = max(0.01, target)
+    max_target = max(target, max_target or 0.0)
 
     tmp_std = out_wav.parent / f".{out_wav.stem}.std.tmp.wav"
+    tmp_trim = out_wav.parent / f".{out_wav.stem}.trim.tmp.wav"
     tmp_stretched = out_wav.parent / f".{out_wav.stem}.rate.tmp.wav"
     try:
         await ffmpeg.to_std_wav(take, tmp_std)
-        dur = await ffmpeg.wav_duration(tmp_std)
+        await ffmpeg.trim_silence(tmp_std, tmp_trim)
+        src = tmp_trim
+        dur = await ffmpeg.wav_duration(tmp_trim)
+        if dur < MIN_SPEECH:  # (near-)silent take: nothing to trim around, keep it as is
+            src = tmp_std
+            dur = await ffmpeg.wav_duration(tmp_std)
         if dur <= 0.0:
             dur = target
 
+        if dur > target:
+            target = min(dur, max_target)  # run on into the available room before stretching
         rate = dur / target
         applied = min(max_rate, max(min_rate, rate))
 
         if abs(applied - 1.0) < 1e-6:
-            stretched = tmp_std
+            stretched = src
         else:
-            await ffmpeg.atempo(tmp_std, tmp_stretched, applied)
+            await ffmpeg.atempo(src, tmp_stretched, applied)
             stretched = tmp_stretched
 
         await ffmpeg.pad_or_trim(stretched, out_wav, target)
-        return applied
+        return applied, round(target, 3)
     finally:
         tmp_std.unlink(missing_ok=True)
+        tmp_trim.unlink(missing_ok=True)
         tmp_stretched.unlink(missing_ok=True)
 
 
@@ -149,6 +189,50 @@ def merge_spans(
     return [(s, e) for s, e in merged]
 
 
+# Untranscribed original vocals (Project.keep_untranscribed_vocals): voiced spans of the separated
+# vocal stem that no dubbed line or kept song covers are mixed in like kept songs.
+VOICED_NOISE_DB = -35.0  # silencedetect threshold on vocals.wav; demucs bleed sits well below
+VOICED_MIN_PAUSE = 0.3  # a pause shorter than this stays inside a voiced span
+UNTRANSCRIBED_MIN_LENGTH = 0.4  # shorter orphan pieces are clicks or bleed, not lines
+UNTRANSCRIBED_CLEARANCE = 0.15  # distance kept from every dubbed line / kept song
+
+
+async def voiced_spans(vocals: Path, duration: float) -> list[Span]:
+    """Spans of `vocals` that aren't silence by VOICED_NOISE_DB / VOICED_MIN_PAUSE."""
+    silences = await ffmpeg.detect_silence(vocals, duration, VOICED_NOISE_DB, VOICED_MIN_PAUSE)
+    spans: list[Span] = []
+    cursor = 0.0
+    for start, end in silences:
+        if start > cursor:
+            spans.append((cursor, start))
+        cursor = max(cursor, end)
+    if duration > cursor:
+        spans.append((cursor, duration))
+    return spans
+
+
+def untranscribed_spans(voiced: list[Span], occupied: list[Span], duration: float) -> list[Span]:
+    """`voiced` minus every `occupied` span (dubbed lines, kept songs) widened by
+    UNTRANSCRIBED_CLEARANCE; pieces shorter than UNTRANSCRIBED_MIN_LENGTH are dropped."""
+    holes = merge_spans(
+        [(s - UNTRANSCRIBED_CLEARANCE, e + UNTRANSCRIBED_CLEARANCE) for s, e in occupied]
+    )
+    out: list[Span] = []
+    for vs, ve in merge_spans(voiced, hi=duration):
+        cursor = vs
+        for hs, he in holes:
+            if he <= cursor:
+                continue
+            if hs >= ve:
+                break
+            if hs > cursor:
+                out.append((cursor, hs))
+            cursor = max(cursor, he)
+        if ve > cursor:
+            out.append((cursor, ve))
+    return [(round(s, 3), round(e, 3)) for s, e in out if e - s >= UNTRANSCRIBED_MIN_LENGTH]
+
+
 def song_keep_spans(project: Project) -> list[Span]:
     """Spans where the original vocals are kept: song regions plus every kept segment (padded),
     merged. Empty unless the project keeps original songs."""
@@ -222,23 +306,49 @@ async def build_song_track(
     await ffmpeg.apply_envelope(vocals, env.tobytes(), ENVELOPE_RATE, out_wav, duration)
 
 
+def background_gain(source_vocals_lufs: float | None, duck_db: float = BACKGROUND_DUCK_DB) -> float:
+    """Static gain (dB) for the background bed under dub vocals leveled to VOCAL_TARGET_LUFS.
+
+    Giving the bed the same gain the *source* voice would have needed to reach that level keeps
+    the source's voice/bed balance; `duck_db` then pulls the bed a little further under the dub.
+    A fixed -8 dB (the previous rule) assumed voice and bed start level — it buried an already
+    quiet bed another 6 dB and left a loud one on top of the dialogue. Falls back to
+    DEFAULT_BACKGROUND_GAIN_DB when the source voice level is unknown or silent."""
+    if source_vocals_lufs is None or source_vocals_lufs <= ffmpeg.SILENCE_LUFS + 1.0:
+        return DEFAULT_BACKGROUND_GAIN_DB
+    return max(-20.0, min(VOCAL_TARGET_LUFS - source_vocals_lufs - duck_db, 20.0))
+
+
+def master_target(source_lufs: float | None) -> float:
+    """Integrated loudness the master aims for: the source's own (clamped to MASTER_LUFS_RANGE)
+    so original and dub play at one level, or MASTER_LUFS without a usable source."""
+    if source_lufs is None or source_lufs <= ffmpeg.SILENCE_LUFS + 1.0:
+        return MASTER_LUFS
+    return max(MASTER_LUFS_RANGE[0], min(source_lufs, MASTER_LUFS_RANGE[1]))
+
+
 async def mix_tracks(
     vocals: Path,
     background: Path,
     out_wav: Path,
-    background_gain_db: float = -8.0,
+    background_gain_db: float | None = None,
     song_vocals: Path | None = None,
-) -> None:
-    """Level the dub vocals, duck the background, mix, and master — all with STATIC gains.
+    source_vocals: Path | None = None,
+    source_mix: Path | None = None,
+) -> float:
+    """Level the dub vocals, set the background under them, mix, and master — all with STATIC
+    gains. Returns the background gain (dB) that was applied.
 
     TTS output level varies wildly between providers (F5-TTS peaks around -15..-20 dB, far below
-    a typical music/effects bed), so the vocal track is leveled to a speech-forward -18 LUFS via
-    a measured, linear gain (R128 gating measures the spoken parts, ignoring the gaps). The
-    background is ducked (default -8 dB, a normal dialogue-over-music margin), amixed
-    (normalize=0), and the result mastered to -16 LUFS with a -1.5 dBTP limiter.
+    a typical music/effects bed), so the vocal track is leveled to a speech-forward
+    VOCAL_TARGET_LUFS via a measured, linear gain (R128 gating measures the spoken parts,
+    ignoring the gaps). Unless `background_gain_db` is given, the bed's gain comes from
+    `background_gain` measured on `source_vocals` (the separated original voice track), so it
+    keeps its source balance; everything is amixed (normalize=0) and the result mastered to
+    `master_target` of `source_mix` (the original soundtrack) with a -1.5 dBTP limiter.
 
     `song_vocals` (the kept-song track from `build_song_track`, already silent outside song
-    spans) is summed in at the background level so kept songs sit on the bed, not over it.
+    spans) is summed in at the background gain so kept songs keep their place on the bed.
 
     Static gains only: one-pass loudnorm's dynamic ride pumps on sparse dialogue and lifts the
     noise floor of silent passages (audible hiss before the first line). Output is 48k s16
@@ -247,11 +357,15 @@ async def mix_tracks(
     tmp_vocals = out_wav.parent / f".{out_wav.stem}.voclevel.tmp.wav"
     tmp_premix = out_wav.parent / f".{out_wav.stem}.premix.tmp.wav"
     try:
+        if background_gain_db is None:
+            source_i = await ffmpeg.measure_loudness(source_vocals) if source_vocals else None
+            background_gain_db = background_gain(source_i)
+
         vocals_i = await ffmpeg.measure_loudness(vocals)
         if vocals_i > ffmpeg.SILENCE_LUFS + 1.0:
-            # Static gain to -18 LUFS, capped at +30 dB so a barely-audible track can't be
+            # Static gain to the target, capped at +30 dB so a barely-audible track can't be
             # blasted into pure amplified noise.
-            gain = min(-18.0 - vocals_i, 30.0)
+            gain = min(VOCAL_TARGET_LUFS - vocals_i, 30.0)
             await ffmpeg.apply_gain(vocals, tmp_vocals, gain, true_peak_db=-1.5)
             leveled = tmp_vocals
         else:
@@ -262,11 +376,15 @@ async def mix_tracks(
             inputs.append((song_vocals, background_gain_db))
         await ffmpeg.amix_weighted(inputs, tmp_premix)
 
+        target = master_target(
+            await ffmpeg.measure_loudness(source_mix) if source_mix is not None else None
+        )
         premix_i = await ffmpeg.measure_loudness(tmp_premix)
-        master_gain = 0.0 if premix_i <= ffmpeg.SILENCE_LUFS + 1.0 else -16.0 - premix_i
+        master_gain = 0.0 if premix_i <= ffmpeg.SILENCE_LUFS + 1.0 else target - premix_i
         await ffmpeg.apply_gain(
             tmp_premix, out_wav, max(-30.0, min(master_gain, 30.0)), true_peak_db=-1.5
         )
+        return background_gain_db
     finally:
         tmp_vocals.unlink(missing_ok=True)
         tmp_premix.unlink(missing_ok=True)

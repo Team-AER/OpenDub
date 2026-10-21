@@ -363,9 +363,17 @@ function EmotionSection({ segment, commit }: { segment: Segment; commit: (p: Seg
     if (draft !== segment.emotion) commit({ emotion: draft })
   }
 
+  // Empty = follow what the source audio sounded like (segment.emotion_detected, from the
+  // translate stage); anything typed here overrides it for translation and TTS.
+  const detected = segment.emotion_detected
   return (
     <Section label="Emotion hint">
-      <TextInput value={draft} onChange={setDraft} onBlur={save} placeholder="e.g. angry, whispering" />
+      <TextInput
+        value={draft}
+        onChange={setDraft}
+        onBlur={save}
+        placeholder={detected ? `heard: ${detected}` : 'e.g. angry, whispering'}
+      />
     </Section>
   )
 }

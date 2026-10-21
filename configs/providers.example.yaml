@@ -9,7 +9,7 @@ defaults:
   separation: separation.demucs          # speech + singing; see dialogue providers below
   asr: asr.faster_whisper                # or asr.openai_whisper / asr.mock
   diarization: diarization.single_speaker # or diarization.pyannote
-  song_detection: song_detection.heuristic # zero-dependency song detector
+  song_detection: song_detection.ast     # or song_detection.heuristic (zero-dep)
   # Song handling for NEW projects (per-project afterwards, in Settings → Songs). `dub` is the
   # default: sung lines are translated and voiced like dialogue. `keep_original` keeps the sung
   # passages' original vocals under the music bed and dubs only the spoken lines.
@@ -46,6 +46,33 @@ providers:
 
   diarization.pyannote:
     hf_token: ""                         # HuggingFace token with pyannote/speaker-diarization-3.1 access
+
+  song_detection.ast:                    # AudioSet AST classifier on the vocals stem (needs the
+    model: MIT/ast-finetuned-audioset-10-10-0.4593   # `songs` extra: transformers + torch)
+    device: auto                         # auto | cuda | cpu
+    threshold: 0.6                       # sung when p_sing / (p_sing + p_speech) >= this
+    min_singing_prob: 0.2                # ...and the raw 'Singing' probability reaches this
+    # Experimental: also count AudioSet's 'Music' label family as sung evidence
+    # (p_sing = max(p_singing, music_weight * p_music)). On a separated stem AudioSet often reads
+    # melodic anime/J-pop vocals as 'Music' or even 'Speech' rather than 'Singing'; this lifts
+    # them but lifts chant-like dialogue just as much (measured on the Heroine PV: sung lines
+    # 0.3-0.5 vs chant lines 0.9+), so it is off by default — use the heuristic provider and
+    # the per-line override for such material.
+    music_as_singing: false
+    music_weight: 1.0
+    find_regions: true                   # also scan the whole stem for sung passages the ASR missed
+    window: 2.0                          # region scan: window length (s)
+    hop: 1.0                             #              step (s)
+    min_region: 2.0                      #              drop regions shorter than this (s)
+    merge_gap: 1.0                       #              merge sung windows closer than this (s)
+    silence_db: -45                      #              skip windows quieter than this (dBFS RMS)
+    batch_size: 16
+    # The model (~350 MB) downloads on first use. If the server runs with HF_HUB_OFFLINE=1 (or
+    # IPv6 downloads stall), pre-fetch it over IPv4 first:
+    #   cd server && .venv/bin/python -c "import socket; _g = socket.getaddrinfo; \
+    #     socket.getaddrinfo = lambda h, p, f=0, *a, **k: _g(h, p, socket.AF_INET, *a, **k); \
+    #     from huggingface_hub import snapshot_download; \
+    #     snapshot_download('MIT/ast-finetuned-audioset-10-10-0.4593', allow_patterns=['*.json', '*.safetensors'])"
 
   song_detection.heuristic:              # zero-dependency fallback: transcript cues + bed loudness
     rate_threshold: 8.0                  # lines slower than this many chars/s are song candidates

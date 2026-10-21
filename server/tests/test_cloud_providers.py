@@ -12,7 +12,8 @@ from app.providers.base import REGISTRY, get_provider_class, load_all
 load_all()
 
 # ingest/mix/render are pure ffmpeg (no provider); these six are the model-backed stages.
-# `song_detection` is deliberately absent: its zero-dependency heuristic is local-only.
+# `song_detection` is deliberately absent: it is a cheap local classifier (AudioSet AST with a
+# zero-dep heuristic fallback) — no vendor sells it as an API, so it has no cloud provider.
 MODEL_KINDS = ["separation", "asr", "diarization", "translation", "tts", "lipsync"]
 NEW_CLOUD = ["separation.lalalai", "diarization.pyannote_api", "lipsync.replicate"]
 

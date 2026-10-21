@@ -11,6 +11,7 @@ data/*
 !data/benchmarks/
 data/benchmarks/*
 !data/benchmarks/cases.yaml
+!data/benchmarks/suite.yaml
 configs/settings.yaml
 .pytest_cache/
 .ruff_cache/
@@ -27,3 +28,5 @@ web/e2e/screenshots/
 
 # bench run outputs
 server/bench/results/
+
+CLAUDE.local.md

@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from app.models import MediaInfo, Project, Segment, Take
+from app.models import MediaInfo, Project, Segment, SongRegion, Take
 from bench.cases import BenchCase
 from bench.metrics import mix as mix_metric
+from bench.metrics import songs as songs_metric
 from bench.metrics import transcribe as transcribe_metric
 from bench.metrics import translate as translate_metric
 from bench.metrics import tts as tts_metric
@@ -37,6 +38,28 @@ def _write_wav(path: Path, seconds: float, freq: float, amp: float = 0.3, sr: in
         w.writeframes(bytes(frames))
 
 
+def _write_wav_pieces(path: Path, seconds: float, base: tuple[float, float],
+                      pieces: list[tuple[float, float, float, float]], sr: int = 48000) -> None:
+    """Stereo s16 wav: `base` = (freq, amp) everywhere except inside each
+    (start, end, freq, amp) piece."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = int(seconds * sr)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        frames = bytearray()
+        for i in range(n):
+            t = i / sr
+            freq, amp = base
+            for start, end, f, a in pieces:
+                if start <= t < end:
+                    freq, amp = f, a
+            v = int(amp * 32767 * math.sin(2 * math.pi * freq * i / sr)) if freq else 0
+            frames += struct.pack("<hh", v, v)
+        w.writeframes(bytes(frames))
+
+
 def _names(metrics) -> set[str]:
     return {m.name for m in metrics}
 
@@ -50,11 +73,114 @@ def _ctx(tmp: Path, project: Project, case: BenchCase | None = None) -> MetricCo
     return MetricContext(project=project, project_dir=tmp, case=case)
 
 
-def _project(segments, media_dur=16.0, stages=None) -> Project:
+def _project(segments, media_dur=16.0, stages=None, **extra) -> Project:
     return Project(
         name="t", media=MediaInfo(duration=media_dur),
-        stages=stages or {}, segments=segments,
+        stages=stages or {}, segments=segments, **extra,
     )
+
+
+def _song_project(media_dur: float = 8.0) -> Project:
+    """keep_original project: a spoken line, a song region [2,6) holding a kept sung line, and a
+    spoken line after it. song_keep_spans → [(2.0, 6.0)]."""
+    return _project(
+        [
+            Segment(start=0.5, end=1.5, source_text="a", translated_text="hi"),
+            Segment(start=3.0, end=4.0, source_text="la", song_override=True),
+            Segment(start=6.5, end=7.5, source_text="b", translated_text="bye"),
+        ],
+        media_dur=media_dur, song_mode="keep_original",
+        song_regions=[SongRegion(start=2.0, end=6.0, source="manual")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_songs_vocal_correlation_preserved_vs_karaoke():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        project = _song_project()
+        _write_wav(tmp / "audio/vocals.wav", 8.0, 440.0, amp=0.5)
+        # preserved: the mix carries the (attenuated) vocals tone through the song region
+        _write_wav(tmp / "audio/dub_mix.wav", 8.0, 440.0, amp=0.2)
+        metrics = await songs_metric.score(_ctx(tmp, project))
+        assert _by_name(metrics, "songs.kept_seconds").value == 4.0
+        corr = _by_name(metrics, "songs.vocal_correlation")
+        assert corr.provenance == "free" and corr.higher_is_better is True
+        assert corr.value is not None and corr.value > 0.9
+        # GT metrics are placeholders without ref_songs.jsonl
+        assert _by_name(metrics, "songs.region_iou").value is None
+        assert _by_name(metrics, "songs.sung_lines_dubbed").value is None
+
+        # karaoke: the mix has only an unrelated bed tone where the vocals should be
+        _write_wav(tmp / "audio/dub_mix.wav", 8.0, 330.0, amp=0.2)
+        metrics = await songs_metric.score(_ctx(tmp, project))
+        corr = _by_name(metrics, "songs.vocal_correlation")
+        assert corr.value is not None and abs(corr.value) < 0.1
+
+
+@pytest.mark.asyncio
+async def test_songs_ground_truth_iou_and_sung_lines_dubbed():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        project = _song_project()  # keep spans [(2,6)], dubbed lines at 0.5-1.5 and 6.5-7.5
+        ref = tmp / "ref_songs.jsonl"
+        # [2,4) ∪ [5,8) (end clamped to the 8 s media) → inter 3 s, union 6 s
+        ref.write_text('{"start": 2.0, "end": 4.0}\n{"start": 5.0, "end": 9999}\n')
+        case = BC(name="t", source=tmp / "s.mp4", source_lang="ja", song_mode="keep_original",
+                  ref_songs=ref)
+        metrics = await songs_metric.score(_ctx(tmp, project, case))
+        iou = _by_name(metrics, "songs.region_iou")
+        assert iou.provenance == "gt" and iou.value == pytest.approx(0.5, abs=0.01)
+        dubbed = _by_name(metrics, "songs.sung_lines_dubbed")
+        assert dubbed.provenance == "gt" and dubbed.higher_is_better is False
+        assert dubbed.value == 1  # the 6.5-7.5 spoken line sits inside the [5,8) song span
+        # no audio on disk → correlation is a placeholder, not a crash
+        assert _by_name(metrics, "songs.vocal_correlation").value is None
+
+
+@pytest.mark.asyncio
+async def test_songs_dub_mode_reports_placeholders():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        project = _project([Segment(start=0.5, end=1.5, song_override=True)], media_dur=8.0)
+        assert project.song_mode == "dub"
+        metrics = await songs_metric.score(_ctx(tmp, project))
+        assert _names(metrics) == {"songs.kept_seconds", "songs.vocal_correlation",
+                                   "songs.region_iou", "songs.sung_lines_dubbed"}
+        assert all(m.value is None and m.note == "song mode is 'dub'" for m in metrics)
+        assert {m.provenance for m in metrics} == {"free", "gt"}
+
+
+@pytest.mark.asyncio
+async def test_mix_dialogue_bed_margin_ignores_kept_song_spans():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        spoken = [Segment(start=1.0, end=2.0, source_text="a", translated_text="hi"),
+                  Segment(start=7.0, end=8.0, source_text="b", translated_text="bye")]
+        speech = [(1.0, 2.0, 300.0, 0.5), (7.0, 8.0, 300.0, 0.5)]
+        # baseline: quiet bed everywhere outside the two dubbed lines
+        _write_wav_pieces(tmp / "audio/dub_mix.wav", 9.0, (200.0, 0.05), speech)
+        base = await mix_metric.score(_ctx(tmp, _project(spoken, media_dur=9.0)))
+        baseline = _by_name(base, "mix.dialogue_bed_margin")
+        assert baseline.value is not None and baseline.value > 15
+        assert "song spans excluded" not in baseline.note
+
+        # a loud kept song in the gap between the lines; the kept sung line sits inside it
+        _write_wav_pieces(tmp / "audio/dub_mix.wav", 9.0, (200.0, 0.05),
+                          speech + [(3.5, 5.5, 440.0, 0.9)])
+        song = _project(
+            spoken + [Segment(start=4.0, end=5.0, source_text="la", song_override=True)],
+            media_dur=9.0, song_mode="keep_original",
+            song_regions=[SongRegion(start=3.5, end=5.5, source="manual")],
+        )
+        got = _by_name(await mix_metric.score(_ctx(tmp, song)), "mix.dialogue_bed_margin")
+        assert got.value == pytest.approx(baseline.value, abs=0.5)
+        assert "song spans excluded" in got.note
+
+        # sanity: the same loud region counts as bed in dub mode and collapses the margin
+        naive = _by_name(await mix_metric.score(_ctx(tmp, _project(spoken, media_dur=9.0))),
+                         "mix.dialogue_bed_margin")
+        assert naive.value is not None and naive.value < baseline.value - 5
 
 
 @pytest.mark.asyncio

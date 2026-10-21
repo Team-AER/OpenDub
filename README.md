@@ -156,6 +156,11 @@ data/     per-project media + manifest.json
 
 ## Benchmarking & quality assessment
 
+For reproducible category-by-category comparisons of local models, use `python -m bench suite`
+from `server/`. The [OpenCode benchmarking runbook](docs/OPENCODE_BENCHMARK_RUNBOOK.md) includes
+dataset preparation, model configuration, memory limits, resume commands, scoring, and reporting.
+The candidate inventory lives in `data/benchmarks/suite.yaml`; hosted inference is excluded.
+
 `server/bench/` measures how each pipeline stage actually performs. `make bench` runs the real
 pipeline over every case in `data/benchmarks/cases.yaml` and writes a scored report.
 

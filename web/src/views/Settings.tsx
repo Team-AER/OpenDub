@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { Icon } from '../components/Icon'
-import { Badge, Button, Field, Select, Spinner, TextInput } from '../components/primitives'
+import { Badge, Button, Checkbox, Field, Select, Spinner, TextInput } from '../components/primitives'
 import { NavLink, TopBar } from '../components/TopBar'
 import { useStore } from '../state/store'
 import { PROVIDER_KINDS, SECRET_MASK, SONG_MODE_LABELS } from '../types'
@@ -225,6 +225,15 @@ function SongModeField({ project }: { project: Project }) {
     }
   }
 
+  async function setKeepUntranscribed(keep_untranscribed_vocals: boolean) {
+    try {
+      applyProject(await api.updateProject(project.id, { keep_untranscribed_vocals }))
+      toast('success', `${keep_untranscribed_vocals ? 'Keeping' : 'Dropping'} untranscribed vocals for ‹${project.name}›`)
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Failed to update vocal handling')
+    }
+  }
+
   if (dialogue) {
     return (
       <p style={{ maxWidth: 520, fontSize: 13, color: 'var(--text-dim)' }}>
@@ -247,6 +256,12 @@ function SongModeField({ project }: { project: Project }) {
           options={SONG_MODES.map((m) => ({ value: m, label: SONG_MODE_LABELS[m] }))}
         />
       </Field>
+      <Checkbox
+        checked={project.keep_untranscribed_vocals}
+        onChange={(v) => void setKeepUntranscribed(v)}
+        label="Keep original vocals no line covers"
+        title="Singing, laughs and shouts that no transcribed line covers stay in the mix at the bed level instead of going silent. Lines the transcription missed then play in the source language — untick to drop them."
+      />
     </div>
   )
 }

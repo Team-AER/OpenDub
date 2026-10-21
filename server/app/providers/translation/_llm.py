@@ -33,7 +33,11 @@ from ...models import TranslationRequest
 # ---- batching / prompt constants ---------------------------------------------------------------
 
 MAX_BATCH_SIZE = 25
-CHARS_PER_SECOND = 15.0  # English speaking rate used for the "max ~N characters" time budget
+# English speaking rate behind the "max ~N characters" time budget. Conversational English is
+# ~15 chars/s, but zero-shot TTS speaks faster (F5-TTS measured at ~24 chars/s on the JA→EN
+# bench), so a line written to 15 chars/s fills ~60% of its slot and has to be slowed down in
+# the mix. 18 keeps the phrasing natural while leaving less for the stretch to make up.
+CHARS_PER_SECOND = 18.0
 MIN_MAX_CHARS = 12
 
 CompleteFn = Callable[[list[dict[str, str]]], Awaitable[str]]
@@ -55,11 +59,11 @@ def build_system_prompt(source_lang: str, target_lang: str) -> str:
         "Follow these rules for every line:\n"
         "1. Write natural, colloquial SPOKEN dialogue in the target language - how a person would "
         "actually say it out loud - not a stiff, literal, or written-style translation.\n"
-        "2. Each line must fit its time budget: you are given `max_chars`, an approximate character "
-        "budget (derived from the line's spoken duration, ~15 characters per second of English "
-        "speech) that the translation should roughly fit so the dub can be spoken in the time "
-        "available. Prefer concise, natural phrasing over padding; it is fine to land a little "
-        "under budget, but do not substantially exceed it.\n"
+        "2. Each line must fill its time budget: you are given `max_chars`, an approximate character "
+        "budget derived from the line's spoken duration. Aim to use most of it (roughly 85-100%) "
+        "with natural phrasing - a line that comes out much shorter than its slot has to be "
+        "slowed down artificially in the dub, which degrades the voice - but never pad with "
+        "filler, and do not substantially exceed the budget.\n"
         "3. Preserve each line's emotion, register, tone, and the speaker's intent - match the "
         "energy of a shout, a whisper, sarcasm, hesitation, affection, and so on. Never flatten or "
         "neutralize delivery.\n"
