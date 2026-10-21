@@ -57,7 +57,7 @@ Each pipeline stage delegates to a provider you pick per project in Settings. In
 
 | Stage | Self-hosted (OSS) | Cloud API | Zero-dep fallback |
 |---|---|---|---|
-| Separation | Demucs (all vocals), SAM Audio (dialogue, experimental) | AudioShake (dialogue), LALAL.AI (all vocals) | passthrough |
+| Separation | Demucs (all vocals), Bandit-v2 (dialogue), SAM Audio (dialogue, experimental) | AudioShake (dialogue), LALAL.AI (all vocals) | passthrough |
 | Transcription | Faster-Whisper | OpenAI Whisper | silence segmenter |
 | Diarization | pyannote 3.1 | pyannoteAI | single speaker |
 | Translation | any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio…) | Claude, OpenAI, DeepL | mock |
@@ -106,6 +106,14 @@ For dialogue over a song, select a **dialogue separator** in the project's Setti
 - **SAM Audio** (`separation.sam_audio`) uses the prompt `spoken dialogue` and retains
   input minus extracted speech as the background. It is experimental: independent channel
   predictions can affect stereo imaging, and speech versus singing quality needs auditioning.
+- **Bandit-v2** (`separation.bandit_v2`) runs the multilingual cinematic DnR model locally:
+  speech becomes the dialogue stem, music + effects (singing included) the background. It
+  needs the server's `separation` extra, a clone of
+  [kwatcharasupat/bandit-v2](https://github.com/kwatcharasupat/bandit-v2) (`repo_dir`) and
+  `checkpoint-multi.ckpt` from [Zenodo](https://zenodo.org/records/12701995) (`checkpoint`,
+  md5 `fea2868787551b0cff36cfcf7c3622a3`). The weights are **CC BY-SA 4.0** (code Apache-2.0).
+  It reconstructs dialogue and songs far better than Demucs, but leaves more of the original
+  speech audible in the background under loud music.
 
 After changing the separator, rerun the pipeline from **Separate** to rebuild the transcript,
 voice references, takes, and mix. Dialogue stems preserve singing in the background regardless

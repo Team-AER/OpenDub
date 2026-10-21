@@ -19,7 +19,8 @@ dependencies = [
 # nvidia-cublas-cu12: CTranslate2 is built for CUDA 12; a CUDA 13 torch only ships libcublas.so.13
 asr = ["faster-whisper>=1.0", "nvidia-cublas-cu12; sys_platform == 'linux'"]
 # soundfile: the demucs runner falls back to it when torchaudio.save (torchcodec) has no FFmpeg libs
-separation = ["demucs>=4.0", "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12"]
+# librosa: Bandit-v2's band layout (separation.bandit_v2 runs an external checkout of its code)
+separation = ["demucs>=4.0", "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12", "librosa>=0.10"]
 diarization = ["pyannote.audio>=3.1"]
 # local diarization without a HF token: ECAPA-TDNN line embeddings (speechbrain) clustered with
 # scipy. soundfile reads the vocals stem; torchaudio resamples it to 16 kHz.

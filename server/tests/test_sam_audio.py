@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.providers.separation import _sam_audio_runner as runner
+from app.providers.separation import _subprocess
 from app.providers.separation import sam_audio
 
 
@@ -32,12 +33,12 @@ def configured(tmp_path):
 
 
 def test_availability_is_cheap_and_reports_missing_configuration(configured, monkeypatch):
-    monkeypatch.setattr(sam_audio.asyncio, "create_subprocess_exec", AsyncMock())
+    monkeypatch.setattr(_subprocess.asyncio, "create_subprocess_exec", AsyncMock())
     assert sam_audio.SAMAudioSeparationProvider().available() == (
         False, "repo_dir is not configured",
     )
     assert configured.available()[0]
-    sam_audio.asyncio.create_subprocess_exec.assert_not_called()
+    _subprocess.asyncio.create_subprocess_exec.assert_not_called()
     configured.options["repo_dir"] = "/definitely/missing/sam-audio"
     assert not configured.available()[0]
 
@@ -268,7 +269,7 @@ async def test_streaming_progress_handles_carriage_returns_and_caps_logs(monkeyp
         b"",
     ]
     proc = SimpleNamespace(stdout=output, returncode=0, wait=AsyncMock(return_value=0))
-    monkeypatch.setattr(sam_audio.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    monkeypatch.setattr(_subprocess.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
     events = []
     code, tail = await sam_audio._run_streaming(["python"], Path("."), lambda *e: events.append(e))
     assert code == 0
@@ -291,7 +292,7 @@ async def test_cancellation_kills_and_reaps_the_child(monkeypatch):
         proc.returncode = -9
 
     proc.kill = kill
-    monkeypatch.setattr(sam_audio.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    monkeypatch.setattr(_subprocess.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
     task = asyncio.create_task(sam_audio._run_streaming(["python"], Path("."), lambda *_: None))
     await started.wait()
     task.cancel()

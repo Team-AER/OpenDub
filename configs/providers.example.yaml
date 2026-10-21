@@ -44,6 +44,16 @@ providers:
     predict_spans: false
     seed: 0
 
+  # Local dialogue / music / effects split (Bandit-v2 multilingual DnR). Runs the official code
+  # with the server's own torch (`separation` extra); see README "Spoken dialogue over songs".
+  # The Zenodo weights are CC BY-SA 4.0; the code is Apache-2.0.
+  separation.bandit_v2:
+    repo_dir: ""                         # clone of https://github.com/kwatcharasupat/bandit-v2
+    checkpoint: ""                       # checkpoint-multi.ckpt from zenodo.org/records/12701995
+    device: auto
+    hop_seconds: 1                       # 1 = official inference; 2 or 4 trade quality for speed
+    batch_size: 4                        # ~7.5 GiB GPU memory on stereo audio
+
   diarization.pyannote:
     hf_token: ""                         # HuggingFace token with pyannote/speaker-diarization-3.1 access
 

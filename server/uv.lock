@@ -3286,6 +3286,7 @@ diarization-local = [
 ]
 separation = [
     { name = "demucs" },
+    { name = "librosa" },
     { name = "soundfile" },
     { name = "torch" },
     { name = "torchaudio" },
@@ -3317,6 +3318,7 @@ requires-dist = [
     { name = "faster-whisper", marker = "extra == 'bench-ml'", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "jiwer", marker = "extra == 'bench'", specifier = ">=3.0" },
+    { name = "librosa", marker = "extra == 'separation'", specifier = ">=0.10" },
     { name = "numpy", marker = "extra == 'bench'", specifier = ">=1.26" },
     { name = "numpy", marker = "extra == 'songs'", specifier = ">=1.26" },
     { name = "numpy", marker = "extra == 'tts-chatterbox'", specifier = ">=1.26" },
