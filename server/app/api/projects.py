@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from .. import config, store
 from ..jobs import engine
 from ..models import (
+    GlossaryEntry,
     Job,
     Project,
     ProjectSummary,
@@ -22,6 +23,7 @@ from ..models import (
     StageKey,
     now,
 )
+from ..pipeline import glossary as glossary_utils
 from ..pipeline import orchestrator
 
 router = APIRouter()
@@ -49,6 +51,8 @@ class ProjectPatchBody(BaseModel):
     pipeline: dict[ProviderKind, ProviderChoice] | None = None
     song_mode: SongMode | None = None
     keep_untranscribed_vocals: bool | None = None
+    # The whole glossary, replacing the current one (see pipeline.glossary.update_glossary).
+    glossary: list[GlossaryEntry] | None = None
 
 
 class PipelineRunBody(BaseModel):
@@ -160,6 +164,9 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
         ):
             project.keep_untranscribed_vocals = body.keep_untranscribed_vocals
             project.mark_downstream_dirty("synthesize")  # the mix must be rebuilt
+
+        if body.glossary is not None:
+            glossary_utils.update_glossary(project, body.glossary)
 
         if body.pipeline:
             for kind, choice in body.pipeline.items():

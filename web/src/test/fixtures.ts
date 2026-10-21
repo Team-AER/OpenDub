@@ -61,6 +61,7 @@ export const demoProject: Project = {
   separation_target: 'vocals',
   keep_untranscribed_vocals: true,
   untranscribed_vocal_spans: [],
+  glossary: [],
 }
 
 export const mockProvider: ProviderInfo = {

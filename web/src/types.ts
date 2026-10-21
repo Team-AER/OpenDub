@@ -96,6 +96,22 @@ export interface MediaInfo {
   has_audio: boolean
 }
 
+export type GlossaryKind = 'name' | 'place' | 'group' | 'term'
+
+export const GLOSSARY_KIND_LABELS: Record<GlossaryKind, string> = {
+  name: 'Name', place: 'Place', group: 'Group', term: 'Term',
+}
+
+/** One fixed rendering for a recurring name/term, shared by every line of the project. */
+export interface GlossaryEntry {
+  source: string
+  target: string
+  kind: GlossaryKind
+  /** How the dub should say `target` (a respelling or phoneme string); '' = as written. */
+  pronunciation: string
+  notes: string
+}
+
 export interface Project {
   id: string
   name: string
@@ -113,6 +129,7 @@ export interface Project {
   separation_target: SeparationTarget
   keep_untranscribed_vocals: boolean
   untranscribed_vocal_spans: [number, number][]
+  glossary: GlossaryEntry[]
 }
 
 /** Manual override wins over detection. */

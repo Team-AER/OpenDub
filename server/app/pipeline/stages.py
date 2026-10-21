@@ -48,6 +48,7 @@ from ..providers.base import (
     get_provider_class,
 )
 from . import audio as audio_utils
+from . import glossary as glossary_utils
 from . import prosody
 
 StageRunner = Callable[[Project, Job, ProgressFn], Awaitable[str]]
@@ -345,6 +346,36 @@ def _translation_request(
     )
 
 
+async def ensure_glossary(
+    project: Project, provider: TranslationProvider, progress: ProgressFn
+) -> bool:
+    """Run the provider's glossary pass over every dubbed source line when the project has no
+    glossary yet. Once a glossary exists it belongs to the user (edited via PATCH /projects) and
+    is never rebuilt here: clear it to get a fresh pass. A failed pass is reported through
+    ``progress`` and translation goes on without a glossary - an inconsistent name is better than
+    no dub. Returns whether the project now has entries."""
+    if project.glossary:
+        return True
+    ordered = sorted(
+        (s for s in project.segments if not project.keeps_original(s)),
+        key=lambda s: (s.start, s.end),
+    )
+    lines = [s.source_text.strip() for s in ordered if s.source_text.strip()]
+    if not lines:
+        return False
+    progress(0.0, f"building the glossary from {len(lines)} line(s)")
+    try:
+        entries = await provider.build_glossary(
+            lines, project.source_lang, project.target_lang, progress
+        )
+    except Exception as exc:  # the glossary is an aid, never a blocker
+        progress(1.0, f"glossary pass failed ({str(exc)[:200]}); translating without one")
+        return False
+    project.glossary = glossary_utils.normalize_entries(entries)
+    progress(1.0, f"glossary: {len(project.glossary)} term(s)")
+    return bool(project.glossary)
+
+
 async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str:
     # Kept song lines are never translated (their dirty flags are left as is: harmless while
     # kept, and un-keeping re-translates them automatically); they also stay out of the context
@@ -370,11 +401,16 @@ async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str
         for s in ordered:
             s.emotion_detected = hints.get(s.id, "")
 
+    await ensure_glossary(project, provider, _sub(progress, 0.02, 0.1))
     requests = [_translation_request(project, ordered, pos, s) for s in targets]
 
-    progress(0.02, f"translating {len(requests)} segment(s) with {provider.meta.id}")
+    progress(0.1, f"translating {len(requests)} segment(s) with {provider.meta.id}")
     results = await provider.translate(
-        requests, project.source_lang, project.target_lang, _sub(progress, 0.02, 0.95)
+        requests,
+        project.source_lang,
+        project.target_lang,
+        _sub(progress, 0.1, 0.95),
+        glossary=project.glossary,
     )
     if len(results) != len(requests):
         raise StageError(
@@ -411,9 +447,14 @@ async def translate_one(
         key=lambda s: (s.start, s.end),
     )
     pos = {s.id: i for i, s in enumerate(ordered)}
+    await ensure_glossary(project, provider, _sub(progress, 0.0, 0.3))
     request = _translation_request(project, ordered, pos, segment)
     results = await provider.translate(
-        [request], project.source_lang, project.target_lang, progress
+        [request],
+        project.source_lang,
+        project.target_lang,
+        _sub(progress, 0.3, 1.0),
+        glossary=project.glossary,
     )
     if not results:
         raise StageError(f"translation provider '{provider.meta.id}' returned no result")
@@ -497,7 +538,8 @@ async def _synthesize_segment(
             speaker_ref = str(ref)
 
     request = TTSRequest(
-        text=seg.translated_text,
+        # Glossary pronunciations replace the written name with how it should be said.
+        text=glossary_utils.apply_pronunciations(seg.translated_text, project.glossary),
         language=project.target_lang,
         emotion=seg.delivery(),
         target_duration=seg.duration,

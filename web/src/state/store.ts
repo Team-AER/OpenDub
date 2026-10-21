@@ -1,7 +1,7 @@
 // App-wide zustand store: data, playback/timeline state, and actions.
 import { create } from 'zustand'
 import { api, subscribeProjectEvents } from '../api/client'
-import type { Job, Project, ProjectSummary, ProviderInfo, Segment, StageKey, Waveform } from '../types'
+import type { GlossaryEntry, Job, Project, ProjectSummary, ProviderInfo, Segment, StageKey, Waveform } from '../types'
 
 export type View = 'library' | 'editor' | 'settings'
 export type AudioTrack = 'original' | 'dub'
@@ -70,6 +70,7 @@ interface AppState {
   applyJob: (j: Job) => void
   updateSegment: (sid: string, patch: Parameters<typeof api.updateSegment>[2]) => Promise<void>
   renameSpeaker: (spid: string, name: string) => Promise<void>
+  updateGlossary: (entries: GlossaryEntry[]) => Promise<void>
   selectSegment: (sid: string | null, seek?: boolean) => void
 
   // actions — playback/timeline
@@ -227,6 +228,15 @@ export const useStore = create<AppState>((set, get) => ({
         ? { project: { ...s.project, speakers: s.project.speakers.map((x) => (x.id === spid ? speaker : x)) } }
         : {},
     )
+  },
+
+  updateGlossary: async (entries) => {
+    const pid = get().project?.id
+    if (!pid) return
+    // The server answers with the whole project: a renamed term rewrites translations and
+    // flags lines for re-synthesis, so the segments and stage states come back too.
+    const project = await api.updateProject(pid, { glossary: entries })
+    set((s) => (s.project && s.project.id === pid ? { project } : {}))
   },
 
   selectSegment: (sid, doSeek = false) => {

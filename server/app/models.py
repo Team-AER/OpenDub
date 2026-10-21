@@ -155,6 +155,26 @@ class SongRegion(BaseModel):
     source: Literal["auto", "manual"] = "auto"
 
 
+GlossaryKind = Literal["name", "place", "group", "term"]
+
+
+class GlossaryEntry(BaseModel):
+    """One fixed rendering for a name or term that recurs across the project's lines.
+
+    Built once by the translation provider's first pass over every source line, then curated by
+    the user. Every translation prompt carries the whole glossary so a name is spelled the same
+    way in line 3 and line 150."""
+
+    source: str  # as written in the source lines, e.g. 内田 / リップリップ
+    target: str  # the one spelling the dub uses, e.g. Uchida / LipLip
+    kind: GlossaryKind = "name"
+    # How the dub should *say* `target` when the spelling alone misleads the TTS: a respelling
+    # ("oo-CHEE-dah") or a phoneme string the TTS provider understands. Substituted for `target`
+    # in the text sent to synthesis; empty = speak the spelling as written.
+    pronunciation: str = ""
+    notes: str = ""
+
+
 class Project(BaseModel):
     # Snapshot of the on-disk state when this instance was loaded with store.load(track=True)
     # (and refreshed on every store.save_merged). Lets job checkpoints re-apply user edits that
@@ -183,6 +203,9 @@ class Project(BaseModel):
     keep_untranscribed_vocals: bool = True
     # The spans (seconds) the last mix kept that way; written by the mix stage only.
     untranscribed_vocal_spans: list[tuple[float, float]] = Field(default_factory=list)
+    # Fixed renderings for recurring names/terms (see GlossaryEntry). Filled by the translate
+    # stage's first pass when empty; user edits via PATCH /projects win from then on.
+    glossary: list[GlossaryEntry] = Field(default_factory=list)
 
     def stage(self, key: StageKey) -> StageState:
         return self.stages.setdefault(key, StageState())

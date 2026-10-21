@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { Icon } from '../components/Icon'
 import { NavLink, TopBar } from '../components/TopBar'
+import { GlossaryButton } from '../editor/Glossary'
 import { Inspector } from '../editor/Inspector'
 import { PipelineStepper, RunControls } from '../editor/PipelineBar'
 import { Player } from '../editor/Player'
@@ -58,6 +59,7 @@ export function Editor() {
             <Icon name="download" />
           </a>
         )}
+        <GlossaryButton />
         <NavLink label="Settings" onClick={() => setView('settings')} />
       </TopBar>
 

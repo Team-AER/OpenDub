@@ -6,7 +6,9 @@ fit the segment's time budget.
 """
 from __future__ import annotations
 
-from ...models import TranslationRequest
+from collections.abc import Sequence
+
+from ...models import GlossaryEntry, TranslationRequest
 from ..base import ProgressFn, ProviderMeta, TranslationProvider, register
 from ._llm import max_chars_for
 
@@ -32,6 +34,7 @@ class MockTranslationProvider(TranslationProvider):
         source_lang: str,
         target_lang: str,
         progress: ProgressFn,
+        glossary: Sequence[GlossaryEntry] = (),
     ) -> list[str]:
         out: list[str] = []
         total = len(requests) or 1

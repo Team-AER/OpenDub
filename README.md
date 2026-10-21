@@ -85,6 +85,10 @@ decorate with `@register`. Details in `ARCHITECTURE.md`.
 - **Player** — toggle original ↔ dubbed audio (`1`/`2`), Space to play, ↑/↓ to walk segments.
 - **Inspector** — edit the transcript or translation (with a fits-the-slot meter), set an
   emotion hint, audition takes, **Re-translate** / **Re-voice** just that line.
+- **Glossary** — one fixed spelling per recurring name or term, built by the translator on its
+  first pass over the whole script and pinned into every translation prompt. Edit a rendering
+  and existing lines are renamed; add a pronunciation (a respelling or phonemes) and that is
+  what the voice says for it.
 - **Transcript** — the whole episode as a list, synced to playback. The fastest way to review.
 
 Edits mark exactly the right downstream work dirty (edit a translation → that line re-voices →

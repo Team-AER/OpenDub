@@ -4,11 +4,14 @@ Talks directly to the OpenAI chat-completions API via httpx (no ``openai`` SDK d
 """
 from __future__ import annotations
 
+import contextlib
+from collections.abc import AsyncIterator, Sequence
+
 import httpx
 
-from ...models import TranslationRequest
+from ...models import GlossaryEntry, TranslationRequest
 from ..base import ConfigField, ProgressFn, ProviderMeta, TranslationProvider, register
-from ._llm import post_with_retries, translate_dubbing
+from ._llm import CompleteFn, build_glossary, post_with_retries, translate_dubbing
 
 
 @register
@@ -65,13 +68,9 @@ class OpenAITranslationProvider(TranslationProvider):
         except Exception as e:
             return False, f"could not reach {base_url}: {e}"
 
-    async def translate(
-        self,
-        requests: list[TranslationRequest],
-        source_lang: str,
-        target_lang: str,
-        progress: ProgressFn,
-    ) -> list[str]:
+    @contextlib.asynccontextmanager
+    async def _completer(self) -> AsyncIterator[CompleteFn]:
+        """An ``async complete(messages) -> str`` bound to this provider's model and key."""
         api_key = self.opt("api_key")
         if not api_key:
             raise RuntimeError("translation.openai: api_key is not configured")
@@ -96,7 +95,30 @@ class OpenAITranslationProvider(TranslationProvider):
                         f"unexpected response shape from {base_url}: {str(data)[:300]}"
                     ) from e
 
-            return await translate_dubbing(complete, requests, source_lang, target_lang, progress)
+            yield complete
+
+    async def build_glossary(
+        self,
+        lines: list[str],
+        source_lang: str,
+        target_lang: str,
+        progress: ProgressFn,
+    ) -> list[GlossaryEntry]:
+        async with self._completer() as complete:
+            return await build_glossary(complete, lines, source_lang, target_lang, progress)
+
+    async def translate(
+        self,
+        requests: list[TranslationRequest],
+        source_lang: str,
+        target_lang: str,
+        progress: ProgressFn,
+        glossary: Sequence[GlossaryEntry] = (),
+    ) -> list[str]:
+        async with self._completer() as complete:
+            return await translate_dubbing(
+                complete, requests, source_lang, target_lang, progress, glossary=glossary
+            )
 
 
 def _headers(api_key: str) -> dict[str, str]:

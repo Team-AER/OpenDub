@@ -9,12 +9,13 @@ import importlib
 import pkgutil
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Sequence
 
 from pydantic import BaseModel, Field
 
 from ..models import (
     ASRSegment,
+    GlossaryEntry,
     ProviderKind,
     SeparationTarget,
     SongDetection,
@@ -148,6 +149,19 @@ class SongDetectionProvider(Provider):
 
 
 class TranslationProvider(Provider):
+    async def build_glossary(
+        self,
+        lines: list[str],
+        source_lang: str,
+        target_lang: str,
+        progress: ProgressFn,
+    ) -> list[GlossaryEntry]:
+        """First pass over every source line of a project (in order): propose one fixed
+        target-language rendering per recurring name/term so later translations spell it the
+        same way everywhere. Providers with no notion of a glossary keep this default (no
+        entries) and ignore the ``glossary`` handed to :meth:`translate`."""
+        return []
+
     @abstractmethod
     async def translate(
         self,
@@ -155,9 +169,11 @@ class TranslationProvider(Provider):
         source_lang: str,
         target_lang: str,
         progress: ProgressFn,
+        glossary: Sequence[GlossaryEntry] = (),
     ) -> list[str]:
         """Return one translation per request, same order. Respect req.duration: translations are
-        spoken dubs and should fit the slot (roughly ≤ duration * 15 chars/sec for English)."""
+        spoken dubs and should fit the slot (roughly ≤ duration * 15 chars/sec for English).
+        ``glossary`` holds the project's fixed renderings (see GlossaryEntry); use them verbatim."""
         ...
 
 

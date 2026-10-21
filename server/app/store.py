@@ -106,6 +106,10 @@ def _reapply_user_edits(ours: Project, base: dict, fresh: Project) -> None:
     ours.song_regions = [r for r in fresh.song_regions if r.source == "manual"] + [
         r for r in ours.song_regions if r.source == "auto"
     ]
+    # The glossary is user-curated once it exists: edits that landed on disk during the job win;
+    # otherwise the job's copy (which may have just built it) is kept.
+    if [e.model_dump(mode="json") for e in fresh.glossary] != base.get("glossary", []):
+        ours.glossary = fresh.glossary
 
     base_segments = {s["id"]: s for s in base.get("segments", [])}
     for seg in ours.segments:

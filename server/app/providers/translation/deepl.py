@@ -9,9 +9,11 @@ raw translation fidelity.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import httpx
 
-from ...models import TranslationRequest
+from ...models import GlossaryEntry, TranslationRequest
 from ..base import ConfigField, ProgressFn, ProviderMeta, TranslationProvider, register
 from ._llm import post_with_retries
 
@@ -68,6 +70,7 @@ class DeepLTranslationProvider(TranslationProvider):
         source_lang: str,
         target_lang: str,
         progress: ProgressFn,
+        glossary: Sequence[GlossaryEntry] = (),
     ) -> list[str]:
         api_key = self.opt("api_key")
         if not api_key:

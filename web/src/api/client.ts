@@ -34,7 +34,7 @@ export const api = {
   listProjects: () => request<ProjectSummary[]>('/projects'),
   getProject: (pid: string) => request<Project>(`/projects/${pid}`),
   deleteProject: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, { method: 'DELETE' }),
-  updateProject: (pid: string, patch: Partial<Pick<Project, 'name' | 'source_lang' | 'target_lang' | 'pipeline' | 'song_mode' | 'keep_untranscribed_vocals'>>) =>
+  updateProject: (pid: string, patch: Partial<Pick<Project, 'name' | 'source_lang' | 'target_lang' | 'pipeline' | 'song_mode' | 'keep_untranscribed_vocals' | 'glossary'>>) =>
     request<Project>(`/projects/${pid}`, { method: 'PATCH', ...json(patch) }),
   createProject: (file: File, name: string, sourceLang: string, targetLang: string, onProgress?: (frac: number) => void) =>
     uploadProject(file, name, sourceLang, targetLang, onProgress),
