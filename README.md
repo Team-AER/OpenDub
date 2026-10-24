@@ -52,15 +52,24 @@ Production-ish serving: `make serve` (everything from FastAPI on :8000), or Dock
 
 ### Docker (NVIDIA GPUs, arm64 or amd64)
 
-`docker compose up -d --wait` (`make docker-up`) builds and starts the full local model stack:
-the API + UI on http://127.0.0.1:8000 and Ollama for translation. Add the IndexTTS-2.5 worker with
-`make docker-indextts`; `make docker-dev` runs the hot-reload setup (UI with HMR on :5173). Needs
-Docker with the NVIDIA Container Toolkit (`--gpus` / CDI). No `nvidia` runtime registration or
-privileged containers are required.
+The full local model stack runs with plain `docker compose`. It needs Docker with the NVIDIA
+Container Toolkit (`--gpus` / CDI). No `nvidia` runtime registration or privileged containers are
+required.
+
+```bash
+# API + UI on http://127.0.0.1:8000, plus Ollama for translation (builds on first run)
+docker compose up -d --wait
+# add the opt-in IndexTTS-2.5 worker
+docker compose --profile indextts up -d --wait indextts
+# hot-reload dev: UI with HMR on :5173, edits synced into the containers
+docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+# back to the production setup after dev
+docker compose up -d --wait --remove-orphans
+```
 
 - **Images.** One `Dockerfile` with shared layers. A CUDA base image holds Ubuntu's Python,
-  FFmpeg and PyPI torch, pinned by `docker/torch-requirements.txt` (`make docker-pins` regenerates
-  it from `server/uv.lock`). On top of that come the locked server deps, then the UI, then the app
+  FFmpeg and PyPI torch, pinned by `docker/torch-requirements.txt` (`docker/update-pins.sh`
+  regenerates it from `server/uv.lock`). On top of that come the locked server deps, then the UI, then the app
   code, so an app edit rebuilds only the last layer. There are no venvs: each image is its own
   environment, and IndexTTS gets a separate image. On arm64, CTranslate2 is compiled with CUDA
   for `OPENDUB_CT2_CUDA_ARCHS` (default `121`, the GB10) because PyPI's aarch64 wheels are
@@ -74,8 +83,10 @@ privileged containers are required.
 - **Memory.** On unified-memory machines (DGX Spark), container memory limits bound only CPU-side
   memory, so GPU memory is managed per service: Ollama holds one model and unloads it when idle,
   and IndexTTS runs only when enabled.
-- **Cleanup.** `make docker-clean` removes this project's containers, networks and built images,
-  and keeps the volumes. `docker compose down -v` also deletes the volumes.
+- **Cleanup.** `docker compose --profile indextts -f docker-compose.yml -f docker-compose.dev.yml
+  down --rmi local --remove-orphans` removes this project's containers, networks and built images,
+  and keeps the volumes. Adding `-v` also deletes the volumes, including the model weights and
+  projects.
 
 ## Providers
 

@@ -14,10 +14,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - ffmpeg/ffprobe must be on PATH (the backend e2e test needs them too).
 
 ## Docker
-- `Dockerfile` (targets `server`, `indextts`, `web-dev`) + `docker-compose.yml` (project `opendub`; prod) + `docker-compose.dev.yml` (`watch` hot reload). Make targets: `docker-build|up|indextts|dev|down|clean|pins`.
+- `Dockerfile` (targets `server`, `indextts`, `web-dev`) + `docker-compose.yml` (project `opendub`; prod) + `docker-compose.dev.yml` (`watch` hot reload). Drive it with `docker compose` directly (there are no make targets):
+  - prod: `docker compose up -d --wait`; IndexTTS: `docker compose --profile indextts up -d --wait indextts`
+  - dev: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait`, then `... watch --no-up` (sync edits; run it under tmux) — or plain `... watch` in the foreground. Back to prod: `docker compose up -d --wait --remove-orphans`.
+  - cleanup: `docker compose --profile indextts -f docker-compose.yml -f docker-compose.dev.yml down --rmi local --remove-orphans`. Never add `-v`: the volumes hold the only copy of the weights and projects.
 - No venvs in images (packages go into the image's system Python) and no host bind mounts: all state is in `opendub_*` named volumes. Fill them with `docker/copy-into-volume.sh` (it uses `docker cp`, no bind mounts).
 - Layer order is deliberate (CUDA base → torch → locked deps → third-party code → UI → app). Install deps through bind-mounted `pyproject.toml`/`uv.lock` only, never `COPY server/`, or an app edit rebuilds the deps layer.
-- `docker/torch-requirements.txt` must match `server/uv.lock` (`tests/test_docker.py`); run `make docker-pins` after a torch bump. `docker/indextts-requirements.txt` is hand-maintained and must not repeat torch-layer packages.
+- `docker/torch-requirements.txt` must match `server/uv.lock` (`tests/test_docker.py`); run `docker/update-pins.sh` after a torch bump. `docker/indextts-requirements.txt` is hand-maintained and must not repeat torch-layer packages.
 - Base is `nvcr.io/nvidia/cuda:<ver>-base` + PyPI torch, not NGC PyTorch (no torchaudio there; PyPI torchaudio is ABI-incompatible with NGC torch). `CUDA_VERSION` must not exceed the host driver's CUDA version (`nvidia-smi`).
 - Container paths for host-pathed settings come from `OPENDUB_*` env overrides in the compose file. IndexTTS runs as its own service: the provider's `endpoint` option speaks the runner's protocol over TCP, and both containers mount the data volume at `/app/data`.
 - Never run daemon-wide prunes (`docker system/builder/volume prune`): the daemon is shared. Remove only `opendub` resources.
