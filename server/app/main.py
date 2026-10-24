@@ -11,6 +11,7 @@ from . import config
 from .api import events, jobs, media, projects, providers, segments
 from .jobs import engine
 from .providers.base import load_all
+from .providers.tts.indextts import shutdown_workers as shutdown_tts_workers
 
 VERSION = "0.1.0"
 
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI):
     engine.start()
     yield
     await engine.shutdown()
+    await shutdown_tts_workers()
 
 
 def create_app() -> FastAPI:

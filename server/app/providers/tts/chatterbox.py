@@ -27,6 +27,7 @@ from typing import Any
 from ...media import ffmpeg
 from ...models import TTSRequest
 from ..base import ConfigField, ProgressFn, ProviderMeta, TTSProvider, register
+from ._takes import MAX_TAKES, fit_score, speech_span
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +37,7 @@ _GEN_LOCK = threading.Lock()  # the model object carries the current line's refe
 
 EXAGGERATION_RANGE = (0.2, 1.0)  # Chatterbox gets unstable (stutters, run-ons) beyond ~1.0
 CFG_RANGE = (0.2, 0.8)
-MAX_TAKES = 8
 _MIN_REFERENCE = 1.0  # seconds; the voice encoder needs at least this much to pin the timbre
-_SPEECH_FLOOR_DB = -45.0  # edge threshold, same as the mix stage's silence trim
-_RUNAWAY_FACTOR = 3.0  # speech this many times the slot (+3 s) is a hallucination loop
 _PACE_NUDGE = 0.15  # exaggeration step between candidates when a take misses the slot
 _PACE_NUDGE_MAX = 0.3  # never drift further than this from the hint's exaggeration
 
@@ -79,29 +77,6 @@ def delivery_knobs(hint: str, exaggeration: float, cfg_weight: float) -> tuple[f
         round(_clamp(exaggeration, *EXAGGERATION_RANGE), 3),
         round(_clamp(cfg_weight, *CFG_RANGE), 3),
     )
-
-
-def speech_span(wav: Any, sr: int, floor_db: float = _SPEECH_FLOOR_DB) -> tuple[float, float]:
-    """(lead-in seconds, spoken seconds) of a mono float array: the stretch between the first
-    and last sample above `floor_db` dBFS peak — what survives the mix stage's edge trim."""
-    import numpy as np
-
-    idx = np.flatnonzero(np.abs(wav) > 10 ** (floor_db / 20))
-    if len(idx) == 0:
-        return 0.0, 0.0
-    return float(idx[0] / sr), float((idx[-1] - idx[0] + 1) / sr)
-
-
-def fit_score(speech: float, target: float, text: str) -> float:
-    """How far a candidate's spoken length is from the slot, as |ln(speech / target)|; inf for a
-    near-silent take or a hallucination loop that ran far past the slot. No slot known → 0."""
-    if speech < 0.15 and len(text.strip()) > 3:
-        return math.inf
-    if target <= 0:
-        return 0.0
-    if speech > _RUNAWAY_FACTOR * target + 3.0:
-        return math.inf
-    return abs(math.log(max(speech, 1e-3) / target))
 
 
 def pace_nudge(current: float, base: float, ratio: float) -> float:

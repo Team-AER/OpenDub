@@ -117,6 +117,19 @@ providers:
     takes: 3                             # candidates per line; the one closest to the slot length wins
     fit_tolerance: 0.15                  # stop sampling once a take is within this of the slot (ratio)
 
+  tts.indextts:                          # bilibili IndexTTS-2.5 (bilibili Model Use License) in its own env
+    repo_dir: ""                         # clone of https://github.com/index-tts/index-tts
+    python_bin: ""                       # interpreter with IndexTTS's deps; empty = <repo_dir>/.venv/bin/python
+    model_dir: ""                        # IndexTeam/IndexTTS-2.5 weights + hf_cache/; empty = <repo_dir>/checkpoints
+    device: auto
+    precision: bf16                      # bf16 | fp32
+    reference: speaker                   # timbre prompt: speaker = 30 s identity clip; segment = the line's own audio
+    segment_emotion: true                # emotion prompt = the line's own source audio
+    emo_alpha: 0.8                       # how strongly that emotion prompt is blended in (0-1)
+    takes: 3                             # candidates per line; off-slot takes are regenerated at the fitting pace
+    fit_tolerance: 0.15
+    max_stretch: 1.5                     # duration-factor range for re-fitted takes (model limit 0.5-2.0)
+
   lipsync.wav2lip:
     repo_dir: ""                         # path to a cloned https://github.com/Rudrabha/Wav2Lip
     checkpoint: ""                       # path to wav2lip_gan.pth
