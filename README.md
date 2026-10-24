@@ -57,23 +57,27 @@ Container Toolkit (`--gpus` / CDI). No `nvidia` runtime registration or privileg
 required.
 
 ```bash
-# API + UI on http://127.0.0.1:8000, plus Ollama for translation (builds on first run)
+# API + UI on http://127.0.0.1:8000, plus Ollama for translation and the IndexTTS-2.5 worker
+# (builds on first run)
 docker compose up -d --wait
-# add the opt-in IndexTTS-2.5 worker
-docker compose --profile indextts up -d --wait indextts
 # hot-reload dev: UI with HMR on :5173, edits synced into the containers
 docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
 # back to the production setup after dev
 docker compose up -d --wait --remove-orphans
 ```
 
+The UI/API port is published on `127.0.0.1` by default. To open it from other machines, set
+`OPENDUB_BIND` to the server's LAN address, for example `OPENDUB_BIND=192.0.2.10` in a `.env`
+file next to `docker-compose.yml` (gitignored), and browse to `http://<server>:8000`. OpenDub has
+no login, so do this only on a trusted network.
+
 - **Images.** One `Dockerfile` with shared layers. A CUDA base image holds Ubuntu's Python,
   FFmpeg and PyPI torch, pinned by `docker/torch-requirements.txt` (`docker/update-pins.sh`
-  regenerates it from `server/uv.lock`). On top of that come the locked server deps, then the UI, then the app
-  code, so an app edit rebuilds only the last layer. There are no venvs: each image is its own
-  environment, and IndexTTS gets a separate image. On arm64, CTranslate2 is compiled with CUDA
-  for `OPENDUB_CT2_CUDA_ARCHS` (default `121`, the GB10) because PyPI's aarch64 wheels are
-  CPU-only. On amd64 the PyPI wheel is used.
+  regenerates it from `server/uv.lock`). On top of that come the locked server deps, then the
+  UI, then the app code, so an app edit rebuilds only the last layer. There are no venvs: each
+  image is its own environment, and IndexTTS gets a separate image. On arm64, CTranslate2 is
+  compiled with CUDA for `OPENDUB_CT2_CUDA_ARCHS` (default `121`, the GB10) because PyPI's
+  aarch64 wheels are CPU-only. On amd64 the PyPI wheel is used.
 - **CUDA version.** `OPENDUB_CUDA_VERSION` (default `13.0.2`) must not exceed the host driver's
   CUDA version, as shown by `nvidia-smi`.
 - **State.** Projects, settings, model caches and Ollama models live in the `opendub_*` named
@@ -82,9 +86,10 @@ docker compose up -d --wait --remove-orphans
   containers by the `OPENDUB_*` variables in `docker-compose.yml`.
 - **Memory.** On unified-memory machines (DGX Spark), container memory limits bound only CPU-side
   memory, so GPU memory is managed per service: Ollama holds one model and unloads it when idle,
-  and IndexTTS runs only when enabled.
-- **Cleanup.** `docker compose --profile indextts -f docker-compose.yml -f docker-compose.dev.yml
-  down --rmi local --remove-orphans` removes this project's containers, networks and built images,
+  and the IndexTTS worker idles at a few MB, loads its model (~8 GB) on the first take and keeps
+  it until `docker compose stop indextts`.
+- **Cleanup.** `docker compose -f docker-compose.yml -f docker-compose.dev.yml down --rmi local
+  --remove-orphans` removes this project's containers, networks and built images,
   and keeps the volumes. Adding `-v` also deletes the volumes, including the model weights and
   projects.
 

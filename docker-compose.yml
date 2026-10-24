@@ -1,16 +1,20 @@
 # OpenDub on NVIDIA GPUs: linux/arm64 (DGX Spark / GB10) or linux/amd64, built for the host.
-#   docker compose up -d --wait                       API + UI on 127.0.0.1:8000, Ollama for translation
-#   docker compose --profile indextts up -d --wait    ... plus the opt-in IndexTTS-2.5 worker
-#   docker compose -f docker-compose.yml -f docker-compose.dev.yml watch    hot-reload dev, UI on :5173
+#   docker compose up -d --wait        API + UI on :8000, Ollama (translation), IndexTTS-2.5 worker
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+#                                      hot-reload dev, UI on :5173
 # State lives in named volumes of the `opendub` project; nothing on the host is bind-mounted.
-# Ports are published on 127.0.0.1 only; Ollama and IndexTTS are reachable only inside the project.
+# The UI/API port is published on OPENDUB_BIND (default 127.0.0.1). OpenDub has no login, so set
+# it to a LAN address (e.g. in .env) only on a trusted network. Ollama and IndexTTS are never
+# published.
 #
 # Memory: on the GB10 CPU and GPU share one pool, and container memory limits bound only the CPU
 # side (CUDA allocations are not charged to the cgroup). GPU use is bounded per service instead:
-# Ollama keeps one model and unloads it after OLLAMA_KEEP_ALIVE, and IndexTTS runs only on demand.
+# Ollama keeps one model and unloads it after OLLAMA_KEEP_ALIVE. The IndexTTS worker idles at a few
+# MB and loads its model (~8 GB) on the first take, keeping it until `docker compose stop indextts`.
 #
-# Platform knobs (shell env or a .env file): OPENDUB_CUDA_VERSION must not exceed the host driver's
-# CUDA version; OPENDUB_CT2_CUDA_ARCHS are the arm64 CTranslate2 SM targets (121 = GB10, 90 = GH200).
+# Platform knobs (shell env or a .env file): OPENDUB_CUDA_VERSION must not exceed the host
+# driver's CUDA version; OPENDUB_CT2_CUDA_ARCHS are the arm64 CTranslate2 SM targets
+# (121 = GB10, 90 = GH200).
 name: opendub
 
 x-gpu: &gpu
@@ -33,7 +37,7 @@ services:
       target: server
     init: true
     ports:
-      - "127.0.0.1:${OPENDUB_PORT:-8000}:8000"
+      - "${OPENDUB_BIND:-127.0.0.1}:${OPENDUB_PORT:-8000}:8000"
     environment:
       HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
       # Container paths/URLs for providers whose settings.yaml values point at the host.
@@ -83,7 +87,6 @@ services:
   # Only the protocol goes over TCP: takes and reference clips are paths under /app/data, so the
   # data volume is mounted at the same path as in `opendub`. The model loads on the first request.
   indextts:
-    profiles: [indextts]
     build:
       <<: *build
       target: indextts

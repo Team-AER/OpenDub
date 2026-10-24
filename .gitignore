@@ -30,3 +30,6 @@ web/e2e/screenshots/
 server/bench/results/
 
 CLAUDE.local.md
+
+# per-machine docker compose settings (e.g. OPENDUB_BIND)
+.env
