@@ -1,0 +1,15 @@
+# Allowlist: the build context holds only what the Dockerfile copies (data/, venvs, node_modules
+# and model weights never leave the host this way).
+*
+!LICENSE
+!docker/
+!server/app/
+!server/pyproject.toml
+!server/uv.lock
+!web/
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+**/__pycache__
+**/*.pyc

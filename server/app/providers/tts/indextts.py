@@ -15,7 +15,10 @@ mix stage's bounded atempo still covers whatever difference remains.
 IndexTTS pins its own torch and transformers (its GPT code vendors transformers internals), so
 it lives in its own environment: `synthesize` talks to `_indextts_runner.py`, a worker started
 with the configured interpreter the first time a configuration is used and kept warm for later
-lines. The server never imports torch or the checkout.
+lines. With `endpoint` set, the worker instead runs elsewhere (its own container, started with
+`--listen`) and the same protocol goes over TCP; reference clips and takes are exchanged as
+paths, so both sides must see the data directory at the same path. The server never imports
+torch or the checkout.
 """
 from __future__ import annotations
 
@@ -68,26 +71,40 @@ def next_duration_factor(current: float, speech: float, target: float, max_stret
 
 
 class _Worker:
-    """One `_indextts_runner.py` process: a serialized request/reply channel plus a stderr tail
-    for error reports. Callers hold `lock` for the whole candidate loop of a line because the
-    model caches the current prompts."""
+    """One `_indextts_runner.py` worker: a serialized request/reply channel to a local process
+    (plus a stderr tail for error reports) or, with `endpoint`, to a `--listen` worker over TCP.
+    Callers hold `lock` for the whole candidate loop of a line because the model caches the
+    current prompts."""
 
-    def __init__(self, cmd: list[str], cwd: Path):
+    def __init__(self, cmd: list[str], cwd: Path, endpoint: tuple[str, int] | None = None):
         self.cmd = cmd
         self.cwd = cwd
+        self.endpoint = endpoint
         self.lock = asyncio.Lock()
         self.proc: asyncio.subprocess.Process | None = None
+        self.reader: asyncio.StreamReader | None = None
+        self.writer: asyncio.StreamWriter | None = None
         self.tail: list[str] = []
         self._drain: asyncio.Task[None] | None = None
         self.version = ""
 
     async def start(self) -> None:
-        env = dict(os.environ, PYTHONUNBUFFERED="1")
-        self.proc = await asyncio.create_subprocess_exec(
-            *self.cmd, cwd=str(self.cwd), env=env, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, limit=1 << 20,
-        )
-        self._drain = asyncio.create_task(self._drain_stderr())
+        if self.endpoint is not None:
+            host, port = self.endpoint
+            try:
+                self.reader, self.writer = await asyncio.open_connection(host, port, limit=1 << 20)
+            except OSError as exc:
+                raise RuntimeError(
+                    f"cannot reach the IndexTTS worker at {host}:{port} ({exc}); is it running?"
+                ) from None
+        else:
+            env = dict(os.environ, PYTHONUNBUFFERED="1")
+            self.proc = await asyncio.create_subprocess_exec(
+                *self.cmd, cwd=str(self.cwd), env=env, stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, limit=1 << 20,
+            )
+            self.reader, self.writer = self.proc.stdout, self.proc.stdin
+            self._drain = asyncio.create_task(self._drain_stderr())
         ready = await self._read(_READY_TIMEOUT)
         if ready.get("event") != "ready":
             raise RuntimeError(f"IndexTTS worker did not start: {ready.get('error', ready)}")
@@ -114,12 +131,19 @@ class _Worker:
                 log.debug("indextts worker: %s", line[-500:])
 
     async def _read(self, timeout: float) -> dict[str, Any]:
-        assert self.proc is not None and self.proc.stdout is not None
+        assert self.reader is not None
         try:
-            raw = await asyncio.wait_for(self.proc.stdout.readline(), timeout)
+            raw = await asyncio.wait_for(self.reader.readline(), timeout)
         except asyncio.TimeoutError:
             raise RuntimeError(f"IndexTTS worker gave no answer within {timeout:.0f}s") from None
+        except ConnectionError:  # a reset TCP connection reads as the worker going away
+            raw = b""
+        if not raw and self.proc is None:
+            host, port = self.endpoint or ("?", 0)
+            raise RuntimeError(f"IndexTTS worker at {host}:{port} closed the connection "
+                               "(see the worker's own log)")
         if not raw:
+            assert self.proc is not None
             await self.proc.wait()
             detail = "\n".join(self.tail) or "(no output captured)"
             raise RuntimeError(
@@ -131,11 +155,13 @@ class _Worker:
             raise RuntimeError(f"IndexTTS worker sent an unreadable reply: {raw[:200]!r}") from None
 
     async def request(self, payload: dict[str, Any]) -> dict[str, Any]:
-        assert self.proc is not None and self.proc.stdin is not None
-        if self.proc.returncode is not None:
+        if not self.alive or self.writer is None:
             raise RuntimeError("IndexTTS worker is no longer running")
-        self.proc.stdin.write(json.dumps(payload).encode("utf-8") + b"\n")
-        await self.proc.stdin.drain()
+        try:
+            self.writer.write(json.dumps(payload).encode("utf-8") + b"\n")
+            await self.writer.drain()
+        except ConnectionError as exc:
+            raise RuntimeError(f"IndexTTS worker connection lost: {exc}") from None
         reply = await self._read(_TAKE_TIMEOUT)
         if not reply.get("ok"):
             raise RuntimeError(f"IndexTTS failed: {reply.get('error', 'unknown error')}")
@@ -143,9 +169,16 @@ class _Worker:
 
     @property
     def alive(self) -> bool:
-        return self.proc is not None and self.proc.returncode is None
+        if self.proc is not None:
+            return self.proc.returncode is None
+        return (self.writer is not None and not self.writer.is_closing()
+                and self.reader is not None and not self.reader.at_eof())
 
     async def close(self) -> None:
+        if self.proc is None and self.writer is not None:
+            self.writer.close()
+            with contextlib.suppress(ConnectionError):
+                await self.writer.wait_closed()
         if self.proc is not None and self.proc.returncode is None:
             with contextlib.suppress(ProcessLookupError):
                 self.proc.kill()
@@ -156,8 +189,11 @@ class _Worker:
                 await self._drain
 
 
-async def _acquire_worker(key: tuple[str, ...], cmd: list[str], cwd: Path, progress: ProgressFn) -> _Worker:
-    """The warm worker for this configuration, started on first use."""
+async def _acquire_worker(
+    key: tuple[str, ...], cmd: list[str], cwd: Path, progress: ProgressFn,
+    endpoint: tuple[str, int] | None = None,
+) -> _Worker:
+    """The warm worker for this configuration, started (or connected to) on first use."""
     async with _WORKERS_LOCK:
         worker = _WORKERS.get(key)
         if worker is not None and worker.alive:
@@ -165,7 +201,7 @@ async def _acquire_worker(key: tuple[str, ...], cmd: list[str], cwd: Path, progr
         if worker is not None:
             await worker.close()
         progress(0.05, "loading IndexTTS-2.5 (first use reads ~7 GB of weights)")
-        worker = _Worker(cmd, cwd)
+        worker = _Worker(cmd, cwd, endpoint)
         try:
             await worker.start()
         except BaseException:
@@ -208,6 +244,13 @@ class IndexTTSProvider(TTSProvider):
         ),
         runtime="local",
         fields=[
+            ConfigField(key="endpoint", label="Worker endpoint", help=(
+                "host:port of an IndexTTS worker already running elsewhere "
+                "(`_indextts_runner.py --listen`, e.g. the Docker `indextts` service), which "
+                "must see the data directory at the same path. Its own flags then set the "
+                "model directory, device and precision. Empty = start a local worker from "
+                "repo_dir with python_bin."
+            )),
             ConfigField(key="repo_dir", label="IndexTTS repository", help=(
                 "Clone of https://github.com/index-tts/index-tts with IndexTTS-2.5 support "
                 "(indextts/infer_v2_5.py)."
@@ -280,6 +323,10 @@ class IndexTTSProvider(TTSProvider):
 
     # ---- configuration -------------------------------------------------------------------
 
+    def _endpoint(self) -> tuple[str, int] | None:
+        host, _, port = str(self.opt("endpoint") or "").strip().rpartition(":")
+        return (host, int(port)) if host and port.isdigit() else None
+
     def _repo(self) -> Path | None:
         repo = self.opt("repo_dir")
         return Path(str(repo)).expanduser() if repo else None
@@ -300,7 +347,27 @@ class IndexTTSProvider(TTSProvider):
         repo = self._repo()
         return repo / "checkpoints" if repo is not None else None
 
+    def _local_worker(self) -> tuple[list[str], tuple[str, ...]]:
+        """The command for a local worker and its cache key, (python, repo, model_dir, device,
+        precision); the worker runs in the checkout."""
+        repo, python, model_dir = self._repo(), self._python(), self._model_dir()
+        assert repo is not None and python is not None and model_dir is not None
+        device = str(self.opt("device", "auto") or "auto").lower()
+        if device not in ("auto", "cuda", "cpu"):
+            device = "auto"
+        precision = "fp32" if str(self.opt("precision", "bf16")).lower() == "fp32" else "bf16"
+        runner = Path(__file__).with_name("_indextts_runner.py")
+        cmd = [python, "-u", str(runner), "--repo", str(repo.resolve()),
+               "--model-dir", str(model_dir.resolve()), "--device", device,
+               "--precision", precision]
+        return cmd, (python, str(repo.resolve()), str(model_dir.resolve()), device, precision)
+
     def available(self, deep: bool = False) -> tuple[bool, str]:
+        if self.opt("endpoint"):
+            endpoint = self._endpoint()
+            if endpoint is None:
+                return False, "endpoint must be host:port"
+            return True, f"uses the IndexTTS worker at {endpoint[0]}:{endpoint[1]}"
         repo = self._repo()
         if repo is None:
             return False, "repo_dir is not configured"
@@ -321,14 +388,6 @@ class IndexTTSProvider(TTSProvider):
         ok, reason = self.available()
         if not ok:
             raise RuntimeError(f"IndexTTS is not available: {reason}")
-        repo = self._repo()
-        python = self._python()
-        model_dir = self._model_dir()
-        assert repo is not None and python is not None and model_dir is not None
-        device = str(self.opt("device", "auto") or "auto").lower()
-        if device not in ("auto", "cuda", "cpu"):
-            device = "auto"
-        precision = "fp32" if str(self.opt("precision", "bf16")).lower() == "fp32" else "bf16"
         language = (req.language or "en").lower().split("-")[0]
         emo_alpha = _clamp(self.opt_float("emo_alpha", 0.8), 0.0, 1.0)
         takes = int(_clamp(self.opt_float("takes", 3), 1, MAX_TAKES))
@@ -343,12 +402,14 @@ class IndexTTSProvider(TTSProvider):
         timbre = await self._pick_reference(req)
         emotion = await self._emotion_reference(req) if self.opt_bool("segment_emotion", True) else None
 
-        runner = Path(__file__).with_name("_indextts_runner.py")
-        cmd = [python, "-u", str(runner), "--repo", str(repo.resolve()),
-               "--model-dir", str(model_dir.resolve()), "--device", device,
-               "--precision", precision]
-        key = (python, str(repo.resolve()), str(model_dir.resolve()), device, precision)
-        worker = await _acquire_worker(key, cmd, repo.resolve(), progress)
+        endpoint = self._endpoint()
+        if endpoint is not None:
+            cmd, cwd = [], Path.cwd()
+            key: tuple[str, ...] = ("endpoint", f"{endpoint[0]}:{endpoint[1]}")
+        else:
+            cmd, key = self._local_worker()
+            cwd = Path(key[1])
+        worker = await _acquire_worker(key, cmd, cwd, progress, endpoint)
 
         out_wav = out_wav.resolve()  # the worker runs in the checkout: never hand it a relative path
         tmp_paths: list[Path] = []

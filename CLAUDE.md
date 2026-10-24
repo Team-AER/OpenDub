@@ -13,6 +13,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `make bench` / `python -m bench` must run from `server/`. Case names are positional (`python -m bench run <case>`), and each run creates a `bench:<case>` project in the real data dir.
 - ffmpeg/ffprobe must be on PATH (the backend e2e test needs them too).
 
+## Docker
+- `Dockerfile` (targets `server`, `indextts`, `web-dev`) + `docker-compose.yml` (project `opendub`; prod) + `docker-compose.dev.yml` (`watch` hot reload). Make targets: `docker-build|up|indextts|dev|down|clean|pins`.
+- No venvs in images (packages go into the image's system Python) and no host bind mounts: all state is in `opendub_*` named volumes. Fill them with `docker/copy-into-volume.sh` (it uses `docker cp`, no bind mounts).
+- Layer order is deliberate (CUDA base → torch → locked deps → third-party code → UI → app). Install deps through bind-mounted `pyproject.toml`/`uv.lock` only, never `COPY server/`, or an app edit rebuilds the deps layer.
+- `docker/torch-requirements.txt` must match `server/uv.lock` (`tests/test_docker.py`); run `make docker-pins` after a torch bump. `docker/indextts-requirements.txt` is hand-maintained and must not repeat torch-layer packages.
+- Base is `nvcr.io/nvidia/cuda:<ver>-base` + PyPI torch, not NGC PyTorch (no torchaudio there; PyPI torchaudio is ABI-incompatible with NGC torch). `CUDA_VERSION` must not exceed the host driver's CUDA version (`nvidia-smi`).
+- Container paths for host-pathed settings come from `OPENDUB_*` env overrides in the compose file. IndexTTS runs as its own service: the provider's `endpoint` option speaks the runner's protocol over TCP, and both containers mount the data volume at `/app/data`.
+- Never run daemon-wide prunes (`docker system/builder/volume prune`): the daemon is shared. Remove only `opendub` resources.
+
 ## Verifying changes
 - Before calling a change done: `make lint` (ruff + `tsc -b`) and `make test` (pytest + vitest). Also run `make e2e` when `web/` changed. e2e is self-contained: `web/playwright.config.ts` starts its own backend (127.0.0.1:18000) and Vite (15173) against a temp `OPENDUB_DATA_DIR`/`OPENDUB_CONFIGS_DIR` (never reusing `make dev`'s servers), and `web/e2e/global-setup.ts` seeds a "Demo Episode" project via the upload + mock-pipeline API.
 - Single tests: `cd server && .venv/bin/python -m pytest tests/test_e2e.py::<name> -q`; `cd web && npx vitest run src/types.test.ts -t "<name>"`.

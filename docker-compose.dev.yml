@@ -1,0 +1,42 @@
+# Hot-reload development on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+# `watch` syncs edits into the containers instead of bind-mounting the checkout: uvicorn --reload
+# picks up server/app, and Vite serves the UI with HMR on 127.0.0.1:5173, proxying /api to the
+# `opendub` service. Dependency changes (uv.lock, package-lock.json) rebuild the affected image.
+# Deleting or renaming a file on the host does not remove it from the container (Compose v5.0);
+# recreate with `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# --force-recreate opendub web` to drop stale files.
+services:
+  opendub:
+    command: ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "server", "--host", "0.0.0.0",
+              "--port", "8000", "--reload", "--reload-dir", "server/app"]
+    develop:
+      watch:
+        - action: sync
+          path: ./server/app
+          target: /app/server/app
+          ignore: ["**/__pycache__/"]
+        - action: rebuild
+          path: ./server/uv.lock
+
+  web:
+    build:
+      context: .
+      target: web-dev
+    init: true
+    ports:
+      - "127.0.0.1:${OPENDUB_WEB_PORT:-5173}:5173"
+    environment:
+      OPENDUB_API_HOST: opendub
+    depends_on:
+      - opendub
+    develop:
+      watch:
+        - action: sync
+          path: ./web/src
+          target: /web/src
+        - action: sync
+          path: ./web/index.html
+          target: /web/index.html
+        - action: rebuild
+          path: ./web/package-lock.json

@@ -1,19 +1,111 @@
-# Production-ish single-container deployment. GPU passthrough enabled for local OSS models
-# (requires nvidia-container-toolkit; remove the `deploy` block for CPU-only).
+# OpenDub on NVIDIA GPUs: linux/arm64 (DGX Spark / GB10) or linux/amd64, built for the host.
+#   docker compose up -d --wait                       API + UI on 127.0.0.1:8000, Ollama for translation
+#   docker compose --profile indextts up -d --wait    ... plus the opt-in IndexTTS-2.5 worker
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml watch    hot-reload dev, UI on :5173
+# State lives in named volumes of the `opendub` project; nothing on the host is bind-mounted.
+# Ports are published on 127.0.0.1 only; Ollama and IndexTTS are reachable only inside the project.
+#
+# Memory: on the GB10 CPU and GPU share one pool, and container memory limits bound only the CPU
+# side (CUDA allocations are not charged to the cgroup). GPU use is bounded per service instead:
+# Ollama keeps one model and unloads it after OLLAMA_KEEP_ALIVE, and IndexTTS runs only on demand.
+#
+# Platform knobs (shell env or a .env file): OPENDUB_CUDA_VERSION must not exceed the host driver's
+# CUDA version; OPENDUB_CT2_CUDA_ARCHS are the arm64 CTranslate2 SM targets (121 = GB10, 90 = GH200).
+name: opendub
+
+x-gpu: &gpu
+  reservations:
+    devices:
+      - driver: nvidia
+        count: all
+        capabilities: [gpu]
+
+x-build: &build
+  context: .
+  args:
+    CUDA_VERSION: ${OPENDUB_CUDA_VERSION:-13.0.2}
+    CT2_CUDA_ARCHS: ${OPENDUB_CT2_CUDA_ARCHS:-121}
+
 services:
   opendub:
-    build: .
+    build:
+      <<: *build
+      target: server
+    init: true
     ports:
-      - "8000:8000"
-    volumes:
-      - ./data:/app/data
-      - ./configs:/app/configs
+      - "127.0.0.1:${OPENDUB_PORT:-8000}:8000"
     environment:
-      - OPENDUB_ROOT=/app
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
+      # Container paths/URLs for providers whose settings.yaml values point at the host.
+      OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_BASE_URL: http://ollama:11434/v1
+      OPENDUB_SEPARATION_BANDIT_V2_REPO_DIR: /opt/bandit-v2
+      OPENDUB_SEPARATION_BANDIT_V2_CHECKPOINT: /models/bandit_v2/checkpoint-multi.ckpt
+      OPENDUB_TTS_INDEXTTS_ENDPOINT: indextts:7000
+    volumes:
+      - data:/app/data
+      - configs:/app/configs
+      - hf:/cache/huggingface
+      - torch:/cache/torch
+      - models:/models:ro
+    shm_size: 2gb
+    depends_on:
+      - ollama
     deploy:
       resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+        <<: *gpu
+        limits:
+          memory: ${OPENDUB_MEM_LIMIT:-48g}
+          cpus: "${OPENDUB_CPUS:-16}"
+          pids: 4096
+
+  ollama:
+    image: ollama/ollama:0.40.3
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "16384"  # the default context reserves ~45 GB for qwen3:30b
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    deploy:
+      resources:
+        <<: *gpu
+        limits:
+          memory: 24g
+          cpus: "8"
+          pids: 2048
+
+  # Only the protocol goes over TCP: takes and reference clips are paths under /app/data, so the
+  # data volume is mounted at the same path as in `opendub`. The model loads on the first request.
+  indextts:
+    profiles: [indextts]
+    build:
+      <<: *build
+      target: indextts
+    init: true
+    environment:
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
+    volumes:
+      - data:/app/data
+      - models:/models  # writable: huggingface_hub keeps lock files next to the cached weights
+    shm_size: 1gb
+    deploy:
+      resources:
+        <<: *gpu
+        limits:
+          memory: 16g
+          cpus: "8"
+          pids: 2048
+
+volumes:
+  data:
+  configs:
+  hf:
+  torch:
+  models:
+  ollama:

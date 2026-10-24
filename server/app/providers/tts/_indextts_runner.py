@@ -6,15 +6,22 @@ JSON lines on stdin, one per take, and each reply names the written wav and how 
 speech. Replies go to a private copy of stdout; IndexTTS itself prints banners, progress bars and
 timings, and those are redirected to stderr so they can never corrupt a reply. The worker exits
 when stdin closes, which is also what happens when the server goes away.
+
+With `--listen HOST:PORT` the same protocol is served over TCP instead (the Docker `indextts`
+service, configured as the provider's `endpoint`), one connection at a time. The model loads on
+the first connection, so an idle worker holds no GPU memory, and stays loaded across reconnects,
+such as a server restart.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import socket
 import sys
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 # synth(text, lang, spk_prompt, emo_prompt, emo_alpha, duration_factor, temperature, seed)
 #   -> (sample_rate, int16 samples shaped [T] or [T, channels])
@@ -79,23 +86,54 @@ def _ensure_text_normalizer() -> None:
     front.TextNormalizer.load = load
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--model-dir", required=True)
-    parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
-    parser.add_argument("--precision", choices=("bf16", "fp32"), default="bf16")
-    args = parser.parse_args()
+def serve(lines: Iterable[str], emit: Callable[[dict[str, Any]], None], synth: SynthFn) -> None:
+    """Answer one JSON request per line until the input ends."""
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        req: Any = None
+        try:
+            req = json.loads(line)
+            reply = handle_request(req, synth)
+        except Exception as exc:  # noqa: BLE001 - report to the server, keep serving
+            req_id = req.get("id") if isinstance(req, dict) else None
+            reply = {"id": req_id, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        emit(reply)
 
-    # Keep the protocol stream to ourselves: everything the model prints lands on stderr.
-    proto = os.fdopen(os.dup(1), "w", buffering=1)
-    os.dup2(2, 1)
-    sys.stdout = sys.stderr
 
-    def emit(message: dict[str, Any]) -> None:
-        proto.write(json.dumps(message) + "\n")
-        proto.flush()
+def serve_tcp(server: socket.socket, load: Callable[[], tuple[SynthFn, dict[str, Any]]]) -> None:
+    """Serve connections on `server` one at a time, loading the model on the first one. A failed
+    load is reported to that client and retried on the next. Returns once `server` is closed."""
+    loaded: tuple[SynthFn, dict[str, Any]] | None = None
+    while True:
+        try:
+            conn, _ = server.accept()
+        except OSError:
+            return
+        with conn, conn.makefile("r", encoding="utf-8") as reader, \
+                conn.makefile("w", encoding="utf-8") as writer:
 
+            def emit(message: dict[str, Any]) -> None:
+                writer.write(json.dumps(message) + "\n")
+                writer.flush()
+
+            if loaded is None:
+                try:
+                    loaded = load()
+                except Exception as exc:  # noqa: BLE001 - tell this client, retry on the next
+                    print(f"IndexTTS failed to load: {exc}", file=sys.stderr, flush=True)
+                    with contextlib.suppress(OSError):
+                        emit({"event": "error", "error": f"{type(exc).__name__}: {exc}"})
+                    continue
+            synth, ready = loaded
+            with contextlib.suppress(OSError):  # the client went away mid-reply
+                emit(ready)
+                serve(reader, emit, synth)
+
+
+def _load_model(args: argparse.Namespace) -> tuple[SynthFn, dict[str, Any]]:
+    """Load IndexTTS-2.5; returns the synth function and the `ready` message announcing it."""
     sys.path.insert(0, str(Path(args.repo).resolve()))
     import torch
 
@@ -128,20 +166,40 @@ def main() -> None:
         sr, pcm = result
         return int(sr), pcm
 
-    emit({"event": "ready", "version": str(getattr(tts, "model_version", "")),
-          "device": str(tts.device)})
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        req: Any = None
-        try:
-            req = json.loads(line)
-            reply = handle_request(req, synth)
-        except Exception as exc:  # noqa: BLE001 - report to the server, keep serving
-            req_id = req.get("id") if isinstance(req, dict) else None
-            reply = {"id": req_id, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
-        emit(reply)
+    return synth, {"event": "ready", "version": str(getattr(tts, "model_version", "")),
+                   "device": str(tts.device)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--model-dir", required=True)
+    parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
+    parser.add_argument("--precision", choices=("bf16", "fp32"), default="bf16")
+    parser.add_argument("--listen", metavar="HOST:PORT",
+                        help="serve the protocol over TCP instead of stdin/stdout")
+    args = parser.parse_args()
+
+    if args.listen:
+        host, _, port = args.listen.rpartition(":")
+        sys.stdout = sys.stderr  # model chatter goes to the log, replies to the socket
+        with socket.create_server((host or "0.0.0.0", int(port))) as server:
+            print(f"IndexTTS worker listening on {args.listen}", file=sys.stderr, flush=True)
+            serve_tcp(server, lambda: _load_model(args))
+        return
+
+    # Keep the protocol stream to ourselves: everything the model prints lands on stderr.
+    proto = os.fdopen(os.dup(1), "w", buffering=1)
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+
+    def emit(message: dict[str, Any]) -> None:
+        proto.write(json.dumps(message) + "\n")
+        proto.flush()
+
+    synth, ready = _load_model(args)
+    emit(ready)
+    serve(sys.stdin, emit, synth)
 
 
 if __name__ == "__main__":

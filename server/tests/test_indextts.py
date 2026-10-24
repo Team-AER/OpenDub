@@ -99,8 +99,8 @@ class _StubWorker:
 def _wire(monkeypatch, configured, tmp_path, speech):
     worker = _StubWorker(speech)
 
-    async def acquire(key, cmd, cwd, progress):
-        worker.cmd = cmd
+    async def acquire(key, cmd, cwd, progress, endpoint=None):
+        worker.cmd, worker.key, worker.endpoint = cmd, key, endpoint
         return worker
 
     async def to_std_wav(src: Path, out: Path) -> None:
@@ -200,6 +200,113 @@ def test_runner_handles_a_request_without_a_model(tmp_path):
     assert reply["duration"] == 2.0 and reply["speech"] == 1.0 and reply["lead"] == 0.5
     assert seen["emo_prompt"] is None and seen["duration_factor"] == 1.1 and seen["seed"] == 3
     assert out.stat().st_size > 44
+
+
+def test_endpoint_mode_needs_no_local_checkout(tmp_path, monkeypatch):
+    provider = indextts.IndexTTSProvider({"endpoint": "indextts:7000"})
+    assert provider.available() == (True, "uses the IndexTTS worker at indextts:7000")
+    assert indextts.IndexTTSProvider({"endpoint": "indextts"}).available() == (
+        False, "endpoint must be host:port",
+    )
+    worker = _wire(monkeypatch, provider, tmp_path, speech=[2.0])
+    req = TTSRequest(text="Hi.", target_duration=2.0,
+                     speaker_reference=str(tmp_path / "speaker.wav"),
+                     segment_reference=str(tmp_path / "line.wav"))
+    asyncio.run(provider.synthesize(req, tmp_path / "take_1.wav", lambda f, m: None))
+    assert worker.endpoint == ("indextts", 7000) and worker.cmd == []
+    assert worker.key == ("endpoint", "indextts:7000")
+    assert Path(worker.requests[0]["out"]).is_absolute()  # the remote side resolves no cwd
+
+
+def _tcp_worker(load):
+    """A `serve_tcp` worker on a free localhost port; returns (port, stop)."""
+    import socket
+    import threading
+
+    server = socket.create_server(("127.0.0.1", 0))
+    thread = threading.Thread(target=runner.serve_tcp, args=(server, load), daemon=True)
+    thread.start()
+
+    def stop():
+        server.shutdown(socket.SHUT_RDWR)  # wakes the blocked accept(); close() alone doesn't
+        server.close()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+
+    return server.getsockname()[1], stop
+
+
+def test_tcp_worker_round_trip_loads_the_model_once(tmp_path):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("soundfile")
+    loads: list[int] = []
+
+    def synth(**kwargs):
+        return 8000, np.full(8000, 12000, dtype=np.int16)
+
+    def load():
+        loads.append(1)
+        return synth, {"event": "ready", "version": "2.5", "device": "cpu"}
+
+    port, stop = _tcp_worker(load)
+
+    async def one_take(n: int) -> dict:
+        worker = indextts._Worker([], tmp_path, ("127.0.0.1", port))
+        await worker.start()
+        try:
+            assert worker.alive and worker.version == "2.5"
+            return await worker.request({"id": f"t{n}", "text": "hi", "spk_prompt": "spk.wav",
+                                         "out": str(tmp_path / f"t{n}.wav")})
+        finally:
+            await worker.close()
+
+    try:
+        first = asyncio.run(one_take(1))
+        second = asyncio.run(one_take(2))  # a reconnect (server restart) reuses the loaded model
+    finally:
+        stop()
+    assert first["ok"] and first["speech"] == 1.0 and (tmp_path / "t1.wav").stat().st_size > 44
+    assert second["id"] == "t2" and loads == [1]
+
+
+def test_tcp_worker_reports_a_failed_load_and_retries(tmp_path):
+    attempts: list[int] = []
+
+    def load():
+        attempts.append(1)
+        raise FileNotFoundError("gpt.pth")
+
+    port, stop = _tcp_worker(load)
+
+    async def connect() -> str:
+        worker = indextts._Worker([], tmp_path, ("127.0.0.1", port))
+        try:
+            await worker.start()
+        except RuntimeError as exc:
+            return str(exc)
+        finally:
+            await worker.close()
+        return "started"
+
+    try:
+        assert "FileNotFoundError: gpt.pth" in asyncio.run(connect())
+        assert "FileNotFoundError" in asyncio.run(connect())
+    finally:
+        stop()
+    assert attempts == [1, 1]
+
+
+def test_unreachable_endpoint_is_a_clear_error(tmp_path):
+    import socket
+
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        port = probe.getsockname()[1]  # closed again before the connect: nothing listens
+
+    async def connect() -> None:
+        await indextts._Worker([], tmp_path, ("127.0.0.1", port)).start()
+
+    with pytest.raises(RuntimeError, match=r"cannot reach the IndexTTS worker at 127\.0\.0\.1"):
+        asyncio.run(connect())
 
 
 def test_runner_module_imports_without_ml_deps():

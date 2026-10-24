@@ -1,4 +1,5 @@
-.PHONY: setup dev server web build test e2e bench lint gpu-extras
+.PHONY: setup dev server web build test e2e bench lint gpu-extras \
+	docker-build docker-up docker-indextts docker-dev docker-down docker-clean docker-pins
 
 # Server deps are installed from server/uv.lock (exact pinned versions) into server/.venv.
 # --locked fails if uv.lock is out of date with pyproject.toml (fix: `cd server && uv lock`).
@@ -52,3 +53,32 @@ bench:
 lint:
 	cd server && .venv/bin/python -m ruff check app tests bench
 	cd web && npx tsc -b
+
+# ---- Docker (docker-compose.yml): everything lives in the `opendub` compose project ----
+DC = docker compose --profile indextts -f docker-compose.yml -f docker-compose.dev.yml
+
+docker-build:
+	docker compose --profile indextts build
+
+# API + UI on 127.0.0.1:8000 and Ollama; IndexTTS only with docker-indextts
+docker-up:
+	docker compose up -d --wait
+
+docker-indextts:
+	docker compose --profile indextts up -d --wait indextts
+
+# hot reload: edits are synced into the containers, UI with HMR on 127.0.0.1:5173
+docker-dev:
+	docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+
+docker-down:
+	$(DC) down
+
+# this project's containers, networks and built images; the volumes (models, projects) stay —
+# `docker compose down -v` would delete those too
+docker-clean:
+	$(DC) down --rmi local --remove-orphans
+
+# regenerate the images' torch layer pins after a torch bump in server/uv.lock
+docker-pins:
+	docker/update-pins.sh

@@ -48,8 +48,34 @@ translator, placeholder voice), so you can try the full workflow — timeline, e
 render — without installing any model. Switch stages to real providers in **Settings** when
 you're ready.
 
-Production-ish serving: `make serve` (everything from FastAPI on :8000) or
-`docker compose up --build`.
+Production-ish serving: `make serve` (everything from FastAPI on :8000), or Docker below.
+
+### Docker (NVIDIA GPUs, arm64 or amd64)
+
+`docker compose up -d --wait` (`make docker-up`) builds and starts the full local model stack:
+the API + UI on http://127.0.0.1:8000 and Ollama for translation. Add the IndexTTS-2.5 worker with
+`make docker-indextts`; `make docker-dev` runs the hot-reload setup (UI with HMR on :5173). Needs
+Docker with the NVIDIA Container Toolkit (`--gpus` / CDI). No `nvidia` runtime registration or
+privileged containers are required.
+
+- **Images.** One `Dockerfile` with shared layers. A CUDA base image holds Ubuntu's Python,
+  FFmpeg and PyPI torch, pinned by `docker/torch-requirements.txt` (`make docker-pins` regenerates
+  it from `server/uv.lock`). On top of that come the locked server deps, then the UI, then the app
+  code, so an app edit rebuilds only the last layer. There are no venvs: each image is its own
+  environment, and IndexTTS gets a separate image. On arm64, CTranslate2 is compiled with CUDA
+  for `OPENDUB_CT2_CUDA_ARCHS` (default `121`, the GB10) because PyPI's aarch64 wheels are
+  CPU-only. On amd64 the PyPI wheel is used.
+- **CUDA version.** `OPENDUB_CUDA_VERSION` (default `13.0.2`) must not exceed the host driver's
+  CUDA version, as shown by `nvidia-smi`.
+- **State.** Projects, settings, model caches and Ollama models live in the `opendub_*` named
+  volumes; nothing is bind-mounted. To move an existing install's files in, use
+  `docker/copy-into-volume.sh`. Settings that point at host paths are overridden for the
+  containers by the `OPENDUB_*` variables in `docker-compose.yml`.
+- **Memory.** On unified-memory machines (DGX Spark), container memory limits bound only CPU-side
+  memory, so GPU memory is managed per service: Ollama holds one model and unloads it when idle,
+  and IndexTTS runs only when enabled.
+- **Cleanup.** `make docker-clean` removes this project's containers, networks and built images,
+  and keeps the volumes. `docker compose down -v` also deletes the volumes.
 
 ## Providers
 

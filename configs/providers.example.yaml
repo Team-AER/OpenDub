@@ -118,6 +118,7 @@ providers:
     fit_tolerance: 0.15                  # stop sampling once a take is within this of the slot (ratio)
 
   tts.indextts:                          # bilibili IndexTTS-2.5 (bilibili Model Use License) in its own env
+    endpoint: ""                         # host:port of a running worker (Docker: indextts:7000); empty = local worker below
     repo_dir: ""                         # clone of https://github.com/index-tts/index-tts
     python_bin: ""                       # interpreter with IndexTTS's deps; empty = <repo_dir>/.venv/bin/python
     model_dir: ""                        # IndexTeam/IndexTTS-2.5 weights + hf_cache/; empty = <repo_dir>/checkpoints
