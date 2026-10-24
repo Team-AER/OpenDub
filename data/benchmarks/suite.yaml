@@ -959,19 +959,26 @@ models:
 - id: tts.indextts-2.5
   name: IndexTTS 2.5
   category: tts
-  adapter: command
+  adapter: provider
   python: null
-  provider: null
+  provider: tts.indextts
   runtime: local
   revision: unresolved
   options: {}
   command: []
   cwd: null
-  languages: []
+  languages:
+  - zh
+  - en
+  - ja
+  - es
+  - ar
   language_role: target
   baseline: false
-  notes: Research shortlist candidate. Configure a pinned local environment and command;
-    verify weights, license, and language coverage.
+  notes: Runs through the tts.indextts provider, either as a local worker (repo_dir, python_bin
+    and model_dir from settings.yaml) or via the endpoint of a running worker such as the Docker
+    indextts service (indextts:7000). Weights are under the bilibili Model Use License; see the
+    provider docstring.
 - id: tts.chatterbox-multilingual
   name: Chatterbox Multilingual v3
   category: tts
