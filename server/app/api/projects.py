@@ -6,15 +6,17 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, get_args
+from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from .. import config, store
+from .. import capabilities, config, store
 from ..jobs import engine
 from ..models import (
     GlossaryEntry,
+    LEGACY_KINDS,
+    CapabilityChoice,
     Job,
     Project,
     ProjectSummary,
@@ -23,12 +25,13 @@ from ..models import (
     ScriptSource,
     SongMode,
     StageKey,
+    TimeRange,
     now,
 )
 from ..pipeline import glossary as glossary_utils
-from ..pipeline import orchestrator
 from ..pipeline.subtitle_mapping import apply_subtitles
 from ..subtitles import MAX_SUBTITLE_BYTES, parse_srt, validate_subtitle_duration
+from ..pipeline import analysis, orchestrator, regions, versions
 
 router = APIRouter()
 
@@ -57,10 +60,42 @@ class ProjectPatchBody(BaseModel):
     keep_untranscribed_vocals: bool | None = None
     # The whole glossary, replacing the current one (see pipeline.glossary.update_glossary).
     glossary: list[GlossaryEntry] | None = None
+    mode: Literal["simple", "advanced"] | None = None
+    # keyed by capability id; each value is a partial CapabilityChoice merged over the current one
+    capabilities: dict[str, dict[str, Any]] | None = None
+
+
+class PresetBody(BaseModel):
+    preset: Literal["minimal", "balanced", "max"]
+    runtime: Literal["builtin", "local", "cloud"]
+    lipsync: bool | None = None
+    subtitles: bool | None = None
+
+
+class PresetResult(BaseModel):
+    project: Project
+    notes: list[str]
 
 
 class PipelineRunBody(BaseModel):
     stages: list[StageKey] | None = None
+
+
+class SkipRangeIn(BaseModel):
+    id: str | None = None
+    start: float
+    end: float
+    label: str = ""
+
+
+class SkipRangesBody(BaseModel):
+    ranges: list[SkipRangeIn]
+
+
+def _refuse_if_busy(pid: str) -> None:
+    job = engine.active(pid)
+    if job is not None:
+        raise HTTPException(409, f"a job is {job.status} for this project; wait for it or cancel it")
 
 
 def _load_or_404(pid: str) -> Project:
@@ -77,7 +112,7 @@ async def list_projects() -> list[ProjectSummary]:
 
 @router.post("/projects")
 async def create_project(
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
     name: str | None = Form(None),
     source_lang: str = Form("ja"),
     target_lang: str = Form("en"),
@@ -122,8 +157,10 @@ async def create_project(
     if translation := os.getenv("OPENDUB_DEFAULT_TRANSLATION"):
         defaults = {**defaults, "translation": translation}
     for kind, provider_id in defaults.items():
-        if hasattr(project.pipeline, kind) and isinstance(provider_id, str) and provider_id:
+        if kind in LEGACY_KINDS and isinstance(provider_id, str) and provider_id:
             setattr(project.pipeline, kind, ProviderChoice(provider_id=provider_id))
+            if kind == "lipsync":
+                project.pipeline.lipsync_enabled = provider_id != "lipsync.none"
     # `defaults: song_mode: keep_original` makes new projects keep sung passages.
     song_mode = defaults.get("song_mode")
     if isinstance(song_mode, str) and song_mode in get_args(SongMode):
@@ -182,12 +219,14 @@ async def import_subtitles(pid: str, subtitle_file: UploadFile = File(...)) -> P
             raise HTTPException(409, "wait for active jobs to finish before importing subtitles")
         try:
             validate_subtitle_duration(cues, project.media.duration if project.media else 0)
+            project.active_version_id = None
             project.script_source = "english_srt"
             project.target_lang = "en"
             project.subtitle_filename = Path(subtitle_file.filename or "subtitles.srt").name
             project.subtitle_cues = cues
             project.subtitle_warnings = []
             apply_subtitles(project)
+            regions.apply_skip_ranges(project)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         dest = store.resolve(project, "subtitles.srt")
@@ -226,10 +265,33 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
             raise HTTPException(400, "English SRT projects require target_lang 'en'")
         if body.name is not None:
             project.name = body.name
-        if body.source_lang is not None:
+        if body.source_lang is not None and body.source_lang != project.source_lang:
             project.source_lang = body.source_lang
-        if body.target_lang is not None:
+            project.active_version_id = None
+        if body.target_lang is not None and body.target_lang != project.target_lang:
+            # A new target language starts a new dub lineage: keep the old one as a version
+            # (when it was never snapshotted) and re-translate every line.
+            _refuse_if_busy(pid)
+            if project.active_version_id is None and store.resolve(project, "audio/dub_mix.wav").exists():
+                try:
+                    await versions.snapshot(
+                        pid, kind="auto", label=f"Before switching to {body.target_lang.upper()}"
+                    )
+                except versions.VersionError:
+                    pass
+                project = _load_or_404(pid)
             project.target_lang = body.target_lang
+            project.active_version_id = None
+            for seg in project.segments:
+                if not seg.skipped and seg.source_text.strip():
+                    seg.translate_dirty = True
+                    seg.synth_dirty = True  # even an identical line must be voiced in the new language
+            _mark_config_changed(project, "translate", "")
+
+        if body.mode is not None:
+            project.pipeline.mode = body.mode
+        if body.model_fields_set - {"name"}:
+            project.active_version_id = None
 
         if body.song_mode is not None and body.song_mode != project.song_mode:
             project.song_mode = body.song_mode
@@ -252,32 +314,158 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
             glossary_utils.update_glossary(project, body.glossary)
 
         if body.pipeline:
+            bad = sorted(set(body.pipeline) - set(LEGACY_KINDS))
+            if bad:
+                raise HTTPException(
+                    422, f"unknown provider kind(s) {bad}; use 'capabilities' for the rest"
+                )
             for kind, choice in body.pipeline.items():
                 current = project.pipeline.choice(kind)
                 if current.provider_id == choice.provider_id and current.options == choice.options:
                     continue
                 setattr(project.pipeline, kind, choice)
-                if kind == "translation" and project.script_source == "english_srt":
+                if kind == "lipsync":
+                    project.pipeline.lipsync_enabled = choice.provider_id != "lipsync.none"
+                _mark_config_changed(project, KIND_STAGE[kind], kind)
+                project.pipeline.preset = "custom"
+                project.pipeline.runtime = "custom"
+
+        if body.capabilities:
+            bad = sorted(set(body.capabilities) - set(capabilities.BY_ID))
+            if bad:
+                raise HTTPException(422, f"unknown capability id(s) {bad}")
+            resolved = capabilities.resolve(project.pipeline)
+            for cap_id, patch in body.capabilities.items():
+                cap = capabilities.BY_ID[cap_id]
+                current = project.pipeline.capabilities.get(cap_id) or CapabilityChoice(
+                    enabled=resolved[cap_id].enabled, provider_id=resolved[cap_id].provider_id
+                )
+                try:
+                    choice = CapabilityChoice.model_validate({**current.model_dump(), **patch})
+                except ValueError as e:
+                    raise HTTPException(422, f"invalid choice for {cap_id}: {e}") from e
+                if project.pipeline.capabilities.get(cap_id) == choice:
                     continue
-                stage_key = KIND_STAGE[kind]
-                stage = project.stage(stage_key)
-                if stage.status == "done":
-                    stage.status = "dirty"
-                    stage.updated_at = now()
-                project.mark_downstream_dirty(stage_key)
-                # translate/synthesize only process segments carrying their dirty flag, so a
-                # provider change must also flag every segment — otherwise the re-run is a no-op
-                # that flips the stage back to "done" without re-processing anything.
-                if kind == "translation":
-                    for seg in project.segments:
-                        seg.translate_dirty = True
-                elif kind == "tts":
-                    for seg in project.segments:
-                        seg.synth_dirty = True
+                project.pipeline.capabilities[cap_id] = choice
+                _mark_config_changed(project, cap.stage, cap.kind)
+                project.pipeline.preset = "custom"
 
         store.save(project)
     engine.bus.publish_project(project)
     return project
+
+
+def _mark_config_changed(project: Project, stage_key: StageKey, kind: str) -> None:
+    if kind == "translation" and project.script_source == "english_srt":
+        return
+    stage = project.stage(stage_key)
+    if stage.status in ("done", "skipped"):
+        stage.status = "dirty"
+        stage.updated_at = now()
+    project.mark_downstream_dirty(stage_key)
+    # translate/synthesize only process segments carrying their dirty flag, so a provider
+    # change must also flag every segment — otherwise the re-run is a no-op that flips the
+    # stage back to "done" without re-processing anything.
+    if kind == "translation":
+        for seg in project.segments:
+            seg.translate_dirty = True
+    elif kind == "tts":
+        for seg in project.segments:
+            seg.synth_dirty = True
+
+
+@router.post("/projects/{pid}/pipeline/preset")
+async def apply_preset(pid: str, body: PresetBody) -> PresetResult:
+    """Simple mode: write concrete provider choices for every capability from a preset + runtime."""
+    async with store.lock(pid):
+        project = _load_or_404(pid)
+        before = project.pipeline.model_dump()
+        notes = capabilities.apply_preset(
+            project.pipeline, body.preset, body.runtime, body.lipsync, body.subtitles
+        )
+        project.pipeline.mode = "simple"
+        after = project.pipeline.model_dump()
+        if after != before:
+            project.active_version_id = None
+        for cap in capabilities.CAPABILITIES:
+            field = cap.legacy_field
+            changed = (
+                before.get(field) != after.get(field)
+                if field
+                else before["capabilities"].get(cap.id) != after["capabilities"].get(cap.id)
+            )
+            if changed and project.stage(cap.stage).status != "pending":
+                _mark_config_changed(project, cap.stage, cap.kind)
+        store.save(project)
+    engine.bus.publish_project(project)
+    return PresetResult(project=project, notes=notes)
+
+
+@router.put("/projects/{pid}/skip-ranges")
+async def put_skip_ranges(pid: str, body: SkipRangesBody) -> Project:
+    """Replace the skip ranges (spans that keep the original audio/picture). Lines inside a
+    range stop being translated/voiced; the mix and everything after it must re-run."""
+    _refuse_if_busy(pid)
+    async with store.lock(pid):
+        project = _load_or_404(pid)
+        existing = {r.id: r for r in project.skip_ranges}
+        incoming: list[TimeRange] = []
+        for r in body.ranges:
+            if r.end <= r.start:
+                raise HTTPException(400, f"range end ({r.end}) must be after start ({r.start})")
+            prev = existing.get(r.id or "")
+            incoming.append(
+                TimeRange(
+                    id=prev.id if prev else TimeRange(start=r.start, end=r.end).id,
+                    start=r.start,
+                    end=r.end,
+                    label=r.label,
+                    source=prev.source if prev else "user",
+                )
+            )
+        duration = project.media.duration if project.media else None
+        new_ranges = regions.normalize_ranges(incoming, duration)
+        changed = [r.model_dump() for r in new_ranges] != [r.model_dump() for r in project.skip_ranges]
+        project.skip_ranges = new_ranges
+        _newly_skipped, newly_unskipped = regions.apply_skip_ranges(project)
+        for seg in project.segments:
+            if seg.skipped:
+                seg.translate_dirty = False
+                seg.synth_dirty = False
+            elif seg.id in newly_unskipped:
+                seg.translate_dirty = not seg.translated_text.strip()
+                seg.synth_dirty = not seg.takes
+        if changed:
+            project.mark_downstream_dirty("synthesize")
+            project.active_version_id = None
+        store.save(project)
+    engine.bus.publish_project(project)
+    return project
+
+
+@router.get("/projects/{pid}/anchors")
+async def get_anchors(pid: str, refresh: bool = False) -> analysis.AnchorSet:
+    """Suggested cut points: shot changes, dialogue silences and segment edges. Cached; pass
+    refresh=1 to run the detectors again."""
+    project = _load_or_404(pid)
+    if project.media is None:
+        raise HTTPException(409, "run ingest first")
+    try:
+        return await analysis.anchors(project, refresh=refresh)
+    except RuntimeError as e:
+        raise HTTPException(500, f"analysis failed: {e}") from e
+
+
+@router.get("/projects/{pid}/filmstrip")
+async def get_filmstrip(pid: str, refresh: bool = False) -> analysis.Filmstrip:
+    project = _load_or_404(pid)
+    try:
+        strip = await analysis.filmstrip(project, refresh=refresh)
+    except RuntimeError as e:
+        raise HTTPException(500, f"filmstrip failed: {e}") from e
+    if strip is None:
+        raise HTTPException(409, "run ingest first")
+    return strip
 
 
 @router.post("/projects/{pid}/pipeline/run")

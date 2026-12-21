@@ -41,6 +41,8 @@ bench-data = ["datasets>=3.0"]
 # speechbrain ECAPA). Separate from `bench` so `make setup` stays torch-free.
 bench-ml = ["faster-whisper>=1.0", "nvidia-cublas-cu12; sys_platform == 'linux'", "speechbrain>=1.0",
             "torch>=2.2", "torchaudio>=2.2", "soundfile>=0.12"]
+quality-emotion = ["transformers>=4.40", "torch>=2.2", "torchaudio>=2.2", "funasr>=1.1"]
+quality-speaker = ["speechbrain>=1.0", "torch>=2.2", "torchaudio>=2.2"]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 # chatterbox-tts 0.1.7 pins torch==2.6.0, torchaudio==2.6.0, transformers==5.2.0, numpy<2 and

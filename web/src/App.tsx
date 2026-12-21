@@ -8,10 +8,12 @@ import { Toasts } from './components/Toasts'
 export function App() {
   const view = useStore((s) => s.view)
   const loadProviders = useStore((s) => s.loadProviders)
+  const loadCapabilityMap = useStore((s) => s.loadCapabilityMap)
 
   useEffect(() => {
     void loadProviders()
-  }, [loadProviders])
+    void loadCapabilityMap()
+  }, [loadProviders, loadCapabilityMap])
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>

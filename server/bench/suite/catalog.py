@@ -191,7 +191,7 @@ def default_suite() -> Suite:
     load_all()
     covered = {m.provider for m in models}
     for provider_id, cls in sorted(REGISTRY.items()):
-        if provider_id in covered:
+        if provider_id in covered or cls.meta.kind not in categories:
             continue
         add(f"provider-{provider_id}", cls.meta.name, cls.meta.kind, provider=provider_id,
             runtime="hosted" if cls.meta.runtime == "cloud" else "local",

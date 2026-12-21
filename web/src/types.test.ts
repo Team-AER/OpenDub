@@ -31,7 +31,7 @@ describe('formatTime', () => {
 
 describe('stage metadata', () => {
   it('has a label for every stage in order', () => {
-    expect(STAGE_ORDER).toHaveLength(9)
+    expect(STAGE_ORDER).toHaveLength(11)
     for (const key of STAGE_ORDER) expect(STAGE_LABELS[key]).toBeTruthy()
   })
 
@@ -44,6 +44,7 @@ describe('stage metadata', () => {
 
 describe('song gating', () => {
   const seg = (over: Partial<Segment>): Segment => ({
+    words: [], skipped: false,
     id: 'seg_1', start: 0, end: 1, speaker_id: '', source_text: '', translated_text: '',
     emotion: '', emotion_detected: '', notes: '', takes: [], active_take_id: null, translate_dirty: false,
     synth_dirty: false, song_detected: false, song_score: null, song_override: null, ...over,

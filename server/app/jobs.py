@@ -17,6 +17,7 @@ This module is one of the two allowed global-mutable-state singletons (see ARCHI
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from collections import deque
@@ -205,6 +206,13 @@ class JobEngine:
     def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
 
+    def active(self, project_id: str) -> Job | None:
+        """The queued or running job for a project, if any (jobs are serialized per project)."""
+        for job in self._jobs.values():
+            if job.project_id == project_id and job.status in ("queued", "running"):
+                return job
+        return None
+
     def list(self, project_id: str | None = None) -> list[Job]:
         """All known jobs (active + bounded finished history), newest first."""
         jobs = [j for j in self._jobs.values() if project_id is None or j.project_id == project_id]
@@ -311,8 +319,8 @@ class JobEngine:
             return
         try:
             cleanup(job)
-        except Exception:  # pragma: no cover - cleanup must never break engine state
-            pass
+        except Exception:  # pragma: no cover - cleanup must never break the engine
+            logging.getLogger(__name__).exception("cleanup for job %s failed", job.id)
 
     def _finalize(self, job: Job) -> None:
         self._cleanups.pop(job.id, None)

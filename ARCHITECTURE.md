@@ -79,15 +79,17 @@ config. Each stage is one `run_<stage>` function in `server/app/pipeline/stages.
 |--------------|-----------------------|--------------------------------------|--------------------------------------------|
 | `ingest`     | — (ffmpeg)            | uploaded `source.<ext>`              | `playback.mp4` (browser-playable), `audio/original.wav` (48 kHz stereo), `media` info, `waveforms/original.json` |
 | `separate`   | `separation`          | `audio/original.wav`                 | `audio/vocals.wav`, `audio/background.wav`, `waveforms/vocals.json`; records `separation_target` |
+| `analyze` | optional steps | stems and source video | audio and picture analysis |
 | `transcribe` | `asr` + `diarization` | `audio/vocals.wav`                   | replaces `segments[]` and `speakers[]`; `speakers/<id>/reference.wav` (the speaker's longest spoken lines, up to ~30 s) |
 | `songs`      | `song_detection`      | both stems + segments                | `song_detected` / `song_score` per segment, automatic `song_regions` |
 | `translate`  | `translation`         | `source_text`, neighbouring lines, delivery hint, slot length, glossary | `translated_text`; builds the project `glossary` on the first run |
 | `synthesize` | `tts`                 | `translated_text`, speaker reference, the line's own source audio | `audio/segments/<seg>/take_<n>.wav`, appended to `takes[]`, `active_take_id` set |
 | `mix`        | — (ffmpeg)            | active takes, both stems             | `audio/dub_vocals.wav`, `audio/song_vocals.wav` (kept original vocals, if any), `audio/dub_mix.wav`, `audio/dub_mix.m4a` (editor preview), `waveforms/dub_mix.json` |
 | `lipsync`    | `lipsync`             | `playback.mp4` + `audio/dub_mix.wav` | `render/lipsync.mp4` |
+| `review` | optional steps | mix and active takes | review reports |
 | `render`     | — (ffmpeg)            | lip-synced video if that stage is `done`, else `playback.mp4`; + `audio/dub_mix.wav` | `render/dubbed.mp4` |
 
-Three stages can end as `skipped` on purpose: `songs` (song mode is `dub`, or the separator already
+Analyze and Review skip when no steps are enabled. Other optional stages include `songs` (song mode is `dub`, or the separator already
 isolates dialogue), `translate` (an English script was imported) and `lipsync` (`lipsync.none`).
 
 **Voice and delivery.** Every TTS request carries two reference clips: the speaker reference (who
@@ -196,6 +198,63 @@ IDs are `<prefix>_<8 hex chars>` (`uuid4().hex[:8]`) with the prefixes `prj_`, `
 `take_`, `job_`. Times are float seconds. The types handed to providers (`TranslationRequest`,
 `TTSRequest`, `ASRSegment`, ...) sit at the bottom of `models.py` and are server-only.
 
+**Skip ranges (keep the original).** `Project.skip_ranges: TimeRange[]` are spans excluded from
+dubbing. `pipeline/regions.py` normalizes them and derives `Segment.skipped` (midpoint inside a
+range, or ≥ 50 % overlap); skipped lines are never translated or voiced, the mix splices
+`audio/original.wav` back in over those spans with 50 ms crossfades (`audio.splice_ranges`, before
+mastering so levels match), and lip sync overlays the original picture there
+(`ffmpeg.overlay_ranges`). Editing ranges marks `mix`+ dirty.
+
+**Anchors.** `GET /projects/{pid}/anchors` merges shot changes (`ffmpeg` scene score, cached in
+`analysis/scenes.json` at ingest), dialogue silences (`silencedetect` over `vocals.wav`, cached in
+`analysis/silences.json` at separate) and segment edges into one sorted list the timeline draws
+under its ruler; `?refresh=1` re-runs the detectors. `GET /projects/{pid}/filmstrip` builds a
+contact sheet (`analysis/filmstrip.jpg`) for the timeline's video row.
+
+**Versions.** Every pipeline run that completes `mix` snapshots the on-disk state to
+`versions/<vid>/` (`meta.json` = `Version`, `state.json` = `VersionState`, copies of
+`dub_mix.wav` / `playback_dub.mp4` / `dubbed.mp4` / the waveform, hardlinks of take files and
+speaker references — take files are immutable but `run_transcribe` deletes the directory).
+Manual snapshots and restores go through `/versions`; restore refuses while a job runs, first
+snapshots the working state as a `pre_restore` version when it is not already a version, then
+copies outputs back and relinks takes. `Project.active_version_id` names the version the working
+state equals; every mutation route clears it. A project has one working `target_lang`; changing it
+snapshots the current dub, flags every line for re-translation and re-voicing, and versions carry
+their own `target_lang`, so dubs in several languages coexist as lineages (`Take.lang` records
+the language each take was voiced in).
+
+## Capability map
+
+`server/app/capabilities.py` is the declarative registry of the **41 capabilities** in the
+inference map (phases A–G: audio in, picture in, text, voice, audio out, picture out, judges).
+Each `Capability` names its provider `kind`, the macro stage it runs in, a `slot`
+(`pre`/`post` = run by the stage's step loop around the stage body; `inline` = the stage body
+consults it), a `tier`, hard `needs` / soft `uses` dependencies, an optional feature gate
+(`lipsync` / `subtitles`), an always-available builtin provider and its own `params`.
+
+- The six original kinds are capabilities too (A1 separation, A4 asr, A6 diarization,
+  C2 translation, D1 tts, F1 lipsync); their provider choice stays in the `PipelineConfig` field
+  of the same name. Every other capability is configured in `PipelineConfig.capabilities[<id>]`
+  (`CapabilityChoice {enabled, provider_id, options, params}`).
+- **Simple mode** = `apply_preset(cfg, preset, runtime, lipsync, subtitles)`: writes concrete
+  choices for all 41 (presets `minimal` | `balanced` | `max`; runtimes `builtin` | `local` |
+  `cloud`, falling back cloud → local → builtin when no provider is `available()`, with notes).
+  New projects default to `minimal` + `builtin`. **Advanced mode** edits one capability at a time
+  and flips `preset` to `custom`.
+- `resolve(cfg)` is the single answer to "what will run": explicit choice → preset membership →
+  dependency closure (`needs` are switched on) → feature gates → core capabilities are always
+  on → a `<kind>.off` provider means off. Each result carries a human `reason`.
+- Stages `analyze` (after `separate`) and `review` (before `render`) have no body: they run
+  their enabled steps and are `skipped` when none are. A failing step is recorded in
+  `StageState.steps[<capability id>]` and never fails the stage.
+- Adding a capability provider: subclass `StepProvider` in `server/app/providers/steps/`,
+  `meta.id = "<kind>.<slug>"`, implement `run(ctx: StepContext, progress) -> str`, `@register`.
+- E5 (watermark + provenance) is registered but tier `deferred`: in no preset, not implemented.
+
+Roadmap and per-capability builtins/providers: `docs/plans/capability-map-implementation.md`.
+Model picks per capability under three compute budgets (DGX Spark / unconstrained / API):
+`docs/model-candidates-by-compute.md`.
+
 ## Provider system (contract)
 
 A provider is one model integration. `server/app/providers/base.py` defines seven kinds, each with
@@ -297,7 +356,42 @@ Errors are JSON `{detail}` with a matching status code.
 `Job`). On connect it sends the current project and any active jobs, then live updates, with a
 keep-alive ping every 15 s. Progress events are throttled to about four per second.
 
+Additional editor routes under `/api` include
+
+- `GET /capabilities`, `GET /projects/{pid}/capabilities` and `POST /projects/{pid}/pipeline/preset`
+- `POST /projects/{pid}/segments/{sid}/split`, `merge-next` and `transcribe`
+- `PUT /projects/{pid}/skip-ranges`, `GET /projects/{pid}/anchors` and `GET /projects/{pid}/filmstrip`
+- `GET` and `POST /projects/{pid}/versions`, `PATCH` and `DELETE /projects/{pid}/versions/{vid}`, and `POST /projects/{pid}/versions/{vid}/restore`
+- `GET /system/models` and `POST /system/models/unload`
+
 ## Web GUI
+
+Editor layout (an NLE shell):
+
+```
+┌ Title bar: project · JA → EN · duration │ Run / progress │ Export · Settings ──────────────┐
+├ Status strip: 11 stages as dots + labels (click → popover: detail, run only / run from) ───┤
+├ Sidebar (Script | Versions | Cast) ┬ Viewer (black, transport bar) ┬ Inspector (Line|Speaker|Info)┤
+├ Timeline: toolbar (tools, snapping, zoom, fit, exclude range) · headers │ ruler + scene strip ┤
+│   V filmstrip ▸ ORIGINAL waveform ▸ one lane per speaker ▸ DUB waveform; range selection,   │
+│   skip regions (hatched "keep original"), skimmer + playhead                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- The store owns: `playhead` (written each rAF by Player), `seekRequest {t, nonce}` (Player
+  consumes), `playing`, `rate`, `audioTrack: original|dub`, `zoom` (px/s, 2–500), `scrollX`
+  (seconds at left edge), `selection` / `skipSelection`, `range {start,end}`, `editing`
+  (script row + field), `anchors`, `filmstrip`, `versions`, `previewVersionId`, plus data + actions.
+- Dub preview: the `<video>` source swaps between `playback.mp4`, `playback_dub.mp4` and a
+  version's `playback_dub.mp4` (same picture, different audio) so one media clock drives both;
+  position is restored across the swap.
+- Script panel: sentence-by-sentence inline correction (Enter commits + next row, Tab
+  source→translation, Esc reverts); word spans seek on click and underline low-confidence ASR
+  words; per-row actions (play, re-translate, re-voice, split, merge, keep original, delete).
+- Keyboard map: `docs/plans/editor-redesign.md` §7.
+
+### Compact layout
+
 
 A single-page app with three views. There is no router: `view` in the zustand store
 (`web/src/state/store.ts`) decides which one renders.
@@ -340,12 +434,7 @@ A single-page app with three views. There is no router: `view` in the zustand st
   segment, `+`/`-` zoom, `1`/`2` original/dub audio, Esc clears the selection. Shortcuts are
   ignored while typing in a field.
 
-**Design.** Tokens live in `web/src/theme.css` ("Neon Dusk": indigo backgrounds with pink, cyan
-and orange accents). Dark is the default; light applies through `data-theme="light"` on `<html>`,
-toggled in the top bar and remembered in `localStorage`. Fonts are Geist, Geist Mono (timecodes)
-and Instrument Serif (headings). Speaker colours come from the theme palette (`--spk-1` …
-`--spk-8`) by cast order, not from `Speaker.color`. Animations are off under
-`prefers-reduced-motion`.
+The two editor layouts share the same project store and pipeline.
 
 ## Conventions
 

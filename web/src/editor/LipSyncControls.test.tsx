@@ -19,7 +19,7 @@ const providers: ProviderInfo[] = [
 
 beforeEach(() => {
   useStore.setState({ project: demoProject, providers, jobs: {}, view: 'editor', settingsKind: 'separation', toasts: [] })
-  updateProject.mockReset().mockImplementation(async (_id: string, patch: Partial<Project>) => ({ ...demoProject, ...patch }))
+  updateProject.mockReset().mockImplementation(async (_id: string, patch: Partial<Project>) => ({ ...demoProject, ...patch, pipeline: { ...demoProject.pipeline, ...patch.pipeline } }))
   runPipeline.mockReset().mockResolvedValue({ id: 'lip-job', status: 'queued', kind: 'pipeline', stages: ['lipsync', 'render'] })
 })
 
@@ -68,7 +68,7 @@ it('recovers explicitly by switching lip sync off before rerendering the current
   expect(runPipeline).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Render without lip sync' }))
   expect(updateProject).toHaveBeenCalledWith(demoProject.id, {
-    pipeline: { ...demoProject.pipeline, lipsync: { provider_id: 'lipsync.none', options: {} } },
+    pipeline: { lipsync: { provider_id: 'lipsync.none', options: {} } },
   })
   expect(updateProject.mock.invocationCallOrder[0]).toBeLessThan(runPipeline.mock.invocationCallOrder[0])
   expect(runPipeline).toHaveBeenCalledWith(demoProject.id, ['lipsync', 'render'])

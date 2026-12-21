@@ -33,7 +33,7 @@ export function LipSyncControls() {
     setSaving(true)
     try {
       applyProject(await api.updateProject(project.id, {
-        pipeline: { ...project.pipeline, lipsync: { provider_id, options: {} } },
+        pipeline: { lipsync: { provider_id, options: {} } },
       }))
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Could not change lip-sync model')
@@ -78,7 +78,7 @@ export function LipSyncControls() {
           {project.stages.lipsync.detail} Review appearance and mouth timing.
         </span>}
       </div>
-      <Button onClick={() => { setSettingsKind('lipsync'); setView('settings') }}>Configure lip sync</Button>
+      <Button onClick={() => { setSettingsKind('lipsync'); useStore.setState({ showProviderSettings: true }); setView('settings') }}>Configure lip sync</Button>
       <Button disabled={!canRun} onClick={() => void run()}>
         {starting ? 'Starting…' : disabled ? 'Render without lip sync' : 'Run lip sync & render'}
       </Button>
@@ -101,7 +101,7 @@ export function RenderWithoutLipSync() {
     setStarting(true)
     try {
       applyProject(await api.updateProject(project.id, {
-        pipeline: { ...project.pipeline, lipsync: { provider_id: 'lipsync.none', options: {} } },
+        pipeline: { lipsync: { provider_id: 'lipsync.none', options: {} } },
       }))
       applyJob(await api.runPipeline(project.id, ['lipsync', 'render']))
     } catch (e) {

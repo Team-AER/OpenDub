@@ -91,7 +91,7 @@ describe('Library polling and deletion focus', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByRole('searchbox', { name: 'Search projects' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Search projects' })).toHaveFocus()
     expect(screen.queryByRole('button', { name: 'Demo Episode' })).not.toBeInTheDocument()
   })
 })

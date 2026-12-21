@@ -14,100 +14,117 @@ Face hub unless ``OPENDUB_BENCH_ECAPA_SOURCE`` points at a local directory.
 from __future__ import annotations
 
 import asyncio
-import math
 import os
-import wave
+import json
+from app.pipeline.quality import audio_stats
 from pathlib import Path
 
 from app.models import Segment, Take
-from app.pipeline.audio import MAX_RATE, MIN_RATE
+from app.pipeline.audio import MIN_RATE
 
 from .base import Metric, MetricContext, missing
 from .transcribe import _normalize
 
 _DEGENERATE_MAX_DUR = 0.25  # seconds
 _DEGENERATE_MIN_PEAK = -50.0  # dBFS
-_RATE_CLAMP = (MIN_RATE, MAX_RATE)  # mix-stage atempo clamp; a take pinned to a bound didn't fit
+_STRICT_MAX_RATE = 1.15
 # Languages written without word spaces: WER is meaningless, score characters instead.
 _CHAR_LANGS = {"ja", "zh", "th", "km", "lo", "my"}
 _ECAPA_SOURCE = "speechbrain/spkrec-ecapa-voxceleb"  # or a local dir via OPENDUB_BENCH_ECAPA_SOURCE
 _ECAPA_SR = 16000
 
 
-def _take_stats(path) -> tuple[float, float] | None:
-    """(duration_s, peak_dbfs) for a wav, or None if unreadable."""
-    import audioop
-
-    try:
-        with wave.open(str(path)) as w:
-            sr, width, n = w.getframerate(), w.getsampwidth(), w.getnframes()
-            frames = w.readframes(n)
-    except (wave.Error, OSError, EOFError):
-        return None
-    dur = n / sr if sr else 0.0
-    if not frames:
-        return dur, -math.inf
-    peak = audioop.max(frames, width)
-    full = float(1 << (8 * width - 1))
-    return dur, (20 * math.log10(peak / full) if peak else -math.inf)
-
-
 async def score(ctx: MetricContext) -> list[Metric]:
-    segs = ctx.project.segments
-    with_text = [s for s in segs if s.translated_text.strip()]
-    if not with_text:
-        return [missing("tts.degenerate_take_rate", "no translated segments to synthesize")]
+    segs = [s for s in ctx.project.segments if s.translated_text.strip() and not ctx.project.keeps_original(s)]
+    if not segs:
+        return [missing('tts.degenerate_take_rate', 'no translated segments to synthesize')]
 
-    degenerate = 0
-    counted = 0
-    clamped = 0
-    healthy: list[tuple[Segment, Take]] = []  # takes worth re-transcribing / embedding
-    for s in with_text:
-        take = s.active_take()
+    healthy = []
+    degenerate = missing_count = unreadable_count = clamped = 0
+    wers, cers, similarities, deliveries = [], [], [], []
+    for segment in segs:
+        take = segment.active_take()
         if take is None:
-            degenerate += 1  # a line that should speak but has no active take
-            counted += 1
+            missing_count += 1
+            degenerate += 1
             continue
-        stats = _take_stats(ctx.path(take.path))
-        if stats is None:
+        stats = audio_stats(ctx.path(take.path))
+        if stats['status'] != 'ok':
+            degenerate += 1
+            if stats['status'] == 'missing':
+                missing_count += 1
+            else:
+                unreadable_count += 1
             continue
-        counted += 1
-        dur, peak = stats
-        if dur < _DEGENERATE_MAX_DUR or peak < _DEGENERATE_MIN_PEAK:
+        if (stats['duration_s'] < _DEGENERATE_MAX_DUR or
+                stats['peak_dbfs'] < _DEGENERATE_MIN_PEAK):
             degenerate += 1
         else:
-            healthy.append((s, take))
-        if take.rate_factor <= _RATE_CLAMP[0] + 1e-3 or take.rate_factor >= _RATE_CLAMP[1] - 1e-3:
+            healthy.append((segment, take))
+        if take.rate_factor <= MIN_RATE + 1e-3 or take.rate_factor >= _STRICT_MAX_RATE - 1e-3:
             clamped += 1
+        report_path = ctx.path(f'quality/segments/{segment.id}.json')
+        try:
+            report = json.loads(report_path.read_text())
+        except (OSError, ValueError):
+            report = {}
+        synthesis = report.get('synthesis') or {}
+        fitted = report.get('fitted') or {}
+        if fitted.get('take_id') is not None and fitted['take_id'] != take.id:
+            fitted = {}
+        if synthesis.get('take_id') is not None and synthesis['take_id'] != take.id:
+            synthesis = {}
+        verification = (fitted.get('verification') or
+                        (synthesis.get('attempts') or [{}])[-1].get('verification') or {})
+        if verification.get('status') == 'ok':
+            if isinstance(verification.get('wer'), (int, float)):
+                wers.append(verification['wer'])
+            if isinstance(verification.get('cer'), (int, float)):
+                cers.append(verification['cer'])
+        similarity = synthesis.get('speaker_similarity') or {}
+        if similarity.get('status') == 'ok' and isinstance(similarity.get('cosine'), (int, float)):
+            similarities.append(similarity['cosine'])
+        delivery = fitted.get('delivery') or synthesis.get('delivery') or {}
+        if delivery.get('status') == 'measured' and isinstance(delivery.get('score'), (int, float)):
+            deliveries.append(delivery['score'])
 
-    out = [
-        Metric(
-            "tts.degenerate_take_rate",
-            round(degenerate / counted, 3) if counted else None, "ratio", "free",
-            higher_is_better=False,
-            note=f"{degenerate}/{counted} takes silent (<{_DEGENERATE_MAX_DUR}s or "
-                 f"<{_DEGENERATE_MIN_PEAK}dBFS) or missing",
-        ),
-        Metric(
-            "tts.duration_clamp_rate",
-            round(clamped / counted, 3) if counted else None, "ratio", "free",
-            higher_is_better=False,
-            note=f"{clamped}/{counted} takes pinned to the {_RATE_CLAMP} atempo clamp "
-                 "(spoken length far from slot)",
-        ),
+    count = len(segs)
+    results = [
+        Metric('tts.degenerate_take_rate', round(degenerate / count, 3), 'ratio', 'free',
+               higher_is_better=False,
+               note=f'{degenerate}/{count} degenerate, missing, or unreadable takes'),
+        Metric('tts.missing_take_count', missing_count, 'count', 'free', higher_is_better=False),
+        Metric('tts.unreadable_take_count', unreadable_count, 'count', 'free',
+               higher_is_better=False),
+        Metric('tts.duration_clamp_rate', round(clamped / count, 3), 'ratio', 'free',
+               higher_is_better=False,
+               note=f'{clamped}/{count} takes at the timing limits'),
+        Metric('tts.round_trip_wer', round(sum(wers) / len(wers), 3) if wers else None,
+               'ratio', 'free', higher_is_better=False,
+               note=f'{len(wers)}/{count} takes verified by configured ASR'),
+        Metric('tts.round_trip_cer', round(sum(cers) / len(cers), 3) if cers else None,
+               'ratio', 'free', higher_is_better=False,
+               note=f'{len(cers)}/{count} takes verified by configured ASR'),
+        Metric('tts.verification_coverage', round(len(wers) / count, 3), 'ratio', 'free',
+               higher_is_better=True, note='fraction of expected takes with numeric ASR WER'),
+        Metric('tts.speaker_similarity', round(sum(similarities) / len(similarities), 3)
+               if similarities else None, 'cosine', 'free', higher_is_better=True,
+               note=f'{len(similarities)}/{count} takes verified by configured embedder'),
+        Metric('tts.speaker_coverage', round(len(similarities) / count, 3), 'ratio', 'free',
+               higher_is_better=True, note='fraction of expected takes with measured identity'),
+        Metric('tts.delivery_score', round(sum(deliveries) / len(deliveries), 3)
+               if deliveries else None, 'ratio', 'free', higher_is_better=True,
+               note=f'{len(deliveries)}/{count} acoustic delivery comparisons; heuristic only'),
+        Metric('tts.delivery_coverage', round(len(deliveries) / count, 3), 'ratio', 'free',
+               higher_is_better=True),
     ]
-    if not healthy:
-        out.append(missing("tts.round_trip_wer", "no healthy takes to re-transcribe", unit="ratio"))
-        out.append(missing("tts.speaker_similarity", "no healthy takes to embed", unit="cosine"))
-        return out
-    out.append(await _round_trip_wer(ctx, healthy))
-    out.append(await _speaker_similarity(ctx, healthy))
-    return out
+    by_name = {metric.name: metric for metric in results}
+    if healthy and not wers:
+        by_name["tts.round_trip_wer"] = await _round_trip_wer(ctx, healthy)
+    if healthy and not similarities:
+        by_name["tts.speaker_similarity"] = await _speaker_similarity(ctx, healthy)
+    return list(by_name.values())
 
-
-# ---------------------------------------------------------------------------------------------
-# round-trip intelligibility
-# ---------------------------------------------------------------------------------------------
 
 def _asr_model_name() -> str:
     return os.environ.get("OPENDUB_BENCH_ASR_MODEL", "large-v3-turbo")
@@ -179,12 +196,6 @@ def _load_mono_16k(path: Path):
 
 async def _speaker_similarity(ctx: MetricContext, takes: list[tuple[Segment, Take]]) -> Metric:
     name = "tts.speaker_similarity"
-    try:
-        import torch
-        from speechbrain.inference.speaker import EncoderClassifier
-    except ImportError as e:
-        return missing(name, f"{e.name} not installed (bench-ml extra)", unit="cosine")
-
     speakers = {sp.id: sp for sp in ctx.project.speakers}
     pairs: list[tuple[Path, Path]] = []
     for seg, take in takes:
@@ -196,6 +207,12 @@ async def _speaker_similarity(ctx: MetricContext, takes: list[tuple[Segment, Tak
             pairs.append((ctx.path(take.path), ref))
     if not pairs:
         return missing(name, "no speaker reference clips to compare against", unit="cosine")
+
+    try:
+        import torch
+        from speechbrain.inference.speaker import EncoderClassifier
+    except ImportError as e:
+        return missing(name, f"{e.name} not installed (bench-ml extra)", unit="cosine")
 
     def _run() -> list[float]:
         device = "cuda" if torch.cuda.is_available() else "cpu"

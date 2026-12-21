@@ -77,7 +77,7 @@ def test_empty_legacy_transcript_is_recovered(queued_job):
     project.segments = []
     store.save(project)
 
-    assert orchestrator.start_pipeline_job(project.id).stages == STAGE_ORDER[2:]
+    assert orchestrator.start_pipeline_job(project.id).stages == STAGE_ORDER[STAGE_ORDER.index("transcribe"):]
 
 
 def test_imported_english_script_excludes_translation(queued_job):

@@ -5,6 +5,8 @@
     python -m bench compare <old.json> <new.json>
     python -m bench separate <case ...> --provider separation.sam_audio
     python -m bench suite --help            # model-by-model suite (bench/suite/)
+    python -m bench gate <old.json> <new.json> [--max-regression 0.02]
+    python -m bench arena …                 # per-capability model ranking (bench/arena/cli.py)
 
 Run from the server/ directory (so `app` and `bench` are importable) with the venv python:
     .venv/bin/python -m bench run heroine_tarumono_pv
@@ -16,7 +18,7 @@ import asyncio
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -26,15 +28,15 @@ RESULTS_DIR = Path(__file__).resolve().parent / "results"
 def _git_hash() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"],
-                              capture_output=True, text=True, timeout=5).stdout.strip() or "nogit"
-    except Exception:
+                              capture_output=True, text=True, timeout=5, check=False).stdout.strip() or "nogit"
+    except (OSError, subprocess.TimeoutExpired):
         return "nogit"
 
 
 async def _cmd_run(args: argparse.Namespace) -> int:
     from . import report as report_mod
     from . import cases as cases_mod
-    from .runner import run_case
+    from .runner import CaseResult, run_case
     selected = args.cases or None
     cases = cases_mod.load_cases(selected)
     if not cases:
@@ -43,18 +45,21 @@ async def _cmd_run(args: argparse.Namespace) -> int:
     results = []
     for case in cases:
         print(f"▶ running {case.name} …", flush=True)
-        res = await run_case(case, timeout=args.timeout)
+        try:
+            res = await run_case(case, timeout=args.timeout)
+        except Exception as exc:  # noqa: BLE001 - preserve failed cases in the report
+            res = CaseResult(case.name, '', error=f'{type(exc).__name__}: {exc}')
         if res.error:
             print(f"  pipeline error: {res.error}")
         results.append(res)
 
-    stamp = args.now or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = args.now or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = RESULTS_DIR / f"{stamp}-{_git_hash()}.json"
     report_mod.save_run(results, out, meta={"timestamp": stamp, "git": _git_hash(),
                                             "cases": [c.name for c in cases]})
     print(f"\nwrote {out}\n")
     print(report_mod.render_markdown(json.loads(out.read_text())))
-    return 0
+    return 1 if any(res.error for res in results) else 0
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
@@ -69,6 +74,19 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     old = json.loads(Path(args.old).read_text())
     new = json.loads(Path(args.new).read_text())
     print(report_mod.render_compare(old, new))
+    return 0
+
+
+def _cmd_gate(args: argparse.Namespace) -> int:
+    old = json.loads(Path(args.old).read_text())
+    new = json.loads(Path(args.new).read_text())
+    from . import report as report_mod
+    failures = report_mod.regression_gate(old, new, args.max_regression, args.require)
+    if failures:
+        for failure in failures:
+            print(f'FAIL {failure}')
+        return 1
+    print('PASS benchmark regression gate')
     return 0
 
 
@@ -107,6 +125,17 @@ def main() -> int:
     sep.add_argument("--allow-hosted", action="store_true",
                      help="explicitly allow selected hosted services, uploads and charges")
     sep.set_defaults(func=separate_command, is_async=True)
+    gate = sub.add_parser('gate', help='exit nonzero on pipeline errors or metric regressions')
+    gate.add_argument('old', help='baseline run JSON')
+    gate.add_argument('new', help='candidate run JSON')
+    gate.add_argument('--max-regression', type=float, default=0.0,
+                      help='absolute allowance in each metric unit (default: 0)')
+    gate.add_argument('--require', action='append', default=[], metavar='METRIC',
+                      help='metric name that must be numeric in each baseline case')
+    gate.set_defaults(func=_cmd_gate, is_async=False)
+
+    from .arena.cli import add_parser as add_arena
+    add_arena(sub)
 
     args = p.parse_args()
     if getattr(args, "is_async", False):

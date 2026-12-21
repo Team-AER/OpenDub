@@ -1,20 +1,25 @@
-// Segment Inspector: header (timecode/speaker), source text, translation
-// (with char/s budget), emotion hint, takes list, and regenerate actions.
+// Inspector (docs/plans/editor-redesign.md §3): compact label/value rows for the selected line.
+//   header 28px: "Line 04" · timecode range · duration
+//   tabs: Line (properties + takes + regenerate footer) | Speaker | Info
+//   a selected skip range shows its own sheet ("Keep original"); nothing selected shows a hint.
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Icon } from '../components/Icon'
-import { Badge, Button, Checkbox, Select, TextInput } from '../components/primitives'
-import { api, ApiError } from '../api/client'
-import { speakerColor, useProject, useSelectedSegment, useStore } from '../state/store'
-import type { Toast } from '../state/store'
-import { formatTime, isSong, keepsOriginal } from '../types'
-import type { Job, Project, Segment, Take } from '../types'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../api/client'
+import {
+  Badge, Button, IconButton, PropertyRow, Segmented, Select, StatusDot, TextInput,
+} from '../components/primitives'
+import { speakerColor, stageStatus, useProject, useSelectedSegment, useStore } from '../state/store'
+import { formatTime, keepsOriginal } from '../types'
+import type { Job, Project, Segment, Speaker, Take, TimeRange } from '../types'
 
 type SegmentPatch = Parameters<typeof api.updateSegment>[2]
+type Tab = 'line' | 'speaker' | 'info'
 
-// ---- module-level shared take-preview audio element ----------------------
-// A single <audio> shared across the whole app so that starting a new take
-// preview always stops whatever was playing before, regardless of re-renders.
+const LABEL_W = 68
+
+// ---- module-level shared take-preview audio element -------------------------------------------
+// One <audio> shared across the whole app (the run view uses it too) so starting a new preview
+// always stops whatever was playing before, regardless of re-renders.
 
 let sharedAudio: HTMLAudioElement | null = null
 let playingTakeId: string | null = null
@@ -62,365 +67,354 @@ export function useCurrentlyPlayingTake(): string | null {
   return id
 }
 
-// ---- shared styles ---------------------------------------------------------
+// ---- helpers ------------------------------------------------------------------------------------
 
-const textareaStyle: CSSProperties = {
-  width: '100%',
-  minHeight: 56,
-  resize: 'vertical',
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 'var(--r-md)',
-  padding: '9px 11px',
-  fontSize: 13,
-  fontFamily: 'inherit',
-  lineHeight: 1.5,
-}
+const errorText = (err: unknown, fallback: string): string => (err instanceof Error && err.message ? err.message : fallback)
+const shortProvider = (id: string): string => id.split('.').pop() || id
+const isActive = (j: Job): boolean => j.status === 'queued' || j.status === 'running'
 
-function commitOnCmdEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-    e.preventDefault()
-    e.currentTarget.blur() // triggers onBlur → save
-  }
-}
-
-/** Local text draft that follows its server value: reset when the segment changes,
- *  and re-seeded when the server value changes externally (e.g. after Re-translate) —
- *  but never while the user has unsaved local edits (draft !== last-seen base). */
-function useSyncedDraft(segmentId: string, serverValue: string): [string, (v: string) => void] {
-  const [state, setState] = useState({ segmentId, base: serverValue, draft: serverValue })
-  if (state.segmentId !== segmentId) {
-    // segment switched: always reset
-    setState({ segmentId, base: serverValue, draft: serverValue })
+/** Local text draft that follows its server value: reset when the key changes, and re-seeded when
+ *  the server value changes externally (e.g. after Re-translate) — but never while the user has
+ *  unsaved local edits (draft !== last-seen base). */
+function useSyncedDraft(key: string, serverValue: string): [string, (v: string) => void] {
+  const [state, setState] = useState({ key, base: serverValue, draft: serverValue })
+  if (state.key !== key) {
+    setState({ key, base: serverValue, draft: serverValue })
   } else if (state.base !== serverValue) {
-    // server value changed under us: adopt it unless the user has typed something
-    setState({
-      segmentId,
-      base: serverValue,
-      draft: state.draft === state.base ? serverValue : state.draft,
-    })
+    setState({ key, base: serverValue, draft: state.draft === state.base ? serverValue : state.draft })
   }
   const setDraft = (draft: string) => setState((s) => ({ ...s, draft }))
   return [state.draft, setDraft]
 }
 
-function Section({ label, extra, children }: { label: string; extra?: ReactNode; children: ReactNode }) {
+const fieldStyle: CSSProperties = { height: 24, fontSize: 12, padding: '0 6px' }
+
+/** Auto-growing textarea in the field style; commits on blur and ⌘/Ctrl+Enter. */
+function GrowingTextarea({ value, onChange, onCommit, ariaLabel, minRows = 1, style }: {
+  value: string; onChange: (v: string) => void; onCommit: () => void; ariaLabel: string; minRows?: number
+  style?: CSSProperties
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [value])
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault()
+      e.currentTarget.blur()
+    }
+  }
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 8 }}>
-        <span className="eyebrow">{label}</span>
-        {extra}
-      </div>
-      {children}
+    <textarea
+      ref={ref}
+      aria-label={ariaLabel}
+      value={value}
+      rows={minRows}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onCommit}
+      onKeyDown={onKeyDown}
+      style={{
+        display: 'block', width: '100%', resize: 'none', overflow: 'hidden', minHeight: 24,
+        background: 'var(--bg-field)', border: '1px solid var(--border-strong)', borderRadius: 'var(--r-md)',
+        padding: '4px 6px', fontSize: 12, lineHeight: '16px', fontFamily: 'inherit', ...style,
+      }}
+    />
+  )
+}
+
+function Header({ title, right }: { title: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="panel-header" style={{ justifyContent: 'space-between' }}>
+      <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{title}</span>
+      {right && <span className="timecode" style={{ whiteSpace: 'nowrap' }}>{right}</span>}
     </div>
   )
 }
 
-// ---- main component ---------------------------------------------------------
+function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+      margin: '10px 0 4px', paddingTop: 8, borderTop: '1px solid var(--border-subtle)',
+    }}>
+      <span className="eyebrow">{children}</span>
+      {right}
+    </div>
+  )
+}
+
+const Value = ({ children, mono, dim }: { children: ReactNode; mono?: boolean; dim?: boolean }) => (
+  <span
+    className={mono ? 'timecode' : undefined}
+    style={{ fontSize: mono ? 11 : 12, color: dim ? 'var(--text-dim)' : mono ? 'var(--text)' : undefined, wordBreak: 'break-all' }}
+  >
+    {children}
+  </span>
+)
+
+const bodyStyle: CSSProperties = {
+  flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px 12px 8px',
+  display: 'flex', flexDirection: 'column', gap: 2,
+}
+
+// ---- main ---------------------------------------------------------------------------------------
 
 export function Inspector() {
-  const segment = useSelectedSegment()
   const project = useProject()
+  const segment = useSelectedSegment()
+  const skipSelection = useStore((s) => s.skipSelection)
+  const skipRange = project?.skip_ranges?.find((r) => r.id === skipSelection) ?? null
+
+  if (!project) return null
+  if (segment) return <SegmentSheet key={segment.id} project={project} segment={segment} />
+  if (skipRange) return <SkipRangeSheet key={skipRange.id} project={project} range={skipRange} />
+  return (
+    <div style={{
+      height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      color: 'var(--text-dim)', fontSize: 12, padding: 24, textAlign: 'center', lineHeight: 1.5,
+    }}>
+      Select a line in the script or on the timeline to inspect it.
+    </div>
+  )
+}
+
+// ---- segment sheet -----------------------------------------------------------------------------
+
+function SegmentSheet({ project, segment }: { project: Project; segment: Segment }) {
+  const [tab, setTab] = useState<Tab>('line')
   const jobs = useStore((s) => s.jobs)
   const toast = useStore((s) => s.toast)
   const updateSegment = useStore((s) => s.updateSegment)
   const applyJob = useStore((s) => s.applyJob)
-  const contentRef = useRef<HTMLDivElement>(null)
-  const previousSelection = useRef(segment?.id)
-  useEffect(() => {
-    const content = contentRef.current
-    const changed = previousSelection.current !== segment?.id
-    previousSelection.current = segment?.id
-    if (!content || !changed || !content.animate) return
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (preference.matches) return
-    const animation = content.animate([{ transform: 'translateY(8px)', opacity: 0.7 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.85,.2,1)' })
-    const cancel = () => { if (preference.matches) animation.cancel() }
-    preference.addEventListener('change', cancel)
-    return () => { animation.cancel(); preference.removeEventListener('change', cancel) }
-  }, [segment?.id])
 
-  if (!segment || !project) {
-    return (
-      <div style={{
-        height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: 'var(--text-dim)', fontSize: 13, padding: 24, textAlign: 'center',
-      }}>
-        Select a line in the script or on the timeline to edit it.
-      </div>
-    )
-  }
+  const sorted = useMemo(() => [...project.segments].sort((a, b) => a.start - b.start), [project.segments])
+  const lineNo = sorted.findIndex((s) => s.id === segment.id) + 1
+  const duration = Math.max(0, segment.end - segment.start)
+  const busy = Object.values(jobs).some((j) => isActive(j) && j.segment_id === segment.id)
+  const speaker = project.speakers.find((sp) => sp.id === segment.speaker_id)
 
   const commit = (patch: SegmentPatch) => {
     void updateSegment(segment.id, patch).catch((err: unknown) => {
-      toast('error', err instanceof ApiError ? err.message : 'Failed to save changes.')
+      toast('error', errorText(err, 'Failed to save changes.'))
     })
   }
+  const regenerate = async (stages: ('translate' | 'synthesize')[]) => {
+    try {
+      applyJob(await api.regenerateSegment(project.id, segment.id, stages))
+    } catch (err) {
+      toast('error', errorText(err, 'Failed to start regeneration.'))
+    }
+  }
 
-  // A kept song line plays the original audio: the dub-side sections stay editable but step back.
-  const kept = keepsOriginal(project, segment)
+  const regenTitle = (base: string) =>
+    segment.skipped ? `${base} — unavailable: this line keeps the original audio` : busy ? `${base} — working…` : base
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div ref={contentRef} className="inspector-content" style={{
-        flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 18px',
-        display: 'flex', flexDirection: 'column', gap: 16,
-      }}>
-        <HeaderSection segment={segment} project={project} kept={kept} commit={commit} />
-        <div className="inspector-text-pair">
-          <SourceTextSection segment={segment} sourceLang={project.source_lang.toUpperCase()} commit={commit} />
-          <TranslationSection segment={segment} targetLang={project.target_lang.toUpperCase()} imported={project.script_source === 'english_srt'} commit={commit} />
-        </div>
-        <SongSection segment={segment} project={project} commit={commit} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, opacity: kept ? 0.7 : 1, transition: 'opacity var(--ease)' }}>
-          <EmotionSection segment={segment} commit={commit} />
-          <TakesSection segment={segment} project={project} commit={commit} />
-        </div>
-      </div>
-      <ActionsRow project={project} segment={segment} kept={kept} jobs={jobs} toast={toast} applyJob={applyJob} />
-    </div>
-  )
-}
-
-// ---- header: timecode range, duration badge, speaker select ---------------
-
-function HeaderSection({ segment, project, kept, commit }: {
-  segment: Segment; project: Project; kept: boolean; commit: (p: SegmentPatch) => void
-}) {
-  const duration = Math.max(0, segment.end - segment.start)
-  const color = speakerColor(project, segment.speaker_id)
-  const lineNo = [...project.segments].sort((a, b) => a.start - b.start).findIndex((sg) => sg.id === segment.id) + 1
-  // dirty flags are meaningless on a kept line (the pipeline filters it out), so don't nag
-  const assigned = project.speakers.some((speaker) => speaker.id === segment.speaker_id)
-  const stale = kept ? ''
-    : project.script_source === 'english_srt' && !assigned ? 'Choose a speaker for this line before voicing.'
-    : project.script_source === 'english_srt' && !segment.translated_text.trim() ? 'Enter English wording for this line before voicing.'
-    : project.script_source !== 'english_srt' && segment.translate_dirty ? 'Source changed — re-translate to update this line.'
-    : segment.synth_dirty ? 'English script or voice settings changed — re-voice to update the dub.' : ''
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <span className="serif" style={{ fontSize: 26, lineHeight: 1 }}>Line {String(lineNo).padStart(2, '0')}</span>
-        <div style={{ flex: 1 }} />
-        <span className="timecode" style={{ fontSize: 11 }}>
-          {formatTime(segment.start, true).slice(0, -2)} – {formatTime(segment.end, true).slice(0, -2)} · {duration.toFixed(1)}s
-        </span>
-      </div>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span className="eyebrow">Speaker</span>
-        <span style={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, background: color }} />
-        <Select
-          value={segment.speaker_id}
-          onChange={(v) => commit({ speaker_id: v })}
-          options={[
-            ...(!assigned ? [{ value: segment.speaker_id, label: 'Choose a speaker', disabled: true }] : []),
-            ...project.speakers.map((sp) => ({ value: sp.id, label: sp.name })),
-          ]}
-          style={{ color, fontWeight: 500 }}
+      <Header
+        title={`Line ${String(lineNo).padStart(2, '0')}`}
+        right={`${formatTime(segment.start, true).slice(0, -2)} – ${formatTime(segment.end, true).slice(0, -2)} · ${duration.toFixed(1)}s`}
+      />
+      <div className="panel-header" style={{ paddingLeft: 8, background: 'var(--bg-panel)' }}>
+        <Segmented<Tab>
+          size="sm"
+          ariaLabel="Inspector tabs"
+          value={tab}
+          onChange={setTab}
+          options={[{ value: 'line', label: 'Line' }, { value: 'speaker', label: 'Speaker' }, { value: 'info', label: 'Info' }]}
         />
-      </label>
-      {stale && (
-        <div role="status" style={{
-          display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 'var(--r-md)',
-          background: 'var(--warn-dim)', color: 'var(--warn-text)', fontSize: 12,
-        }}>
-          <Icon name="warn" size={14} style={{ color: 'var(--warn)' }} />
-          {stale}
+      </div>
+
+      {tab === 'line' && (
+        <>
+          <div style={bodyStyle}>
+            <LineTab project={project} segment={segment} commit={commit} />
+          </div>
+          <div style={{
+            height: 40, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px',
+            borderTop: '1px solid var(--border)',
+          }}>
+            <Button
+              variant="default" size="sm" style={{ flex: 1 }}
+              disabled={busy || keepsOriginal(project, segment) || project.script_source === 'english_srt'}
+              title={regenTitle('Translate again, then re-voice')}
+              onClick={() => void regenerate(['translate', 'synthesize'])}
+            >
+              Re-translate
+            </Button>
+            <Button
+              variant="primary" size="sm" style={{ flex: 1 }}
+              disabled={busy || keepsOriginal(project, segment)}
+              title={regenTitle('Re-voice with the current translation')}
+              onClick={() => void regenerate(['synthesize'])}
+            >
+              {busy ? 'Working…' : 'Re-voice'}
+            </Button>
+          </div>
+        </>
+      )}
+      {tab === 'speaker' && (
+        <div style={bodyStyle}>
+          {speaker
+            ? <SpeakerTab project={project} speaker={speaker} />
+            : <div style={{ fontSize: 12, color: 'var(--text-dim)', padding: 4 }}>This line has no speaker.</div>}
+        </div>
+      )}
+      {tab === 'info' && (
+        <div style={bodyStyle}>
+          <InfoTab project={project} segment={segment} />
         </div>
       )}
     </div>
   )
 }
 
-// ---- song: keep-original override -------------------------------------------
+// ---- Line tab ------------------------------------------------------------------------------------
 
-function SongSection({ segment, project, commit }: {
-  segment: Segment; project: Project; commit: (p: SegmentPatch) => void
-}) {
-  const song = isSong(segment)
-  const manual = segment.song_override !== null
-  const keepEnabled = project.song_mode === 'keep_original'
-  const kept = keepsOriginal(project, segment)
-  // song_score is the detector's 0..1 confidence that the line is sung
-  const score = segment.song_score == null ? null : Math.round(Math.min(1, Math.max(0, segment.song_score)) * 100)
-
-  if (project.separation_target === 'dialogue') {
-    return (
-      <details className="inspector-song-policy">
-        <summary>Song policy · dialogue dubbing</summary>
-        <div className="inspector-policy-copy" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          Singing stays in the background track. This line is dubbed as dialogue.
-        </div>
-      </details>
-    )
-  }
-
-  const badge = manual
-    ? <Badge color="var(--accent-text)" bg="var(--accent-dim)">manual</Badge>
-    : score != null ? <Badge>auto · {score}%</Badge> : null
-
-  return (
-    <Section
-      label="Song"
-      extra={(
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {badge}
-          {manual && (
-            <Button
-              variant="ghost"
-              title={score != null ? `Back to the detector's call (auto · ${score}%)` : "Back to the detector's call"}
-              onClick={() => commit({ song_override: null })}
-              style={{ padding: '0 6px', minHeight: 24, fontSize: 11 }}
-            >
-              Reset to auto
-            </Button>
-          )}
-        </span>
-      )}
-    >
-      <Checkbox
-        label="Song — keep original audio"
-        checked={song}
-        disabled={!keepEnabled}
-        title={keepEnabled ? undefined : 'Song handling is "Dub songs like dialogue" for this project'}
-        onChange={(checked) => commit({ song_override: checked })}
-      />
-      {!keepEnabled && (
-        <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          Set Songs → "Keep original songs" in Settings to keep sung lines.
-        </div>
-      )}
-      {kept && (
-        <div role="status" style={{
-          display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 'var(--r-md)',
-          background: 'var(--accent-dim)', color: 'var(--accent-text)', fontSize: 12, marginTop: 4,
-        }}>
-          ♪ Plays the original song — not translated or voiced.
-        </div>
-      )}
-      {keepEnabled && (
-        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 6 }}>
-          Toggling doesn't rebuild speaker references or re-voice existing takes.
-        </div>
-      )}
-    </Section>
-  )
-}
-
-// ---- source text ------------------------------------------------------------
-
-function SourceTextSection({ segment, sourceLang, commit }: {
-  segment: Segment; sourceLang: string; commit: (p: SegmentPatch) => void
-}) {
-  const [draft, setDraft] = useSyncedDraft(segment.id, segment.source_text)
-
-  const save = () => {
-    if (draft !== segment.source_text) commit({ source_text: draft })
-  }
-
-  return (
-    <Section label={`Source · ${sourceLang}`}>
-      <textarea
-        aria-label="Source text"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={save}
-        onKeyDown={commitOnCmdEnter}
-        rows={2}
-        style={textareaStyle}
-      />
-    </Section>
-  )
-}
-
-// ---- translation (with chars-per-second budget) ----------------------------
-
-function TranslationSection({ segment, targetLang, imported, commit }: {
-  segment: Segment; targetLang: string; imported: boolean; commit: (p: SegmentPatch) => void
-}) {
-  const [draft, setDraft] = useSyncedDraft(segment.id, segment.translated_text)
-
-  const save = () => {
-    if (draft !== segment.translated_text) commit({ translated_text: draft })
-  }
+function LineTab({ project, segment, commit }: { project: Project; segment: Segment; commit: (p: SegmentPatch) => void }) {
+  const toast = useStore((s) => s.toast)
+  const [emotion, setEmotion] = useSyncedDraft(`${segment.id}:emotion`, segment.emotion)
+  const [source, setSource] = useSyncedDraft(`${segment.id}:source`, segment.source_text)
+  const [translation, setTranslation] = useSyncedDraft(`${segment.id}:translation`, segment.translated_text)
+  const [start, setStart] = useSyncedDraft(`${segment.id}:start`, segment.start.toFixed(2))
+  const [end, setEnd] = useSyncedDraft(`${segment.id}:end`, segment.end.toFixed(2))
 
   const duration = Math.max(0, segment.end - segment.start)
-  const chars = draft.length
+  const chars = translation.length
   const budget = Math.round(duration * 15)
   const ratio = budget > 0 ? chars / budget : (chars > 0 ? Infinity : 0)
-  const color = ratio > 1.15 ? 'var(--err)' : ratio > 1 ? 'var(--warn)' : 'var(--ok)'
-  const verdict = ratio > 1
-    ? `over by ${chars - budget} — the take may be sped up`
-    : 'fits the slot'
+  const meterColor = ratio > 1.15 ? 'var(--err)' : ratio > 1 ? 'var(--warn)' : 'var(--ok)'
+  const verdict = ratio > 1 ? `over by ${chars - budget} · will be sped up` : 'fits the slot'
 
-  return (
-    <Section label={`${imported ? 'English script' : 'Translation'} · ${targetLang}`}>
-      <textarea
-        aria-label={imported ? 'English script' : 'Translation'}
-        placeholder={imported ? 'Enter English wording for this line' : undefined}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={save}
-        onKeyDown={commitOnCmdEnter}
-        rows={3}
-        style={{ ...textareaStyle, fontSize: 14 }}
-      />
-      <div style={{ height: 4, borderRadius: 2, background: 'var(--border-strong)', overflow: 'hidden', marginTop: 6 }}>
-        <div style={{
-          height: '100%', borderRadius: 2, background: color, transition: 'width var(--ease)',
-          width: `${Math.min(100, Math.round(ratio * 100))}%`,
-        }} />
-      </div>
-      <div className="timecode" style={{ fontSize: 11, color, marginTop: 6 }}>
-        {chars} / {budget} chars · {verdict}
-      </div>
-    </Section>
-  )
-}
-
-// ---- emotion hint ------------------------------------------------------------
-
-function EmotionSection({ segment, commit }: { segment: Segment; commit: (p: SegmentPatch) => void }) {
-  const [draft, setDraft] = useSyncedDraft(segment.id, segment.emotion)
-
-  const save = () => {
-    if (draft !== segment.emotion) commit({ emotion: draft })
+  const commitTiming = () => {
+    const s = Number(start)
+    const e = Number(end)
+    const dur = project.media?.duration ?? Infinity
+    if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || e > dur) {
+      toast('error', `Timing must satisfy 0 ≤ start < end ≤ ${formatTime(dur, true)}.`)
+      setStart(segment.start.toFixed(2))
+      setEnd(segment.end.toFixed(2))
+      return
+    }
+    const patch: SegmentPatch = {}
+    if (Math.abs(s - segment.start) > 1e-6) patch.start = s
+    if (Math.abs(e - segment.end) > 1e-6) patch.end = e
+    if (Object.keys(patch).length > 0) commit(patch)
+  }
+  const onTimingKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') e.currentTarget.blur()
   }
 
-  // Empty = follow what the source audio sounded like (segment.emotion_detected, measured when
-  // the line is first translated or voiced); anything typed here overrides it for translation and TTS.
-  const detected = segment.emotion_detected
+  const synthDone = stageStatus(project, 'synthesize') === 'done'
+  const missingTake = synthDone && !segment.skipped && segment.takes.length === 0
+
   return (
-    <Section label="Emotion hint">
-      <TextInput
-        value={draft}
-        onChange={setDraft}
-        onBlur={save}
-        placeholder={detected ? `heard: ${detected}` : 'e.g. angry, whispering'}
-      />
-    </Section>
+    <>
+      <PropertyRow label="Speaker" labelWidth={LABEL_W}>
+        <Select
+          ariaLabel="Speaker"
+          value={segment.speaker_id}
+          onChange={(v) => commit({ speaker_id: v })}
+          options={project.speakers.map((sp) => ({ value: sp.id, label: sp.name }))}
+          style={{ ...fieldStyle, color: speakerColor(project, segment.speaker_id), fontWeight: 600 }}
+        />
+      </PropertyRow>
+      <PropertyRow label="Emotion" labelWidth={LABEL_W}>
+        <TextInput
+          ariaLabel="Emotion hint"
+          value={emotion}
+          onChange={setEmotion}
+          onBlur={() => { if (emotion !== segment.emotion) commit({ emotion }) }}
+          placeholder="e.g. angry, whispering"
+          style={fieldStyle}
+        />
+      </PropertyRow>
+      <PropertyRow label="Source" labelWidth={LABEL_W} align="start">
+        <GrowingTextarea
+          ariaLabel="Source text"
+          value={source}
+          onChange={setSource}
+          onCommit={() => { if (source !== segment.source_text) commit({ source_text: source }) }}
+          style={{ marginTop: 1 }}
+        />
+      </PropertyRow>
+      <PropertyRow label="Translation" labelWidth={LABEL_W} align="start">
+        <GrowingTextarea
+          ariaLabel="Translation"
+          value={translation}
+          onChange={setTranslation}
+          onCommit={() => { if (translation !== segment.translated_text) commit({ translated_text: translation }) }}
+          minRows={2}
+          style={{ marginTop: 1 }}
+        />
+        <div style={{ height: 3, borderRadius: 2, background: 'var(--border-subtle)', overflow: 'hidden', marginTop: 5 }}>
+          <div style={{
+            height: '100%', background: meterColor, transition: 'width var(--ease)',
+            width: `${Math.min(100, Math.round(ratio * 100))}%`,
+          }} />
+        </div>
+        <div className="timecode" style={{ marginTop: 3, color: ratio > 1 ? meterColor : undefined }}>
+          {chars} / {budget} chars · {verdict}
+        </div>
+      </PropertyRow>
+      <PropertyRow label="Timing" labelWidth={LABEL_W}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <TextInput
+            ariaLabel="Start (seconds)" value={start} onChange={setStart} onBlur={commitTiming} onKeyDown={onTimingKey}
+            style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: 11 }}
+          />
+          <span style={{ color: 'var(--text-faint)', fontSize: 11 }}>→</span>
+          <TextInput
+            ariaLabel="End (seconds)" value={end} onChange={setEnd} onBlur={commitTiming} onKeyDown={onTimingKey}
+            style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: 11 }}
+          />
+        </div>
+      </PropertyRow>
+      <PropertyRow label="Status" labelWidth={LABEL_W}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11, color: 'var(--text-dim)' }}>
+          {segment.skipped && (
+            <Badge
+              color="var(--text-dim)"
+              bg="repeating-linear-gradient(135deg, var(--border-strong) 0 1px, var(--bg-overlay) 1px 4px)"
+              title="Keeps the original audio (inside a skip range)"
+            >
+              KEPT ORIGINAL
+            </Badge>
+          )}
+          {segment.translate_dirty && <><StatusDot color="var(--warn)" /><span>needs re-translate</span></>}
+          {!segment.translate_dirty && segment.synth_dirty && <><StatusDot color="var(--warn)" /><span>needs re-voice</span></>}
+          {missingTake && <><StatusDot color="var(--err)" /><span>no take</span></>}
+          {!segment.skipped && !segment.translate_dirty && !segment.synth_dirty && !missingTake && (
+            <><StatusDot color={segment.active_take_id ? 'var(--ok)' : 'var(--text-faint)'} /><span>{segment.active_take_id ? 'voiced' : 'not voiced yet'}</span></>
+          )}
+          <span style={{ color: 'var(--text-faint)' }}>· {segment.takes.length} {segment.takes.length === 1 ? 'take' : 'takes'}</span>
+        </div>
+      </PropertyRow>
+
+      <TakesList project={project} segment={segment} commit={commit} />
+    </>
   )
 }
 
-// ---- takes -------------------------------------------------------------------
+// ---- takes ---------------------------------------------------------------------------------------
 
-function TakesSection({ segment, project, commit }: {
-  segment: Segment; project: Project; commit: (p: SegmentPatch) => void
-}) {
+function TakesList({ project, segment, commit }: { project: Project; segment: Segment; commit: (p: SegmentPatch) => void }) {
   const playingId = useCurrentlyPlayingTake()
-
   const ordered = useMemo(() => {
     const asc = [...segment.takes].sort((a, b) => a.created_at.localeCompare(b.created_at))
     return asc.map((take, i) => ({ take, n: i + 1 })).reverse()
   }, [segment.takes])
 
   return (
-    <Section label={`Takes (${segment.takes.length})`}>
+    <div>
+      <SectionLabel>Takes · {segment.takes.length}</SectionLabel>
       {ordered.length === 0 ? (
-        <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>No takes yet.</div>
+        <div style={{ fontSize: 12, color: 'var(--text-faint)', padding: '2px 0' }}>No takes yet — Re-voice to create one.</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <div role="radiogroup" aria-label="Takes" style={{ display: 'flex', flexDirection: 'column' }}>
           {ordered.map(({ take, n }) => (
             <TakeRow
               key={take.id}
@@ -434,7 +428,7 @@ function TakesSection({ segment, project, commit }: {
           ))}
         </div>
       )}
-    </Section>
+    </div>
   )
 }
 
@@ -444,90 +438,226 @@ function TakeRow({ take, n, pid, active, playing, onSelect }: {
   const rateOff = Math.abs(take.rate_factor - 1) > 1e-3
   return (
     <label style={{
-      display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '0 6px 0 12px', marginBottom: 6,
-      borderRadius: 'var(--r-md)', cursor: 'pointer', fontSize: 12,
-      border: `1px solid ${active ? 'var(--ok)' : 'var(--border-strong)'}`,
-      background: active ? 'var(--ok-dim)' : 'transparent',
+      display: 'flex', alignItems: 'center', gap: 6, height: 26, padding: '0 2px 0 4px',
+      borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 12,
+      background: active ? 'var(--bg-overlay)' : 'transparent',
     }}>
       <input
         type="radio"
         name={`active-take-${take.id.slice(0, 4)}`}
+        aria-label={`Use take ${n}`}
         checked={active}
         onChange={onSelect}
-        style={{ accentColor: 'var(--ok)', flexShrink: 0 }}
+        style={{ accentColor: 'var(--accent)', flexShrink: 0, margin: 0, width: 12, height: 12 }}
       />
-      <span style={{ fontWeight: 500, flexShrink: 0 }}>Take {n}</span>
+      <span style={{ fontWeight: active ? 600 : 500, flexShrink: 0 }}>Take {n}</span>
       <span style={{
-        color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
-      }}>
-        {take.provider_id}
+        color: 'var(--text-dim)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+      }} title={take.provider_id}>
+        {shortProvider(take.provider_id)}
       </span>
-      <div style={{ flex: 1 }} />
-      <span className="timecode" style={{ fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }} title={rateOff ? `time-stretched ×${take.rate_factor.toFixed(2)} to fit slot` : undefined}>
-        {take.duration.toFixed(1)}s{rateOff && <span style={{ color: 'var(--warn-text)' }}> · ×{take.rate_factor.toFixed(2)}</span>}
-      </span>
-      {active && <span style={{ fontSize: 11, color: 'var(--ok)', whiteSpace: 'nowrap', flexShrink: 0 }}>in use</span>}
-      <Button
-        variant="ghost"
-        title={playing ? 'Stop' : 'Play take'}
-        onClick={() => playTake(api.mediaUrl(pid, take.path), take.id)}
-        style={{ padding: '0 8px', color: 'var(--text)' }}
+      {take.lang && <Badge>{take.lang.toUpperCase()}</Badge>}
+      <span style={{ flex: 1 }} />
+      <span
+        className="timecode"
+        style={{ whiteSpace: 'nowrap', flexShrink: 0, color: 'var(--text)' }}
+        title={rateOff ? `time-stretched ×${take.rate_factor.toFixed(2)} to fit the slot` : `${take.duration.toFixed(2)}s`}
       >
-        <Icon name={playing ? 'stop' : 'play'} size={12} />
-      </Button>
+        {take.duration.toFixed(1)}s
+        {rateOff && <span style={{ color: 'var(--warn-text)' }}> ×{take.rate_factor.toFixed(2)}</span>}
+      </span>
+      <IconButton
+        name={playing ? 'stop' : 'play'}
+        title={playing ? `Stop take ${n}` : `Play take ${n}`}
+        iconSize={11}
+        size={22}
+        onClick={() => playTake(api.mediaUrl(pid, take.path), take.id)}
+      />
     </label>
   )
 }
 
-// ---- sticky actions row -------------------------------------------------------
+// ---- Speaker tab ---------------------------------------------------------------------------------
 
-function ActionsRow({ project, segment, kept, jobs, toast, applyJob }: {
-  project: Project
-  segment: Segment
-  kept: boolean
-  jobs: Record<string, Job>
-  toast: (kind: Toast['kind'], text: string) => void
-  applyJob: (j: Job) => void
-}) {
-  const hasActiveJob = Object.values(jobs).some(
-    (j) => (j.status === 'queued' || j.status === 'running') && j.segment_id === segment.id,
-  )
+function SpeakerTab({ project, speaker }: { project: Project; speaker: Speaker }) {
+  const renameSpeaker = useStore((s) => s.renameSpeaker)
+  const toast = useStore((s) => s.toast)
+  const [name, setName] = useSyncedDraft(`${speaker.id}:name`, speaker.name)
+  const playingId = useCurrentlyPlayingTake()
+  const color = speakerColor(project, speaker.id)
+  const idx = project.speakers.findIndex((sp) => sp.id === speaker.id)
+  const lines = project.segments.filter((s) => s.speaker_id === speaker.id).length
+  const refId = `ref:${speaker.id}`
 
-  const missingSpeaker = project.script_source === 'english_srt' && !project.speakers.some((speaker) => speaker.id === segment.speaker_id)
-
-  const run = async (stages: ('translate' | 'synthesize')[]) => {
-    if (missingSpeaker || (project.script_source === 'english_srt' && stages.includes('translate'))) return
-    try {
-      const job = await api.regenerateSegment(project.id, segment.id, stages)
-      applyJob(job)
-    } catch (err) {
-      toast('error', err instanceof ApiError ? err.message : 'Failed to start regeneration.')
+  const commitName = () => {
+    const trimmed = name.trim()
+    if (!trimmed || trimmed === speaker.name) {
+      setName(speaker.name)
+      return
     }
+    void renameSpeaker(speaker.id, trimmed).catch((err: unknown) => {
+      toast('error', errorText(err, 'Failed to rename the speaker.'))
+      setName(speaker.name)
+    })
   }
 
   return (
-    <div style={{
-      flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8,
-      padding: '12px 18px', borderTop: '1px solid var(--border-strong)',
-    }}>
-      <Button
-        variant="default"
-        disabled={hasActiveJob || kept || project.script_source === 'english_srt'}
-        title={project.script_source === 'english_srt' ? 'Translation is off for uploaded English SRT' : kept ? 'kept as original song' : 'translate again, then re-voice'}
-        onClick={() => void run(['translate', 'synthesize'])}
-        style={{ flex: 1, minHeight: 44 }}
-      >
-        Re-translate
-      </Button>
-      <Button
-        variant="ok"
-        disabled={hasActiveJob || kept || missingSpeaker || (project.script_source === 'english_srt' && !segment.translated_text.trim())}
-        title={kept ? 'kept as original song' : missingSpeaker ? 'Choose a speaker before voicing' : project.script_source === 'english_srt' && !segment.translated_text.trim() ? 'Enter English wording before voicing' : 're-voice with the current English script'}
-        onClick={() => void run(['synthesize'])}
-        style={{ flex: 1, minHeight: 44 }}
-      >
-        {hasActiveJob ? 'Working…' : 'Re-voice line'}
-      </Button>
+    <>
+      <PropertyRow label="Name" labelWidth={LABEL_W}>
+        <TextInput
+          ariaLabel="Speaker name"
+          value={name}
+          onChange={setName}
+          onBlur={commitName}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+          style={fieldStyle}
+        />
+      </PropertyRow>
+      <PropertyRow label="Colour" labelWidth={LABEL_W}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span aria-label="Speaker colour" style={{ width: 12, height: 12, borderRadius: 3, background: color, flexShrink: 0 }} />
+          <Value mono dim>palette {idx < 0 ? '—' : (idx % 8) + 1} · by cast order</Value>
+        </div>
+      </PropertyRow>
+      <PropertyRow label="Reference" labelWidth={LABEL_W}>
+        {speaker.reference_path ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <IconButton
+              name={playingId === refId ? 'stop' : 'play'}
+              title={playingId === refId ? 'Stop reference clip' : 'Play reference clip'}
+              iconSize={11} size={22}
+              onClick={() => playTake(api.mediaUrl(project.id, speaker.reference_path!), refId)}
+            />
+            <Value mono dim>{speaker.reference_path.split('/').pop()}</Value>
+          </div>
+        ) : <Value dim>none</Value>}
+      </PropertyRow>
+      <PropertyRow label="Lines" labelWidth={LABEL_W}>
+        <Value>{lines} of {project.segments.length}</Value>
+      </PropertyRow>
+      <PropertyRow label="Id" labelWidth={LABEL_W}>
+        <Value mono dim>{speaker.id}</Value>
+      </PropertyRow>
+    </>
+  )
+}
+
+// ---- Info tab ------------------------------------------------------------------------------------
+
+function InfoTab({ project, segment }: { project: Project; segment: Segment }) {
+  const scored = segment.words.filter((w) => w.confidence !== null)
+  const mean = scored.length > 0 ? scored.reduce((a, w) => a + (w.confidence ?? 0), 0) / scored.length : null
+  const low = scored.filter((w) => (w.confidence ?? 1) < 0.6).length
+  const dirty = [segment.translate_dirty ? 'translate' : null, segment.synth_dirty ? 'synth' : null].filter(Boolean).join(', ')
+  return (
+    <>
+      <PropertyRow label="Segment" labelWidth={LABEL_W}><Value mono>{segment.id}</Value></PropertyRow>
+      <PropertyRow label="Languages" labelWidth={LABEL_W}>
+        <Value mono>{project.source_lang.toUpperCase()} → {project.target_lang.toUpperCase()}</Value>
+      </PropertyRow>
+      <PropertyRow label="Span" labelWidth={LABEL_W}>
+        <Value mono>{formatTime(segment.start, true)} – {formatTime(segment.end, true)}</Value>
+      </PropertyRow>
+      <PropertyRow label="Words" labelWidth={LABEL_W}>
+        <Value>{segment.words.length}{low > 0 ? <span style={{ color: 'var(--text-dim)' }}> · {low} low confidence</span> : null}</Value>
+      </PropertyRow>
+      <PropertyRow label="Confidence" labelWidth={LABEL_W}>
+        <Value mono>{mean === null ? '—' : mean.toFixed(2)}</Value>
+      </PropertyRow>
+      <PropertyRow label="Takes" labelWidth={LABEL_W}><Value>{segment.takes.length}</Value></PropertyRow>
+      <PropertyRow label="Active take" labelWidth={LABEL_W}><Value mono>{segment.active_take_id ?? '—'}</Value></PropertyRow>
+      <PropertyRow label="Dirty" labelWidth={LABEL_W}><Value dim={!dirty}>{dirty || 'none'}</Value></PropertyRow>
+      <PropertyRow label="Excluded" labelWidth={LABEL_W}><Value dim={!segment.skipped}>{segment.skipped ? 'yes — keeps original' : 'no'}</Value></PropertyRow>
+      {segment.notes && <PropertyRow label="Notes" labelWidth={LABEL_W} align="start"><Value dim>{segment.notes}</Value></PropertyRow>}
+    </>
+  )
+}
+
+// ---- skip range sheet --------------------------------------------------------------------------
+
+function SkipRangeSheet({ project, range }: { project: Project; range: TimeRange }) {
+  const updateSkipRange = useStore((s) => s.updateSkipRange)
+  const removeSkipRange = useStore((s) => s.removeSkipRange)
+  const toast = useStore((s) => s.toast)
+  const [label, setLabel] = useSyncedDraft(`${range.id}:label`, range.label)
+  const [start, setStart] = useSyncedDraft(`${range.id}:start`, range.start.toFixed(2))
+  const [end, setEnd] = useSyncedDraft(`${range.id}:end`, range.end.toFixed(2))
+
+  const duration = Math.max(0, range.end - range.start)
+  const lines = project.segments.filter((s) => s.start < range.end && s.end > range.start).length
+
+  const save = (patch: Partial<Pick<TimeRange, 'start' | 'end' | 'label'>>) => {
+    void updateSkipRange(range.id, patch).catch((err: unknown) => {
+      toast('error', errorText(err, 'Failed to update the range.'))
+    })
+  }
+  const commitTiming = () => {
+    const s = Number(start)
+    const e = Number(end)
+    const dur = project.media?.duration ?? Infinity
+    if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || e > dur) {
+      toast('error', `Range must satisfy 0 ≤ start < end ≤ ${formatTime(dur, true)}.`)
+      setStart(range.start.toFixed(2))
+      setEnd(range.end.toFixed(2))
+      return
+    }
+    const patch: Partial<Pick<TimeRange, 'start' | 'end'>> = {}
+    if (Math.abs(s - range.start) > 1e-6) patch.start = s
+    if (Math.abs(e - range.end) > 1e-6) patch.end = e
+    if (Object.keys(patch).length > 0) save(patch)
+  }
+  const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur() }
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <Header
+        title="Keep original"
+        right={`${formatTime(range.start, true).slice(0, -2)} – ${formatTime(range.end, true).slice(0, -2)}`}
+      />
+      <div style={bodyStyle}>
+        <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '2px 0 6px', lineHeight: 1.5 }}>
+          The mix keeps the original audio here; lines inside are neither translated nor voiced.
+        </div>
+        <PropertyRow label="Label" labelWidth={LABEL_W}>
+          <TextInput
+            ariaLabel="Range label"
+            value={label}
+            onChange={setLabel}
+            onBlur={() => { if (label !== range.label) save({ label }) }}
+            onKeyDown={blurOnEnter}
+            placeholder="e.g. opening song"
+            style={fieldStyle}
+          />
+        </PropertyRow>
+        <PropertyRow label="Start" labelWidth={LABEL_W}>
+          <TextInput
+            ariaLabel="Range start (seconds)" value={start} onChange={setStart} onBlur={commitTiming} onKeyDown={blurOnEnter}
+            style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: 11 }}
+          />
+        </PropertyRow>
+        <PropertyRow label="End" labelWidth={LABEL_W}>
+          <TextInput
+            ariaLabel="Range end (seconds)" value={end} onChange={setEnd} onBlur={commitTiming} onKeyDown={blurOnEnter}
+            style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: 11 }}
+          />
+        </PropertyRow>
+        <PropertyRow label="Duration" labelWidth={LABEL_W}><Value mono>{duration.toFixed(2)}s</Value></PropertyRow>
+        <PropertyRow label="Lines" labelWidth={LABEL_W}>
+          <Value>{lines} inside{lines > 0 ? <span style={{ color: 'var(--text-dim)' }}> · kept original</span> : null}</Value>
+        </PropertyRow>
+      </div>
+      <div style={{
+        height: 40, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px',
+        borderTop: '1px solid var(--border)',
+      }}>
+        <Button
+          variant="danger" size="sm" style={{ flex: 1 }}
+          title="Remove this range; its lines are dubbed again"
+          onClick={() => void removeSkipRange(range.id).catch((err: unknown) => toast('error', errorText(err, 'Failed to remove the range.')))}
+        >
+          Remove
+        </Button>
+      </div>
     </div>
   )
 }

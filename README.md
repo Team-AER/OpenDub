@@ -14,25 +14,29 @@ use the built-in fallbacks that need no model at all.
 
 ## How the pipeline works
 
-A dub runs through nine stages, always in this order:
+A dub runs through eleven stages, always in this order:
 
 ```
-upload → ingest → separate → transcribe → songs → translate → synthesize → mix → lip sync → render
+upload → ingest → separate → analyze → transcribe → songs → translate → synthesize → mix → lip sync → review → render
 ```
 
 | Stage | What it does | Done by |
 |---|---|---|
 | Ingest | Checks the file, makes a browser-friendly copy, extracts the audio | ffmpeg |
 | Separate | Splits the voices from the music and effects | separation provider |
+| Analyze | Collect optional picture and audio features | enabled analysis steps |
 | Transcribe | Writes down each spoken line with its timing, works out who says it, and cuts a voice reference clip for each speaker | transcription + diarization providers |
 | Songs | Marks sung lines so they can keep their original vocals | song detection provider |
 | Translate | Translates each line so it fits its time slot | translation provider |
 | Synthesize | Voices each translated line in the speaker's cloned voice | voice (TTS) provider |
 | Mix | Fits each take to its slot and lays the new voices over the background | ffmpeg |
 | Lip sync | Re-times mouth movement to the new audio | lip-sync provider |
+| Review | Run optional checks before export | enabled review steps |
 | Render | Writes the final `dubbed.mp4` | ffmpeg |
 
-Three stages are optional and show as *skipped* when they are off:
+The following stages can be skipped.
+
+- **Analyze** and **Review** run only when their steps are enabled.
 
 - **Songs** runs only when the project's song handling is **Keep original songs**
   (see [Songs and singing](#songs-and-singing)).
@@ -337,7 +341,16 @@ in `docker/xdub-requirements.txt`, on top of the shared lip-sync media lock. X-D
 
 ## The editor
 
-The editor has a stage strip across the top, three panels (**Script**, **Preview**,
+Use **Timeline editor** for word timing, split and merge, skip ranges, speaker controls and
+saved versions. Each successful mix saves a version. **Compact** keeps the script, preview
+and line inspector accessible on smaller screens. English SRT projects open there by default.
+
+**Settings** offers presets and a map of 41 capabilities. Choose **Providers & songs** for
+provider configuration, keys, and song handling. Advanced projects use stricter speech and
+timing checks. Set `providers.quality.runtime.strict_delivery` in the settings file to
+override this behavior.
+
+The compact editor has a stage strip across the top, three panels (**Script**, **Preview**,
 **Line inspector**) and a timeline along the bottom.
 
 - **Stage strip** — every stage with its status. Click a stage to read its details and to run,
@@ -516,7 +529,10 @@ next.md   the experiment currently proposed for a future trial
 
 ## Benchmarking & quality assessment
 
-There are two tools, both under `server/bench/`.
+Run the benchmark commands from `server/`. Use `python -m bench arena --help` to
+compare models on frozen evaluation packs and `python -m bench gate --help` to check
+for regressions between saved reports. See [backend quality](docs/backend-quality.md)
+for delivery checks and the [arena guide](server/bench/arena/CONTRIBUTING.md) for workers.
 
 ### Comparing local models (`bench suite`)
 
@@ -549,7 +565,7 @@ reference files:
 | songs | seconds of kept vocals, whether they survived into the mix | kept-span overlap, sung lines dubbed anyway (`ref_songs.jsonl`) |
 | translate | time-budget compliance, LLM judge (adequacy + fluency, via your configured endpoint) | chrF (`ref_translation.jsonl`) |
 | tts | degenerate-take rate, duration-clamp rate, round-trip WER, speaker similarity | — |
-| mix | integrated LUFS vs target, lead-in noise floor, dialogue-vs-bed margin | — |
+| mix | integrated LUFS vs target, lead-in level, dialogue-vs-bed margin | — |
 | lipsync | *(SyncNet slot — implemented once a live-action clip exists)* | — |
 
 Plus per-stage wall time, peak VRAM, and realtime factor on every run.
@@ -614,7 +630,7 @@ license of every provider you enable — start with [NOTICE](NOTICE) and each pr
 
 - Overlapping speech: recover, transcribe and dub people who talk at the same time. This is the
   currently proposed experiment; see [next.md](next.md).
-- More target languages (the pipeline is language-parameterized; the UI offers English only today)
+- Expand target-language coverage across voice providers
 - Per-speaker manual reference audio upload & voice profiles
 - Segment splitting/merging in the timeline
 - Sidechain ducking of the music under dialogue (the mix uses fixed levels today, matched to the

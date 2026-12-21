@@ -7,21 +7,42 @@ job progress is ``(completed_stages + stage_fraction) / total_stages``.
 
 ``start_segment_job`` re-runs translate and/or synthesize for a single segment, then marks
 mix/lipsync/render dirty (it does NOT auto-run mix).
+
+Model lifecycle (see providers/_runtime.py): each stage runs inside a model-manager hold, so the
+models it loads stay warm for the whole stage. At every stage boundary, idle models the next stage
+does not use are unloaded, and when a pipeline job ends (done, error or cancelled) every idle model
+is unloaded. Segment jobs keep local models warm for the idle TTL (quick successive regenerations)
+but release LLM servers as soon as they finish.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
+import math
 from collections.abc import Callable, Sequence
 
-from .. import store
+from .. import capabilities, store
 from ..jobs import Runner, engine
 from ..models import STAGE_ORDER, Job, Project, StageKey, StageStatus, now
+from ..providers._runtime import family, manager
 from ..providers.base import ProgressFn
 from . import stages as stage_impl
+from . import versions
 from .stages import StageSkipped, resolve_provider
 
-_SEGMENT_STAGES: tuple[StageKey, ...] = ("translate", "synthesize")
+log = logging.getLogger(__name__)
+
+_SEGMENT_STAGES: tuple[StageKey, ...] = ("transcribe", "translate", "synthesize")
+
+# Model families (first part of a model-manager key) each stage loads in-process; stages not
+# listed load none (demucs and the lip-sync models run as subprocesses). 'llm' is deliberately in
+# no set: an Ollama model left resident after translation (~9 GB) is what starves the next GPU stage.
+_STAGE_MODELS: dict[StageKey, frozenset[str]] = {
+    "transcribe": frozenset({"asr", "diarization", "quality"}),
+    "synthesize": frozenset({"tts", "asr", "quality"}),  # F5's verifier shares asr's whisper
+    "mix": frozenset({"quality"}),
+}
 
 
 # ---- public API ------------------------------------------------------------------------------
@@ -77,8 +98,11 @@ def start_segment_job(project_id: str, segment_id: str, stages: list[str]) -> Jo
     project = store.load(project_id)
     if project is None:
         raise KeyError(f"unknown project '{project_id}'")
-    if project.segment(segment_id) is None:
+    segment = project.segment(segment_id)
+    if segment is None:
         raise KeyError(f"unknown segment '{segment_id}' in project '{project_id}'")
+    if segment.skipped and any(s in ("translate", "synthesize") for s in stages):
+        raise ValueError("this line keeps the original audio (inside a skip range)")
 
     bad = sorted({s for s in stages if s not in _SEGMENT_STAGES})
     if bad:
@@ -88,7 +112,7 @@ def start_segment_job(project_id: str, segment_id: str, stages: list[str]) -> Jo
     wanted = set(stages)
     selected: list[StageKey] = [k for k in _SEGMENT_STAGES if k in wanted]
     if not selected:
-        raise ValueError("no stages requested; pass 'translate' and/or 'synthesize'")
+        raise ValueError("no stages requested; choose transcribe, translate or synthesize")
     if project.script_source == "english_srt" and "translate" in selected:
         raise ValueError("English SRT mode skips translation; edit the English text directly")
 
@@ -102,6 +126,12 @@ def start_segment_job(project_id: str, segment_id: str, stages: list[str]) -> Jo
 
 def _pipeline_runner(project_id: str, prior: dict[StageKey, StageStatus]) -> Runner:
     async def run(job: Job) -> None:
+        try:
+            await _run_pipeline(job)
+        finally:
+            await _release_models(None)
+
+    async def _run_pipeline(job: Job) -> None:
         total = len(job.stages)
         project: Project | None = None
         try:
@@ -126,11 +156,8 @@ def _pipeline_runner(project_id: str, prior: dict[StageKey, StageStatus]) -> Run
 
                 progress = _stage_progress(job, index, total)
                 try:
-                    if key == "lipsync" and (
-                        project.pipeline.choice("lipsync").provider_id == "lipsync.none"
-                    ):
-                        raise StageSkipped("lipsync provider is set to 'none'")
-                    detail = await stage_impl.STAGE_RUNNERS[key](project, job, progress)
+                    async with manager.hold_async():
+                        detail = await stage_impl.STAGE_RUNNERS[key](project, job, progress)
                     state.status = "done"
                     state.detail = detail or ""
                 except StageSkipped as skip:
@@ -147,11 +174,27 @@ def _pipeline_runner(project_id: str, prior: dict[StageKey, StageStatus]) -> Run
                     raise RuntimeError(f"stage '{key}' failed: {message}") from exc
 
                 state.updated_at = now()
+                if index + 1 < total:
+                    await _release_models(job.stages[index + 1])
                 job.progress = (index + 1) / total
                 job.message = f"{key}: {state.status}"
                 await _checkpoint(project)
                 engine.bus.publish_job(job)
             job.message = f"completed {total} stage(s)"
+            # Every run that completes Mix becomes a browsable version (snapshot of the
+            # on-disk state, taken after the last stage so a render is included).
+            if "mix" in job.stages and project is not None and project.stage("mix").status == "done":
+                job.message = "saving version"
+                engine.bus.publish_job(job)
+                async with store.lock(project_id):
+                    try:
+                        await asyncio.shield(versions.snapshot(project_id, kind="auto", job_id=job.id))
+                    except versions.VersionError:
+                        pass
+                fresh = store.load(project_id)
+                if fresh is not None:
+                    engine.bus.publish_project(fresh)
+                job.message = f"completed {total} stage(s)"
         except BaseException as exc:
             # Single cleanup point: a cancel/error landing ANYWHERE in the loop (including the
             # inter-stage checkpoints) must not leave stages stuck on "running"/"queued".
@@ -181,6 +224,15 @@ def _pipeline_runner(project_id: str, prior: dict[StageKey, StageStatus]) -> Run
 
 def _segment_runner(project_id: str, segment_id: str) -> Runner:
     async def run(job: Job) -> None:
+        try:
+            async with manager.hold_async():
+                await _run_segment(job)
+        finally:
+            # Local models stay warm for the idle TTL (the user often regenerates line after
+            # line); LLM servers are released now.
+            await _release_models(None, keep=lambda key: family(key) != "llm")
+
+    async def _run_segment(job: Job) -> None:
         project = store.load(project_id, track=True)
         if project is None:
             raise RuntimeError("project was deleted while the job was running")
@@ -194,6 +246,7 @@ def _segment_runner(project_id: str, segment_id: str) -> Runner:
 
         total = len(job.stages)
         completed = 0
+        downstream_from: StageKey = "translate" if "transcribe" in job.stages else "synthesize"
         try:
             for index, key in enumerate(job.stages):
                 job.stage = key
@@ -201,11 +254,12 @@ def _segment_runner(project_id: str, segment_id: str) -> Runner:
                 job.message = f"{key} for segment {segment_id}"
                 engine.bus.publish_job(job)
                 progress = _stage_progress(job, index, total)
-                if key == "translate":
+                if key == "transcribe":
+                    provider = resolve_provider(project, "asr")
+                    await stage_impl.transcribe_one(project, provider, segment, progress)
+                elif key == "translate":
                     if project.script_source == "english_srt":
-                        raise ValueError(
-                            "English SRT mode skips translation; edit the English text directly"
-                        )
+                        raise ValueError("English SRT mode skips translation; edit the English text directly")
                     provider = resolve_provider(project, "translation")
                     await stage_impl.translate_one(project, provider, segment, progress)
                 else:
@@ -218,19 +272,19 @@ def _segment_runner(project_id: str, segment_id: str) -> Runner:
                 engine.bus.publish_job(job)
         except asyncio.CancelledError:
             if completed:
-                project.mark_downstream_dirty("synthesize")
+                project.mark_downstream_dirty(downstream_from)
             # Shielded so a second cancel can't skip persisting what was already produced.
             with contextlib.suppress(asyncio.CancelledError):
                 await asyncio.shield(_checkpoint(project))
             raise
         except Exception:
             if completed:
-                project.mark_downstream_dirty("synthesize")
+                project.mark_downstream_dirty(downstream_from)
             await _checkpoint(project)
             raise
 
-        # Regenerated audio invalidates the mixdown and everything after it.
-        project.mark_downstream_dirty("synthesize")
+        # Regenerated text/audio invalidates everything after it.
+        project.mark_downstream_dirty(downstream_from)
         await _checkpoint(project)
         job.message = "segment updated"
 
@@ -238,6 +292,32 @@ def _segment_runner(project_id: str, segment_id: str) -> Runner:
 
 
 # ---- helpers ---------------------------------------------------------------------------------
+
+
+async def _release_models(
+    next_stage: StageKey | None, *, keep: Callable[[tuple], bool] | None = None
+) -> None:
+    """Unload idle models. Between stages: those ``next_stage`` does not load (models another
+    project's job is using or holding are spared). At job end (``next_stage=None``): everything
+    idle, and anything still busy (e.g. an uncancellable worker thread) as soon as it's released.
+    Best effort: a model that fails to unload must never fail the job."""
+    if next_stage is not None:
+        wanted = _STAGE_MODELS.get(next_stage, frozenset())
+
+        def keep(key: tuple) -> bool:
+            return family(key) in wanted
+
+    try:
+        await asyncio.shield(asyncio.to_thread(
+            manager.unload_idle, keep=keep, defer_busy=next_stage is None
+        ))
+    except asyncio.CancelledError:
+        # The shielded unload still completes in its thread. Mid-run the cancel must stop the
+        # job; at job end the work is already finished (or already being cancelled).
+        if next_stage is not None:
+            raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("releasing models failed: %s", exc)
 
 
 async def _checkpoint(project: Project) -> None:
@@ -255,17 +335,18 @@ def _stage_needs_run(project: Project, key: StageKey) -> bool:
     flags don't count."""
     if key == "translate" and project.script_source == "english_srt":
         return False
+    if key in ("analyze", "review") and _stage_disabled(project, key):
+        return False
     if project.stage(key).status == "skipped" and _stage_disabled(project, key):
         return False
     if project.stage(key).status != "done":
         return True
     if key == "transcribe" and project.script_source == "translation" and not project.segments:
         return True  # repair legacy runs that reported success without finding any dialogue
-    dubbed = [s for s in project.segments if not project.keeps_original(s)]
     if key == "translate":
-        return any(s.translate_dirty for s in dubbed)
+        return any(s.translate_dirty for s in project.segments if not project.keeps_original(s))
     if key == "synthesize":
-        return any(s.synth_dirty for s in dubbed)
+        return any(s.synth_dirty for s in project.segments if not project.keeps_original(s))
     return False
 
 
@@ -274,6 +355,9 @@ def _stage_disabled(project: Project, key: StageKey) -> bool:
         return project.script_source == "english_srt"
     if key == "songs":
         return project.song_mode == "dub" or project.separation_target == "dialogue"
+    if key in ("analyze", "review"):
+        resolved = capabilities.resolve(project.pipeline)
+        return not any(resolved[c.id].enabled for c in capabilities.steps(key, "post"))
     if key == "lipsync":
         return project.pipeline.choice("lipsync").provider_id == "lipsync.none"
     return False
@@ -320,7 +404,7 @@ def _stage_progress(job: Job, index: int, total: int) -> ProgressFn:
             f = float(fraction)
         except (TypeError, ValueError):
             f = 0.0
-        if f != f:  # NaN
+        if math.isnan(f):
             f = 0.0
         f = min(1.0, max(0.0, f))
         job.progress = min((index + f) / max(total, 1), 0.999)

@@ -324,6 +324,143 @@ async def atempo(wav: Path, out_wav: Path, factor: float) -> None:
     )
 
 
+_SILENCE_START_RE = re.compile(r"silence_start:\s*(-?[\d.]+)")
+_SILENCE_END_RE = re.compile(r"silence_end:\s*(-?[\d.]+)")
+
+
+async def detect_silences(
+    audio: Path, noise_db: float = -35.0, min_dur: float = 0.45
+) -> list[tuple[float, float | None]]:
+    """Run silencedetect over `audio`, returning (start, end) silence intervals.
+
+    `end` is `None` when the stream ends while still inside a silence run (ffmpeg never emits a
+    matching `silence_end` then) — callers substitute the total duration. The filter reports at
+    info level on stderr, so this bypasses `_run`'s `-loglevel error` like `measure_loudness`.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        FFMPEG_BIN,
+        "-hide_banner", "-nostats", "-loglevel", "info",
+        "-i", str(audio),
+        "-af", f"silencedetect=noise={noise_db:g}dB:d={min_dur:g}",
+        "-f", "null", "-",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, stderr = await proc.communicate()
+    except asyncio.CancelledError:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        raise
+    text = stderr.decode("utf-8", "replace")
+    starts: list[float] = []
+    ends: list[float] = []
+    for line in text.splitlines():
+        m = _SILENCE_START_RE.search(line)
+        if m:
+            starts.append(float(m.group(1)))
+            continue
+        m = _SILENCE_END_RE.search(line)
+        if m:
+            ends.append(float(m.group(1)))
+    if proc.returncode not in (0, None) and not starts and not ends:
+        raise RuntimeError(f"{FFMPEG_BIN} silencedetect failed (exit {proc.returncode}): {text[-500:]}")
+    return [(start, ends[i] if i < len(ends) else None) for i, start in enumerate(starts)]
+
+
+_PTS_TIME_RE = re.compile(r"pts_time:(\S+)")
+_SCENE_SCORE_RE = re.compile(r"lavfi\.scene_score=(\S+)")
+
+
+async def detect_scene_changes(video: Path, threshold: float = 0.3) -> list[tuple[float, float]]:
+    """Shot boundaries as (time, score) pairs, score in 0..1, via the `scene` frame-difference
+    metric. Frames are downscaled first (the metric is resolution-independent and ~10x faster)."""
+    tmp = video.parent / f".scenes_{uuid.uuid4().hex[:8]}.txt"
+    try:
+        await _ffmpeg(
+            "-i", str(video),
+            "-an",
+            "-vf", f"scale=320:-2,select='gt(scene,{threshold:g})',metadata=print:file={tmp}",
+            "-f", "null", "-",
+        )
+        text = tmp.read_text() if tmp.exists() else ""
+    finally:
+        tmp.unlink(missing_ok=True)
+    cuts: list[tuple[float, float]] = []
+    t: float | None = None
+    for line in text.splitlines():
+        m = _PTS_TIME_RE.search(line)
+        if m:
+            try:
+                t = float(m.group(1))
+            except ValueError:
+                t = None
+            continue
+        m = _SCENE_SCORE_RE.search(line)
+        if m and t is not None:
+            try:
+                cuts.append((round(t, 3), min(1.0, max(0.0, float(m.group(1))))))
+            except ValueError:
+                pass
+            t = None
+    return cuts
+
+
+async def overlay_ranges(
+    base_video: Path, overlay_video: Path, ranges: list[tuple[float, float]], out_path: Path
+) -> None:
+    """Video-only output: `base_video` with the picture of `overlay_video` shown during `ranges`
+    (used to put the original picture back over a lip-synced render inside skip ranges)."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not ranges:
+        await _ffmpeg("-i", str(base_video), "-an", "-c:v", "copy", str(out_path))
+        return
+    enable = "+".join(f"between(t,{s:.3f},{e:.3f})" for s, e in ranges)
+    graph = (
+        "[1:v][0:v]scale2ref[ov][base];"
+        f"[base][ov]overlay=eof_action=pass:enable='{enable}'[v]"
+    )
+    script = out_path.parent / f".overlay_{uuid.uuid4().hex[:8]}.txt"
+    try:
+        script.write_text(graph)
+        await _ffmpeg(
+            "-i", str(base_video),
+            "-i", str(overlay_video),
+            "-filter_complex_script", str(script),
+            "-map", "[v]",
+            "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+            str(out_path),
+        )
+    finally:
+        script.unlink(missing_ok=True)
+
+
+async def filmstrip(
+    video: Path, out_jpg: Path, interval: float, cols: int, tile_w: int = 96, tile_h: int = 54
+) -> int:
+    """Contact sheet of one frame every `interval` seconds, `cols` tiles per row, each
+    `tile_w`x`tile_h` (letterboxed on black). Returns the number of tiles written."""
+    out_jpg.parent.mkdir(parents=True, exist_ok=True)
+    info = await probe(video)
+    count = max(1, int(info.duration // interval) + 1)
+    rows = (count + cols - 1) // cols
+    await _ffmpeg(
+        "-i", str(video),
+        "-an",
+        "-vf",
+        (
+            f"fps=1/{interval:g},scale={tile_w}:{tile_h}:force_original_aspect_ratio=decrease,"
+            f"pad={tile_w}:{tile_h}:(ow-iw)/2:(oh-ih)/2:black,tile={cols}x{rows}"
+        ),
+        "-frames:v", "1",
+        "-q:v", "5",
+        str(out_jpg),
+    )
+    return count
+
+
 async def to_m4a(wav: Path, out_path: Path, bitrate: str = "192k") -> None:
     """Encode audio to AAC in an m4a container (faststart for progressive playback).
 
@@ -374,6 +511,62 @@ async def mux(video: Path, audio: Path, out_path: Path) -> None:
     )
 
 
+async def validate_render(path: Path, expected_duration: float, tolerance: float = 0.5) -> dict[str, float]:
+    """Verify the encoded file can be decoded and has a complete audio stream.
+
+    This checks the delivered container after muxing, rather than trusting the
+    intermediate WAV. An audio-only source is valid when its source has no video.
+    """
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError(f"render missing or empty: {path}")
+    info = await probe(path)
+    if not info.has_audio:
+        raise RuntimeError(f"render has no audio stream: {path}")
+    if info.duration <= 0 or abs(info.duration - expected_duration) > tolerance:
+        raise RuntimeError(
+            f"render duration {info.duration:.3f}s differs from expected "
+            f"{expected_duration:.3f}s (tolerance {tolerance:.3f}s): {path}"
+        )
+    raw = await _ffprobe(
+        "-print_format", "json", "-show_entries",
+        "stream=codec_type,start_time,duration", str(path),
+    )
+    streams = json.loads(raw or b"{}").get("streams", [])
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if audio is None:
+        raise RuntimeError(f"render has no audio stream: {path}")
+    audio_start = _parse_fraction(audio.get("start_time"))
+    audio_duration = _parse_fraction(audio.get("duration"))
+    if audio_duration > 0 and abs(audio_duration - expected_duration) > tolerance:
+        raise RuntimeError(
+            f"render audio duration {audio_duration:.3f}s differs from expected "
+            f"{expected_duration:.3f}s: {path}"
+        )
+    if video is not None:
+        video_start = _parse_fraction(video.get("start_time"))
+        video_duration = _parse_fraction(video.get("duration"))
+        if abs(audio_start - video_start) > 0.15:
+            raise RuntimeError(
+                f"render audio/video start offset {audio_start - video_start:+.3f}s exceeds 0.15s: {path}"
+            )
+        if audio_duration > 0 and video_duration > 0 and abs(audio_duration - video_duration) > tolerance:
+            raise RuntimeError(
+                f"render audio/video end mismatch {audio_duration - video_duration:+.3f}s: {path}"
+            )
+    # Decode every stream through the end; corrupt AAC packets and broken video
+    # can pass a metadata probe yet fail here.
+    await _ffmpeg(
+        "-xerror", "-i", str(path), "-map", "0:v?", "-map", "0:a?", "-f", "null", "-"
+    )
+    return {
+        "duration": info.duration,
+        "expected_duration": expected_duration,
+        "audio_duration": audio_duration,
+        "audio_start": audio_start,
+    }
+
+
 async def loudness_normalize(wav: Path, out_wav: Path, i: float = -16.0) -> None:
     """One-pass loudnorm to integrated loudness `i` LUFS.
 
@@ -393,6 +586,7 @@ async def loudness_normalize(wav: Path, out_wav: Path, i: float = -16.0) -> None
 
 
 _EBUR128_I_RE = re.compile(r"I:\s*(-?[0-9.]+)\s*LUFS")
+_EBUR128_PEAK_RE = re.compile(r"True peak:\s*Peak:\s*(-?(?:[0-9.]+|inf))\s*dBFS")
 
 # ebur128's gated integrated-loudness floor: a (near-)silent file measures at/below this.
 SILENCE_LUFS = -70.0
@@ -446,6 +640,27 @@ async def momentary_loudness(wav: Path) -> list[float]:
         frames[round(float(m.group(1)) * 10)] = max(float(m.group(2)), SILENCE_LUFS)
     n = max(frames) + 1 if frames else 0
     return [frames.get(i, SILENCE_LUFS) for i in range(n)]
+async def measure_true_peak(audio: Path) -> float:
+    """EBU R128 oversampled true peak in dBTP, measured on the encoded artifact."""
+    proc = await asyncio.create_subprocess_exec(
+        FFMPEG_BIN, "-hide_banner", "-nostats", "-i", str(audio),
+        "-af", "ebur128=peak=true", "-f", "null", "-",
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, stderr = await proc.communicate()
+    except asyncio.CancelledError:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        raise
+    report = stderr.decode("utf-8", "replace")
+    if proc.returncode != 0:
+        raise RuntimeError(f"{FFMPEG_BIN} true-peak meter failed: {report[-4000:]}")
+    matches = _EBUR128_PEAK_RE.findall(report)
+    if not matches:
+        raise RuntimeError(f"could not parse true peak for {audio}")
+    peak = float(matches[-1])
+    return max(-120.0, peak)  # finite sentinel for a silent render report
 
 
 async def apply_gain(wav: Path, out_wav: Path, gain_db: float, true_peak_db: float | None = None) -> None:
@@ -601,7 +816,7 @@ async def pad_or_trim(wav: Path, out_wav: Path, target: float) -> None:
     )
 
 
-async def amix_weighted(inputs: list[tuple[Path, float]], out_wav: Path) -> None:
+async def amix_weighted(inputs: list[tuple[Path, float]], out_wav: Path, float_output: bool = False) -> None:
     """Sum any number of wavs (ffmpeg amix, normalize=0), each through a static `volume` gain
     in dB. Output length follows the FIRST input (duration=first)."""
     if not inputs:
@@ -621,14 +836,40 @@ async def amix_weighted(inputs: list[tuple[Path, float]], out_wav: Path) -> None
         "-map", "[out]",
         "-ar", str(_STD_SAMPLE_RATE),
         "-ac", str(_STD_CHANNELS),
-        "-c:a", "pcm_s16le",
+        "-c:a", "pcm_f32le" if float_output else "pcm_s16le",
         str(out_wav),
     )
 
 
-async def amix(vocals: Path, background: Path, out_wav: Path, background_gain_db: float = -2.0) -> None:
-    """Mix two wavs (ffmpeg amix, normalize=0) with a volume filter applied to `background`."""
-    await amix_weighted([(vocals, 0.0), (background, background_gain_db)], out_wav)
+async def amix(
+    vocals: Path, background: Path, out_wav: Path, background_gain_db: float = -2.0,
+    float_output: bool = False,
+    ducking_mix: float = 0.0,
+) -> None:
+    """Mix two wavs, optionally compressing the bed only under audible vocals."""
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    if ducking_mix > 0:
+        filt = (
+            f"[1:a]volume={background_gain_db}dB[bg];"
+            "[0:a]asplit=2[vox][key];"
+            f"[bg][key]sidechaincompress=threshold=0.04:ratio=3:attack=25:release=250:mix={min(1.0, ducking_mix):.3f}[ducked];"
+            "[vox][ducked]amix=inputs=2:duration=first:normalize=0[out]"
+        )
+    else:
+        filt = (
+            f"[1:a]volume={background_gain_db}dB[bg];"
+            "[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]"
+        )
+    await _ffmpeg(
+        "-i", str(vocals),
+        "-i", str(background),
+        "-filter_complex", filt,
+        "-map", "[out]",
+        "-ar", str(_STD_SAMPLE_RATE),
+        "-ac", str(_STD_CHANNELS),
+        "-c:a", "pcm_f32le" if float_output else "pcm_s16le",
+        str(out_wav),
+    )
 
 
 async def apply_envelope(

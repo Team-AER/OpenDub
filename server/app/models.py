@@ -5,23 +5,24 @@ Mirrored field-for-field (snake_case) in web/src/types.ts. Change both together.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 StageKey = Literal[
-    "ingest", "separate", "transcribe", "songs", "translate", "synthesize", "mix", "lipsync",
-    "render",
+    "ingest", "separate", "analyze", "transcribe", "songs", "translate", "synthesize", "mix", "lipsync",
+    "review", "render",
 ]
 STAGE_ORDER: list[StageKey] = [
-    "ingest", "separate", "transcribe", "songs", "translate", "synthesize", "mix", "lipsync",
-    "render",
+    "ingest", "separate", "analyze", "transcribe", "songs", "translate", "synthesize", "mix", "lipsync",
+    "review", "render",
 ]
 
-ProviderKind = Literal[
-    "separation", "asr", "diarization", "song_detection", "translation", "tts", "lipsync"
-]
+# One provider kind per capability (see app/capabilities.py). The original six double as
+# PipelineConfig fields; the rest are configured through PipelineConfig.capabilities.
+ProviderKind = str
+LEGACY_KINDS = ("separation", "asr", "diarization", "song_detection", "translation", "tts", "lipsync")
 
 # How sung passages are handled. "dub": treat them like dialogue (legacy behaviour).
 # "keep_original": keep the source vocals in song spans and dub only the spoken lines.
@@ -35,17 +36,26 @@ JobStatus = Literal["queued", "running", "done", "error", "cancelled"]
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
+class StepState(BaseModel):
+    """Outcome of one capability step inside a stage (keyed by capability id, e.g. "A3")."""
+
+    status: Literal["done", "skipped", "error"] = "done"
+    provider_id: str = ""
+    detail: str = ""
+
+
 class StageState(BaseModel):
     status: StageStatus = "pending"
     detail: str = ""
     updated_at: datetime | None = None
+    steps: dict[str, StepState] = Field(default_factory=dict)
 
 
 class Take(BaseModel):
@@ -55,6 +65,17 @@ class Take(BaseModel):
     provider_id: str = ""
     rate_factor: float = 1.0  # atempo factor applied during mix to fit the slot
     created_at: datetime = Field(default_factory=now)
+    lang: str = ""  # target language the take was voiced in ("" on takes from before this field)
+
+
+class Word(BaseModel):
+    """One recognized word with its timing. `text` keeps the recognizer's own spacing (a leading
+    space in spaced languages, none in e.g. Japanese) so words join back with ''."""
+
+    start: float
+    end: float
+    text: str
+    confidence: float | None = None
 
 
 class Segment(BaseModel):
@@ -73,6 +94,7 @@ class Segment(BaseModel):
     # translation or synthesis. A manual `emotion` wins — see `delivery()`.
     emotion_detected: str = ""
     notes: str = ""
+    words: list[Word] = Field(default_factory=list)  # source-side word timing (A4), may be empty
     takes: list[Take] = Field(default_factory=list)
     active_take_id: str | None = None
     translate_dirty: bool = False
@@ -82,12 +104,16 @@ class Segment(BaseModel):
     # never clobbers a manual choice.
     song_detected: bool = False
     song_score: float | None = None
+    song_override: bool | None = None
 
     def delivery(self) -> str:
         """The style hint handed to translation and TTS: the manual `emotion`, else what the
         source audio sounded like."""
         return self.emotion.strip() or self.emotion_detected
-    song_override: bool | None = None
+    # Derived from Project.skip_ranges (pipeline/regions.apply_skip_ranges): a skipped line keeps
+    # the original audio and is neither translated nor voiced. Persisted so stages, the checkpoint
+    # merge and the UI agree without recomputing.
+    skipped: bool = False
 
     @property
     def duration(self) -> float:
@@ -102,6 +128,17 @@ class Segment(BaseModel):
             if t.id == self.active_take_id:
                 return t
         return None
+
+
+class TimeRange(BaseModel):
+    """A span the user excludes from dubbing: the mix keeps the original audio (and lip sync the
+    original picture) between start and end."""
+
+    id: str = Field(default_factory=lambda: new_id("rng"))
+    start: float
+    end: float
+    label: str = ""
+    source: Literal["user", "A3", "D7"] = "user"  # who created it; always user-editable
 
 
 class Speaker(BaseModel):
@@ -126,7 +163,27 @@ class ProviderChoice(BaseModel):
     options: dict[str, Any] = Field(default_factory=dict)
 
 
+class CapabilityChoice(BaseModel):
+    """Per-capability configuration, keyed by capability id in PipelineConfig.capabilities.
+    For the six legacy kinds the provider lives in the PipelineConfig field instead and
+    `provider_id` here is informational."""
+
+    enabled: bool = False
+    provider_id: str = ""
+    options: dict[str, Any] = Field(default_factory=dict)  # provider options override
+    params: dict[str, Any] = Field(default_factory=dict)  # capability-level knobs
+
+
 class PipelineConfig(BaseModel):
+    # Simple mode applies a preset+runtime (capabilities.apply_preset writes concrete choices);
+    # any per-capability edit in Advanced mode flips preset to "custom".
+    mode: Literal["simple", "advanced"] = "simple"
+    preset: Literal["minimal", "balanced", "max", "custom"] = "minimal"
+    runtime: Literal["builtin", "local", "cloud", "custom"] = "builtin"
+    lipsync_enabled: bool = False
+    subtitles_enabled: bool = False
+    capabilities: dict[str, CapabilityChoice] = Field(default_factory=dict)
+
     separation: ProviderChoice = ProviderChoice(provider_id="separation.passthrough")
     asr: ProviderChoice = ProviderChoice(provider_id="asr.mock")
     diarization: ProviderChoice = ProviderChoice(provider_id="diarization.single_speaker")
@@ -135,7 +192,19 @@ class PipelineConfig(BaseModel):
     tts: ProviderChoice = ProviderChoice(provider_id="tts.mock")
     lipsync: ProviderChoice = ProviderChoice(provider_id="lipsync.none")
 
+    @model_validator(mode="after")
+    def _legacy_lipsync(self) -> PipelineConfig:
+        # Manifests written before the capability map have no lipsync_enabled; a configured
+        # lip-sync provider there means the user wants lip sync.
+        if "lipsync_enabled" not in self.model_fields_set and (
+            self.lipsync.provider_id != "lipsync.none"
+        ):
+            self.lipsync_enabled = True
+        return self
+
     def choice(self, kind: ProviderKind) -> ProviderChoice:
+        if kind not in LEGACY_KINDS:
+            raise KeyError(f"'{kind}' is not a pipeline-field provider kind")
         return getattr(self, kind)
 
 
@@ -221,6 +290,10 @@ class Project(BaseModel):
     # Fixed renderings for recurring names/terms (see GlossaryEntry). Filled by the translate
     # stage's first pass when empty; user edits via PATCH /projects win from then on.
     glossary: list[GlossaryEntry] = Field(default_factory=list)
+    skip_ranges: list[TimeRange] = Field(default_factory=list)
+    # Version the working state was last snapshotted to / restored from; any mutation route
+    # clears it (the working state then differs from every version).
+    active_version_id: str | None = None
 
     def stage(self, key: StageKey) -> StageState:
         return self.stages.setdefault(key, StageState())
@@ -228,7 +301,7 @@ class Project(BaseModel):
     def keeps_original(self, seg: Segment) -> bool:
         """The single gate for "this line plays the original audio instead of a dub": used by
         translate/synthesize/mix, the orchestrator's dirty checks, regenerate and the UI."""
-        return (
+        return seg.skipped or (
             self.separation_target == "vocals"
             and self.song_mode == "keep_original"
             and seg.is_song
@@ -260,15 +333,73 @@ class ProjectSummary(BaseModel):
     name: str
     created_at: datetime
     duration: float = 0.0
+    source_lang: str = "ja"
     target_lang: str = "en"
     segment_count: int = 0
     stages: dict[str, StageState] = Field(default_factory=dict)
+    version_count: int = 0
+    languages: list[str] = Field(default_factory=list)  # distinct target languages dubbed so far
+
+
+VersionKind = Literal["auto", "manual", "pre_restore"]
+
+
+class Version(BaseModel):
+    """Metadata of one dubbing attempt, stored as versions/<id>/meta.json. The full state
+    (segments, speakers, pipeline, skip ranges) lives next to it in state.json."""
+
+    id: str = Field(default_factory=lambda: new_id("ver"))
+    label: str = ""
+    kind: VersionKind = "auto"
+    created_at: datetime = Field(default_factory=now)
+    source_lang: str = "ja"
+    target_lang: str = "en"
+    preset: str = "minimal"
+    runtime: str = "builtin"
+    providers: dict[str, str] = Field(default_factory=dict)  # legacy kind -> provider id
+    stages: dict[str, StageState] = Field(default_factory=dict)
+    segment_count: int = 0
+    voiced_count: int = 0
+    skipped_ranges: int = 0
+    has_mix: bool = False
+    has_render: bool = False
+    outputs: dict[str, str] = Field(default_factory=dict)  # 'dub_mix' | 'playback_dub' | 'dubbed' -> rel path
+    summary: str = ""
+    bytes: int = 0
+    job_id: str | None = None
+    parent_id: str | None = None  # active_version_id when this one was taken (lineage)
+
+
+class ScriptState(BaseModel):
+    """Editable script and soundtrack choices saved with each version."""
+    script_source: ScriptSource
+    subtitle_filename: str
+    subtitle_cues: list[SubtitleCue]
+    subtitle_warnings: list[str]
+    subtitle_source_segments: list[Segment]
+    glossary: list[GlossaryEntry]
+    song_mode: SongMode
+    song_regions: list[SongRegion]
+    separation_target: SeparationTarget
+    keep_untranscribed_vocals: bool
+    untranscribed_vocal_spans: list[tuple[float, float]]
+
+
+class VersionState(BaseModel):
+    """versions/<id>/state.json — everything needed to restore the working state."""
+
+    pipeline: PipelineConfig
+    media: MediaInfo | None = None
+    speakers: list[Speaker]
+    script: ScriptState | None = None
+    segments: list[Segment]  # Take.path rewritten to versions/<id>/takes/...
+    skip_ranges: list[TimeRange] = Field(default_factory=list)
 
 
 class Job(BaseModel):
     id: str = Field(default_factory=lambda: new_id("job"))
     project_id: str
-    kind: Literal["pipeline", "segment", "ingest"]
+    kind: Literal["pipeline", "segment", "ingest", "restore"]
     stages: list[StageKey] = Field(default_factory=list)
     segment_id: str | None = None
     status: JobStatus = "queued"
@@ -288,6 +419,7 @@ class ASRSegment(BaseModel):
     start: float
     end: float
     text: str
+    words: list[Word] = Field(default_factory=list)  # empty when the recognizer has no word timing
 
 
 class SongSegmentInput(BaseModel):
@@ -316,6 +448,9 @@ class TranslationRequest(BaseModel):
     duration: float = 0.0  # seconds available in the slot
     context_before: list[str] = Field(default_factory=list)
     context_after: list[str] = Field(default_factory=list)
+    terminology: dict[str, str] = Field(default_factory=dict)
+    previous_translation: str = ""
+    measured_duration: float | None = None
 
 
 class TTSRequest(BaseModel):

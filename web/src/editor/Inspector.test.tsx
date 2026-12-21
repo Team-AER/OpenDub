@@ -2,24 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { demoProject } from '../test/fixtures'
-import type { Project, Segment } from '../types'
+import type { Project, Segment, Speaker, TimeRange } from '../types'
 
-// Mock the API layer: the Inspector commits edits through the store, which calls api.updateSegment.
-type SegmentPatch = Partial<Segment>
-const updateSegment = vi.fn(async (_pid: string, sid: string, patch: SegmentPatch): Promise<Segment> => {
-  const seg = useStore.getState().project?.segments.find((s) => s.id === sid)
-  if (!seg) throw new Error(`no segment ${sid}`)
+const updateSegment = vi.fn(async (_pid: string, sid: string, patch: Partial<Segment>): Promise<Segment> => {
+  const seg = project.segments.find((s) => s.id === sid)!
   return { ...seg, ...patch }
 })
-const regenerateSegment = vi.fn()
+const updateSpeaker = vi.fn(async (_pid: string, spid: string, patch: Partial<Speaker>): Promise<Speaker> => ({
+  ...project.speakers.find((s) => s.id === spid)!, ...patch,
+}))
+const setSkipRanges = vi.fn(async (_pid: string, ranges: TimeRange[]): Promise<Project> => ({ ...project, skip_ranges: ranges }))
 
 vi.mock('../api/client', () => ({
   api: {
-    updateSegment: (pid: string, sid: string, patch: SegmentPatch) => updateSegment(pid, sid, patch),
-    regenerateSegment: () => regenerateSegment(),
+    updateSegment: (pid: string, sid: string, patch: Partial<Segment>) => updateSegment(pid, sid, patch),
+    updateSpeaker: (pid: string, spid: string, patch: Partial<Speaker>) => updateSpeaker(pid, spid, patch),
+    setSkipRanges: (pid: string, ranges: TimeRange[]) => setSkipRanges(pid, ranges),
+    regenerateSegment: vi.fn(),
     mediaUrl: (pid: string, rel: string) => `/api/media/${pid}/${rel}`,
   },
-  ApiError: class ApiError extends Error {},
   subscribeProjectEvents: () => () => {},
 }))
 
@@ -28,130 +29,124 @@ import { Inspector } from './Inspector'
 import { useStore } from '../state/store'
 
 const base = demoProject.segments[0]
-const SID = base.id
-
-function seed(song: Partial<Pick<Segment, 'song_detected' | 'song_score' | 'song_override'>>, song_mode: Project['song_mode'] = 'keep_original') {
-  const segment: Segment = { ...base, ...song }
-  useStore.setState({
-    project: { ...demoProject, song_mode, segments: [segment] },
-    selection: SID,
-    jobs: {},
-  })
+const project: Project = {
+  ...demoProject,
+  speakers: [
+    ...demoProject.speakers,
+    { id: 'spk_2', name: 'Speaker 2', color: '#4fb286', reference_path: null },
+  ],
+  segments: [
+    {
+      ...base, id: 'seg_a', start: 1, end: 3, source_text: 'こんにちは', translated_text: 'Hello',
+      words: [{ start: 1, end: 2, text: 'こんにちは', confidence: 0.8 }],
+      takes: [
+        { id: 'take_1', path: 'takes/1.wav', duration: 1.9, provider_id: 'tts.mock', rate_factor: 1, created_at: '2026-07-08T09:00:00Z', lang: 'en' },
+        { id: 'take_2', path: 'takes/2.wav', duration: 2.4, provider_id: 'tts.f5_tts', rate_factor: 0.83, created_at: '2026-07-08T09:01:00Z', lang: 'en' },
+      ],
+      active_take_id: 'take_2',
+    },
+    { ...base, id: 'seg_b', start: 4, end: 6, source_text: 'second', translated_text: 'Second', speaker_id: 'spk_2' },
+  ],
+  skip_ranges: [{ id: 'rng_1', start: 3.5, end: 6.5, label: 'song' }],
 }
 
-const checkbox = () => screen.getByRole('checkbox', { name: 'Song — keep original audio' })
+function mount(state: Partial<ReturnType<typeof useStore.getState>> = {}) {
+  useStore.setState({ project, selection: null, skipSelection: null, jobs: {}, toasts: [], ...state })
+  return render(<Inspector />)
+}
 
-describe('Inspector — song handling', () => {
-  beforeEach(() => {
-    updateSegment.mockClear()
-    regenerateSegment.mockClear()
+describe('Inspector', () => {
+  beforeEach(() => { updateSegment.mockClear(); updateSpeaker.mockClear(); setSkipRanges.mockClear() })
+
+  it('shows a hint when nothing is selected', () => {
+    mount()
+    expect(screen.getByText(/Select a line/)).toBeInTheDocument()
   })
 
-  it('ticking the checkbox sets a manual keep override', async () => {
-    seed({ song_detected: false, song_score: 0.12, song_override: null })
-    render(<Inspector />)
-
-    expect(checkbox()).not.toBeChecked()
-    expect(screen.getByText('auto · 12%')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Reset to auto' })).not.toBeInTheDocument()
-
-    await userEvent.click(checkbox())
-    await waitFor(() => expect(updateSegment).toHaveBeenCalledWith(demoProject.id, SID, { song_override: true }))
-    // the store merges the PATCH response, so the line is now kept
-    await waitFor(() => expect(checkbox()).toBeChecked())
-    expect(screen.getByText('manual')).toBeInTheDocument()
+  it('shows the line number, range and tabs for the selected line', () => {
+    mount({ selection: 'seg_b' })
+    expect(screen.getByText('Line 02')).toBeInTheDocument()
+    expect(screen.getByText('0:04.0 – 0:06.0 · 2.0s')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Inspector tabs' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Translation' })).toHaveValue('Second')
   })
 
-  it('a kept line shows the notice and disables regeneration', () => {
-    seed({ song_detected: true, song_score: 0.87, song_override: null })
-    render(<Inspector />)
+  it('switches between the Line, Speaker and Info tabs', async () => {
+    mount({ selection: 'seg_a' })
+    await userEvent.click(screen.getByRole('button', { name: 'Speaker' }))
+    expect(screen.getByRole('textbox', { name: 'Speaker name' })).toHaveValue('Speaker 1')
+    expect(screen.getByText('1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play reference clip' })).toBeInTheDocument()
 
-    expect(checkbox()).toBeChecked()
-    expect(screen.getByText('auto · 87%')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Plays the original song — not translated or voiced.')
-    expect(screen.getByRole('button', { name: 'Re-translate' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Re-translate' })).toHaveAttribute('title', 'kept as original song')
-    expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Info' }))
+    expect(screen.getByText('seg_a')).toBeInTheDocument()
+    expect(screen.getByText('0.80')).toBeInTheDocument()
+    expect(screen.getByText('take_2')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Line' }))
+    expect(screen.getByRole('combobox', { name: 'Speaker' })).toBeInTheDocument()
   })
 
-  it('a dubbed line keeps regeneration enabled', () => {
-    seed({ song_detected: false, song_score: null, song_override: null })
-    render(<Inspector />)
-
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Re-translate' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeEnabled()
+  it('changing the speaker patches the segment', async () => {
+    mount({ selection: 'seg_a' })
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Speaker' }), 'spk_2')
+    expect(updateSegment).toHaveBeenCalledWith(project.id, 'seg_a', { speaker_id: 'spk_2' })
   })
 
-  it('dialogue stems ignore stale song overrides and keep dialogue editing available', () => {
-    seed({ song_override: true })
-    const project = useStore.getState().project!
-    useStore.setState({ project: { ...project, separation_target: 'dialogue' } })
-    render(<Inspector />)
-
-    expect(screen.queryByRole('checkbox', { name: 'Song — keep original audio' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Singing stays in the background track/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Re-translate' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeEnabled()
+  it('lists takes newest first and selecting one sets active_take_id', async () => {
+    mount({ selection: 'seg_a' })
+    const radios = screen.getAllByRole('radio')
+    expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual(['Use take 2', 'Use take 1'])
+    expect(radios[0]).toBeChecked()
+    expect(screen.getByText('×0.83')).toBeInTheDocument()
+    await userEvent.click(radios[1])
+    expect(updateSegment).toHaveBeenCalledWith(project.id, 'seg_a', { active_take_id: 'take_1' })
   })
 
-  it('is disabled with a hint when the project dubs songs like dialogue', () => {
-    seed({ song_detected: true, song_score: 0.9, song_override: null }, 'dub')
-    render(<Inspector />)
-
-    expect(checkbox()).toBeDisabled()
-    expect(screen.getByText(/Set Songs → "Keep original songs" in Settings/)).toBeInTheDocument()
-    // dub mode: nothing is kept, so no notice and regeneration stays available
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Re-translate' })).toBeEnabled()
-  })
-
-  it('"Reset to auto" clears the override with an explicit null', async () => {
-    seed({ song_detected: false, song_score: 0.3, song_override: true })
-    render(<Inspector />)
-
-    expect(checkbox()).toBeChecked()
-    expect(screen.getByText('manual')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Reset to auto' }))
-    await waitFor(() => expect(updateSegment).toHaveBeenCalledWith(demoProject.id, SID, { song_override: null }))
-    // back to the detector's verdict (not sung)
-    await waitFor(() => expect(checkbox()).not.toBeChecked())
-    expect(screen.getByText('auto · 30%')).toBeInTheDocument()
-  })
-})
-
-describe('Inspector — uploaded English wording', () => {
-  it('saves a missing English line without offering automatic translation', async () => {
-    updateSegment.mockClear()
-    regenerateSegment.mockClear()
-    useStore.setState({ project: { ...demoProject, script_source: 'english_srt', segments: [{ ...base, translated_text: '', translate_dirty: true }] }, selection: SID, jobs: {} })
-    render(<Inspector />)
-    expect(screen.getByRole('button', { name: 'Re-translate' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeDisabled()
-    expect(screen.queryByText(/re-translate to update/)).not.toBeInTheDocument()
-    const english = screen.getByRole('textbox', { name: 'English script' })
-    await userEvent.type(english, 'English wording from the subtitle')
+  it('commits an edited translation on blur, and only when it changed', async () => {
+    mount({ selection: 'seg_a' })
+    const ta = screen.getByRole('textbox', { name: 'Translation' })
+    await userEvent.click(ta)
     await userEvent.tab()
-    await waitFor(() => expect(updateSegment).toHaveBeenCalledWith(demoProject.id, SID, { translated_text: 'English wording from the subtitle' }))
-    expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeEnabled()
-    expect(regenerateSegment).not.toHaveBeenCalled()
+    expect(updateSegment).not.toHaveBeenCalled()
+    await userEvent.type(ta, ' there')
+    await userEvent.tab()
+    expect(updateSegment).toHaveBeenCalledWith(project.id, 'seg_a', { translated_text: 'Hello there' })
   })
-})
 
-it('requires a speaker for an unmatched imported cue and saves an explicit assignment', async () => {
-  updateSegment.mockClear()
-  regenerateSegment.mockClear()
-  useStore.setState({ project: { ...demoProject, script_source: 'english_srt', segments: [{ ...base, speaker_id: '', source_text: '', translated_text: 'An otherwise missed English line' }] }, selection: SID, jobs: {} })
-  render(<Inspector />)
-  const speaker = screen.getByRole('combobox', { name: 'Speaker' })
-  expect(speaker).toHaveValue('')
-  expect(screen.getByRole('option', { name: 'Choose a speaker' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeDisabled()
-  expect(screen.getByRole('status')).toHaveTextContent('Choose a speaker for this line before voicing')
-  await userEvent.selectOptions(speaker, demoProject.speakers[0].id)
-  await waitFor(() => expect(updateSegment).toHaveBeenCalledWith(demoProject.id, SID, { speaker_id: demoProject.speakers[0].id }))
-  expect(screen.getByRole('button', { name: 'Re-voice line' })).toBeEnabled()
-  expect(screen.getByRole('textbox', { name: 'English script' })).toHaveValue('An otherwise missed English line')
-  expect(regenerateSegment).not.toHaveBeenCalled()
+  it('rejects an invalid timing edit with a toast and reverts the field', async () => {
+    mount({ selection: 'seg_a' })
+    const end = screen.getByRole('textbox', { name: 'End (seconds)' })
+    await userEvent.clear(end)
+    await userEvent.type(end, '0.5')
+    await userEvent.tab()
+    expect(updateSegment).not.toHaveBeenCalled()
+    expect(useStore.getState().toasts[0]?.text).toMatch(/Timing must/)
+    expect(end).toHaveValue('3.00')
+  })
+
+  it('renames the speaker from the Speaker tab', async () => {
+    mount({ selection: 'seg_a' })
+    await userEvent.click(screen.getByRole('button', { name: 'Speaker' }))
+    const name = screen.getByRole('textbox', { name: 'Speaker name' })
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Hanako{Enter}')
+    expect(updateSpeaker).toHaveBeenCalledWith(project.id, 'spk_d639006e', { name: 'Hanako' })
+  })
+
+  it('shows the skip range sheet when a range is selected and nothing else is', async () => {
+    mount({ skipSelection: 'rng_1' })
+    expect(screen.getByText('Keep original')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Range label' })).toHaveValue('song')
+    // seg_b (4–6) lies inside 3.5–6.5
+    expect(screen.getByText(/1 inside/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(setSkipRanges).toHaveBeenCalledWith(project.id, []))
+  })
+
+  it('prefers the segment over a stale skip selection', () => {
+    mount({ selection: 'seg_a', skipSelection: 'rng_1' })
+    expect(screen.getByText('Line 01')).toBeInTheDocument()
+  })
 })

@@ -4,100 +4,105 @@ import userEvent from '@testing-library/user-event'
 import { demoProject } from '../test/fixtures'
 import type { Job } from '../types'
 
-const { runPipeline } = vi.hoisted(() => ({ runPipeline: vi.fn() }))
-vi.mock('../api/client', () => ({ api: { runPipeline }, subscribeProjectEvents: () => () => {} }))
+const runPipeline = vi.fn()
+const cancelJob = vi.fn()
+
+vi.mock('../api/client', () => ({
+  api: {
+    runPipeline: (...args: unknown[]) => runPipeline(...args),
+    cancelJob: (...args: unknown[]) => cancelJob(...args),
+  },
+}))
+
+import { RunControls, StatusStrip } from './PipelineBar'
 import { useStore } from '../state/store'
-import { hasCurrentRender, PipelineFailures, PipelineStepper } from './PipelineBar'
 
-const job: Job = { id: 'job-stage', project_id: demoProject.id, kind: 'pipeline', stages: ['translate'], segment_id: null, status: 'queued', progress: 0, stage: null, message: '', error: null, created_at: '', started_at: null, finished_at: null }
-const voicedProject = { ...demoProject, segments: [{ ...demoProject.segments[0], active_take_id: 'take_ready',
-  takes: [{ id: 'take_ready', path: 'audio/ready.wav', duration: 2, provider_id: 'tts.indextts', rate_factor: 1, created_at: '' }],
-}] }
+const job = (over: Partial<Job> = {}): Job => ({
+  id: 'job_1', project_id: demoProject.id, kind: 'pipeline', stages: ['translate', 'synthesize', 'mix'],
+  segment_id: null, status: 'queued', progress: 0, stage: null, message: '', error: null,
+  created_at: '2026-09-24T14:00:00Z', started_at: null, finished_at: null, ...over,
+})
 
-describe('Pipeline stage inspection and execution', () => {
+describe('StatusStrip — stages as steps; nothing runs on a bare click', () => {
   beforeEach(() => {
-    runPipeline.mockReset().mockResolvedValue(job)
-    useStore.setState({ project: demoProject, jobs: {}, view: 'editor', runViewOpen: false })
+    useStore.setState({ project: demoProject, jobs: {}, toasts: [] })
+    runPipeline.mockReset()
+    runPipeline.mockResolvedValue(job())
   })
 
-  it('promotes export only when rendered output is current', () => {
-    expect(hasCurrentRender(voicedProject)).toBe(true)
-    expect(hasCurrentRender(demoProject)).toBe(false)
-    expect(hasCurrentRender({ ...demoProject, segments: [] })).toBe(false)
-    expect(hasCurrentRender({ ...demoProject, segments: [{ ...demoProject.segments[0], synth_dirty: true }] })).toBe(false)
-    expect(hasCurrentRender({ ...demoProject, stages: { ...demoProject.stages, mix: { status: 'dirty', detail: '', updated_at: null } } })).toBe(false)
+  it('renders all eleven stages with their statuses', () => {
+    render(<StatusStrip />)
+    const nav = screen.getByRole('navigation', { name: 'Pipeline stages' })
+    const steps = within(nav).getAllByRole('button')
+    expect(steps).toHaveLength(11)
+    expect(within(nav).getByTitle('Ingest: Done')).toBeInTheDocument()
+    expect(within(nav).getByTitle('Analyze: skipped')).toBeInTheDocument()
+    expect(within(nav).getByTitle('Review: Not run yet')).toBeInTheDocument()
   })
 
-  it('inspects a completed stage without creating a job, then runs only on the explicit action', async () => {
-    render(<PipelineStepper />)
-    const stage = within(screen.getByRole('navigation', { name: 'Pipeline stages' })).getByRole('button', { name: /Translate/ })
-    await userEvent.click(stage)
-    expect(stage).toHaveAttribute('aria-expanded', 'true')
+  it('a click opens a popover with the detail and the capability steps; nothing runs', async () => {
+    render(<StatusStrip />)
+    await userEvent.click(screen.getByTitle('Transcribe: Done'))
+    const pop = screen.getByRole('dialog')
+    expect(pop).toHaveTextContent('5 segments, 1 speaker(s)')
+    expect(within(pop).getByRole('list', { name: 'Capability steps' })).toHaveTextContent(/A7.*done.*speaker_embed\.mfcc/)
     expect(runPipeline).not.toHaveBeenCalled()
-    expect(useStore.getState().jobs).toEqual({})
-    await userEvent.click(screen.getByRole('button', { name: 'Re-run Translate' }))
+  })
+
+  it('"Run only this stage" posts a run for just that stage', async () => {
+    render(<StatusStrip />)
+    await userEvent.click(screen.getByTitle('Translate: Done'))
+    await userEvent.click(screen.getByRole('button', { name: 'Run only this stage' }))
     await waitFor(() => expect(runPipeline).toHaveBeenCalledWith(demoProject.id, ['translate']))
-    expect(runPipeline).toHaveBeenCalledTimes(1)
-    expect(useStore.getState().jobs[job.id]).toEqual(job)
-    expect(screen.getByRole('button', { name: 'Re-run Translate' })).toBeDisabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useStore.getState().jobs.job_1).toBeTruthy()
   })
 
-  it('disables translation for uploaded English and ignores stale translation flags', async () => {
-    const project = { ...voicedProject, script_source: 'english_srt' as const, segments: [{ ...voicedProject.segments[0], translate_dirty: true }] }
-    expect(hasCurrentRender(project)).toBe(true)
-    useStore.setState({ project })
-    render(<PipelineStepper />)
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Pipeline stages' })).getByRole('button', { name: /Translate off/ }))
-    expect(screen.getByRole('button', { name: 'Translation off' })).toBeDisabled()
-    expect(screen.getByText(/Uploaded English wording is preserved/)).toBeInTheDocument()
-    expect(runPipeline).not.toHaveBeenCalled()
+  it('"Run from here" runs this stage through Render', async () => {
+    render(<StatusStrip />)
+    await userEvent.click(screen.getByTitle('Mix: Done'))
+    await userEvent.click(screen.getByRole('button', { name: 'Run from here' }))
+    await waitFor(() => expect(runPipeline).toHaveBeenCalledWith(demoProject.id, ['mix', 'lipsync', 'review', 'render']))
   })
 
-  it('keeps failed-stage details visible with settings and intentional retry actions', async () => {
-    useStore.setState({ project: { ...demoProject, stages: { ...demoProject.stages, translate: { status: 'error', detail: 'Provider credentials are missing.', updated_at: null } } } })
-    render(<PipelineFailures />)
-    expect(screen.getByRole('status')).toHaveTextContent('Provider credentials are missing.')
-    expect(runPipeline).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Check settings' }))
-    expect(useStore.getState().view).toBe('settings')
-    expect(runPipeline).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Retry Translate' }))
-    expect(runPipeline).toHaveBeenCalledWith(demoProject.id, ['translate'])
+  it('shows the changed-lines count when lines are dirty', () => {
+    const seg = demoProject.segments[0]
+    useStore.setState({
+      project: { ...demoProject, segments: [{ ...seg, translate_dirty: true }, { ...seg, id: 'seg_2', synth_dirty: true }] },
+    })
+    render(<StatusStrip />)
+    expect(screen.getByText('2 lines changed')).toBeInTheDocument()
+  })
+})
+
+describe('RunControls', () => {
+  beforeEach(() => {
+    useStore.setState({ project: demoProject, jobs: {}, toasts: [], runViewOpen: false })
+    runPipeline.mockReset()
+    cancelJob.mockReset()
   })
 
-  it('offers recovery instead of a blind retry for anime face-detection failures', async () => {
-    useStore.setState({ project: { ...demoProject, stages: { ...demoProject.stages, lipsync: {
-      status: 'error', detail: 'LatentSync inference failed. Last output:\nRuntimeError: Face not detected', updated_at: null,
-    } } } })
-    render(<PipelineFailures />)
-    expect(screen.getByRole('status')).toHaveTextContent('do not reliably recognize anime faces')
-    expect(screen.getByLabelText('Technical error details')).not.toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Retry Lip sync' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Render without lip sync' })).toBeEnabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Check settings' }))
-    expect(useStore.getState().settingsKind).toBe('lipsync')
-    expect(runPipeline).not.toHaveBeenCalled()
+  it('offers to run only the changed lines when some are dirty', () => {
+    const seg = demoProject.segments[0]
+    useStore.setState({ project: { ...demoProject, segments: [{ ...seg, synth_dirty: true }] } })
+    render(<RunControls />)
+    expect(screen.getByRole('button', { name: /Run 1 changed line$/ })).toBeInTheDocument()
   })
 
-  it('rerenders after an explicit lip-sync retry', async () => {
-    useStore.setState({ project: { ...demoProject, stages: { ...demoProject.stages,
-      lipsync: { status: 'error', detail: 'Worker unavailable', updated_at: null },
-    } } })
-    render(<PipelineFailures />)
-    await userEvent.click(screen.getByRole('button', { name: 'Retry Lip sync & render' }))
-    expect(runPipeline).toHaveBeenCalledWith(demoProject.id, ['lipsync', 'render'])
+  it('runs the whole pipeline otherwise', async () => {
+    runPipeline.mockResolvedValue(job())
+    render(<RunControls />)
+    await userEvent.click(screen.getByRole('button', { name: 'Run pipeline' }))
+    await waitFor(() => expect(runPipeline).toHaveBeenCalledWith(demoProject.id))
   })
 
-  it('cannot bypass an out-of-date mix through the stage retry', async () => {
-    useStore.setState({ project: { ...demoProject, stages: { ...demoProject.stages,
-      mix: { status: 'dirty', detail: '', updated_at: null },
-      lipsync: { status: 'error', detail: 'Worker unavailable', updated_at: null },
-    } } })
-    render(<PipelineFailures />)
-    const retry = screen.getByRole('button', { name: 'Retry Lip sync & render' })
-    expect(retry).toBeDisabled()
-    expect(retry).toHaveAttribute('title', 'Run Mix before lip sync.')
-    await userEvent.click(retry)
-    expect(runPipeline).not.toHaveBeenCalled()
+  it('becomes a progress pill with cancel while a job is active', async () => {
+    useStore.setState({ jobs: { job_1: job({ status: 'running', stage: 'synthesize', progress: 0.42 }) } })
+    render(<RunControls />)
+    expect(screen.getByRole('button', { name: /Synthesize 42%/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel run' }))
+    expect(cancelJob).toHaveBeenCalledWith('job_1')
+    await userEvent.click(screen.getByRole('button', { name: /Synthesize 42%/ }))
+    expect(useStore.getState().runViewOpen).toBe(true)
   })
 })

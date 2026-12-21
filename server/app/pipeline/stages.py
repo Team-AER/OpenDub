@@ -11,13 +11,16 @@ reports progress 0..1 through the given callback. Stages raise:
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
+import math
 import re
 import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TypeVar
 
-from .. import config, store
+from .. import capabilities, config, store
 from ..jobs import engine
 from ..media import ffmpeg, waveform
 from ..models import (
@@ -31,6 +34,7 @@ from ..models import (
     SongSegmentInput,
     Speaker,
     StageKey,
+    StepState,
     Take,
     TranslationRequest,
     TTSRequest,
@@ -43,14 +47,19 @@ from ..providers.base import (
     Provider,
     SeparationProvider,
     SongDetectionProvider,
+    StepContext,
+    StepProvider,
+    StepSkipped,
     TranslationProvider,
     TTSProvider,
     get_provider_class,
 )
+from . import analysis, quality, regions, segmentation
 from . import audio as audio_utils
 from . import glossary as glossary_utils
 from . import prosody
 from .subtitle_mapping import apply_subtitles, skip_translation, validate_subtitle_duration
+from . import runtime_quality as rq
 
 StageRunner = Callable[[Project, Job, ProgressFn], Awaitable[str]]
 
@@ -58,7 +67,7 @@ _P = TypeVar("_P", bound=Provider)
 
 # speaker reference construction (transcribe stage)
 _REF_MIN_SEGMENT = 1.0  # only use segments at least this long (seconds)
-_REF_MAX_TOTAL = 30.0  # total reference length cap (seconds)
+_REF_MAX_TOTAL = 10.0  # total reference length cap (seconds)
 _REF_PAD = 0.05  # padding around each slice (seconds)
 
 _MIN_SLOT = 0.01  # segments shorter than this are considered degenerate
@@ -134,7 +143,7 @@ def _sub(progress: ProgressFn, lo: float, hi: float) -> ProgressFn:
             f = float(fraction)
         except (TypeError, ValueError):
             f = 0.0
-        if f != f:  # NaN
+        if math.isnan(f):
             f = 0.0
         progress(lo + span * min(1.0, max(0.0, f)), message)
 
@@ -147,6 +156,84 @@ async def _checkpoint(project: Project) -> None:
     async with store.lock(project.id):
         await asyncio.to_thread(store.save_merged, project)
     engine.bus.publish_project(project)
+
+
+# ---- capability steps ----------------------------------------------------------------------
+
+
+async def run_steps(
+    project: Project, stage: StageKey, slot: capabilities.Slot, progress: ProgressFn
+) -> list[str]:
+    """Run the enabled capability steps registered for (stage, slot), in order. A failing step
+    is recorded and the stage carries on: only the stage body itself can fail a stage. Returns
+    one short note per step that ran, for the stage detail."""
+    caps = capabilities.steps(stage, slot)
+    if not caps:
+        return []
+    resolved = capabilities.resolve(project.pipeline)
+    state = project.stage(stage)
+    notes: list[str] = []
+    todo = [c for c in caps if resolved[c.id].enabled]
+    for cap in caps:
+        if cap not in todo:
+            state.steps.pop(cap.id, None)
+    for i, cap in enumerate(todo):
+        choice = resolved[cap.id]
+        step = StepState(provider_id=choice.provider_id)
+        sub = _sub(progress, i / len(todo), (i + 1) / len(todo))
+        try:
+            cls = get_provider_class(choice.provider_id)
+            options = dict(config.provider_options(choice.provider_id))
+            options.update(choice.options)
+            provider = cls(options)
+            if not isinstance(provider, StepProvider):
+                raise StageError(f"'{choice.provider_id}' is not a step provider")
+            ok, reason = provider.available()
+            if not ok:
+                raise StageError(f"not available: {reason}")
+            sub(0.0, f"{cap.id} · {cap.name}")
+            ctx = StepContext(
+                project=project,
+                project_dir=store.project_dir(project.id),
+                capability_id=cap.id,
+                params=choice.params,
+                enabled={k: v.enabled for k, v in resolved.items()},
+            )
+            step.detail = await provider.run(ctx, sub)
+            notes.append(f"{cap.id} ok")
+        except StepSkipped as skip:
+            step.status, step.detail = "skipped", str(skip)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - optional steps degrade, never fail the stage
+            step.status, step.detail = "error", str(exc) or type(exc).__name__
+            notes.append(f"{cap.id} failed")
+        state.steps[cap.id] = step
+    return notes
+
+
+def _with_steps(stage: StageKey, body: StageRunner | None) -> StageRunner:
+    """Wrap a stage body with its pre/post capability steps. A stage with no body (analyze,
+    review) is skipped when none of its steps are enabled."""
+
+    async def run(project: Project, job: Job, progress: ProgressFn) -> str:
+        has_pre = bool(capabilities.steps(stage, "pre"))
+        has_post = bool(capabilities.steps(stage, "post"))
+        if body is None:
+            resolved = capabilities.resolve(project.pipeline)
+            if not any(resolved[c.id].enabled for c in capabilities.steps(stage, "post")):
+                project.stage(stage).steps.clear()
+                raise StageSkipped("no capabilities enabled for this stage")
+            notes = await run_steps(project, stage, "post", progress)
+            return ", ".join(notes)
+        lo, hi = (0.1 if has_pre else 0.0), (0.85 if has_post else 1.0)
+        notes = await run_steps(project, stage, "pre", _sub(progress, 0.0, lo))
+        detail = await body(project, job, _sub(progress, lo, hi))
+        notes += await run_steps(project, stage, "post", _sub(progress, hi, 1.0))
+        failed = [n for n in notes if n.endswith("failed")]
+        return f"{detail}; {', '.join(failed)}" if failed else detail
+
+    return run
 
 
 # ---- ingest --------------------------------------------------------------------------------
@@ -196,6 +283,12 @@ async def run_ingest(project: Project, job: Job, progress: ProgressFn) -> str:
     progress(0.85, "computing waveform")
     await waveform.generate_peaks(original, _out(project, "waveforms/original.json"))
 
+    progress(0.92, "detecting shot changes")
+    # Anchors and the filmstrip are conveniences: the routes recompute them on demand.
+    with contextlib.suppress(RuntimeError):
+        await analysis.detect_scenes(project, refresh=True)
+        await analysis.filmstrip(project, refresh=True)
+
     project.mark_downstream_dirty("ingest")
     progress(1.0, "ingest complete")
     return f"{info.duration:.1f}s, {info.width}x{info.height} @ {info.fps:.4g} fps"
@@ -219,8 +312,16 @@ async def run_separate(project: Project, job: Job, progress: ProgressFn) -> str:
     # The files already have these semantics even if preview generation subsequently fails.
     project.separation_target = target
     project.mark_downstream_dirty("separate")
+    expected = await ffmpeg.wav_duration(original)
+    for name, path in (("vocals", vocals), ("background", background)):
+        stats = await asyncio.to_thread(quality.audio_stats, path)
+        if stats['status'] != 'ok' or abs((stats.get('duration_s') or 0) - expected) > 0.15:
+            raise StageError(f"invalid {name} stem: unreadable or duration differs from source")
+
     progress(0.9, "computing vocals waveform")
     await waveform.generate_peaks(vocals, _out(project, "waveforms/vocals.json"))
+    with contextlib.suppress(RuntimeError):
+        await analysis.detect_silences(project, refresh=True)
 
     progress(1.0, "separation complete")
     return f"separated {target} with {provider.meta.id}"
@@ -239,11 +340,16 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
 
     progress(0.0, f"transcribing with {asr.meta.id}")
     raw = await asr.transcribe(vocals, project.source_lang, _sub(progress, 0.0, 0.55))
-    cleaned = [
-        ASRSegment(start=max(0.0, s.start), end=s.end, text=s.text.strip())
-        for s in raw
-        if s.text.strip() and (s.end - s.start) > _MIN_SLOT
-    ]
+    duration = project.media.duration if project.media else await ffmpeg.wav_duration(vocals)
+    cleaned = []
+    for item in raw:
+        if not math.isfinite(item.start) or not math.isfinite(item.end):
+            continue
+        start, end = max(0.0, item.start), min(duration, item.end)
+        if item.text.strip() and end - start > _MIN_SLOT:
+            words = [w for w in item.words if math.isfinite(w.start) and math.isfinite(w.end)
+                     and start <= w.start < w.end <= end]
+            cleaned.append(ASRSegment(start=start, end=end, text=item.text.strip(), words=words))
     if not cleaned and (project.separation_target != "dialogue" or raw):
         raise StageError(f"ASR ({asr.meta.id}) produced no usable segments")
 
@@ -260,6 +366,14 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
                 f"for {len(cleaned)} segments"
             )
 
+    c1 = capabilities.resolve(project.pipeline)["C1"]
+    if c1.provider_id == "segmentation.pause":
+        cleaned, labels = segmentation.resegment_speakers(
+            cleaned, labels,
+            min_pause=float(c1.params.get("min_pause") or 0.35),
+            max_line_seconds=float(c1.params.get("max_line_seconds") or 12.0),
+        )
+
     # Speakers named in label order of first appearance, colors from the palette.
     speakers: list[Speaker] = []
     by_label: dict[str, Speaker] = {}
@@ -273,7 +387,13 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
             speakers.append(speaker)
 
     segments = [
-        Segment(start=a.start, end=a.end, source_text=a.text, speaker_id=by_label[label].id)
+        Segment(
+            start=a.start,
+            end=a.end,
+            source_text=a.text,
+            speaker_id=by_label[label].id,
+            words=a.words,
+        )
         for a, label in zip(cleaned, labels)
     ]
     segments.sort(key=lambda s: (s.start, s.end))
@@ -286,66 +406,146 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
 
     project.segments = segments
     project.speakers = speakers
+    regions.apply_skip_ranges(project)
 
-    progress(0.75, "building speaker references")
+    progress(0.75, "analyzing source delivery")
+    for seg in (segments if _strict(project) else []):
+        clip = _out(project, f"audio/segments/{seg.id}/source.wav")
+        await ffmpeg.slice_audio(vocals, clip, seg.start, seg.end)
+        await rq.source_delivery(project, seg, clip)
     for i, speaker in enumerate(speakers):
         await _build_speaker_reference(project, speaker, vocals)
-        progress(0.75 + 0.25 * (i + 1) / len(speakers), f"reference for {speaker.name}")
-
+        progress(0.85 + 0.15 * (i + 1) / len(speakers), f"reference for {speaker.name}")
     project.mark_downstream_dirty("transcribe")
     # Build speaker references from the original diarized ASR lines first. Imported
     # cues may consolidate lines, but the references remain tied to the real speaker.
     if project.script_source == "english_srt":
         apply_subtitles(project, transcribed=True)
+        regions.apply_skip_ranges(project)
     return f"{len(segments)} segments, {len(speakers)} speaker(s); {diarization_detail}"
 
 
 async def _build_speaker_reference(project: Project, speaker: Speaker, vocals: Path) -> None:
-    """Concat the speaker's longest segments (each ≥1 s, sliced from vocals.wav with a small pad)
-    up to ~30 s total into speakers/<id>/reference.wav.
+    """Choose clean, isolated speech; keep an exact transcript alongside the reference."""
+    candidates = []
+    diagnostics = []
+    has_speech = any(s.speaker_id == speaker.id and not s.skipped and not s.is_song for s in project.segments)
+    for seg in project.segments:
+        if seg.speaker_id != speaker.id or seg.skipped or (seg.is_song and has_speech) or seg.duration < _REF_MIN_SEGMENT:
+            continue
+        overlaps = any(other.id != seg.id and other.start < seg.end and other.end > seg.start
+                       for other in project.segments)
+        if overlaps or seg.duration > _REF_MAX_TOTAL:
+            diagnostics.append({'id': seg.id, 'excluded': 'overlap or reference too long'})
+            continue
+        clip = _out(project, f"audio/segments/{seg.id}/source.wav")
+        await ffmpeg.slice_audio(vocals, clip, seg.start, seg.end)
+        stats = await asyncio.to_thread(quality.audio_stats, clip)
+        if stats['status'] != 'ok' or (stats.get('peak_dbfs') or -120) < -45:
+            continue
+        delivery = rq.read(project, f'segments/{seg.id}').get('source_delivery', {})
+        if delivery.get('emotion') in ('singing', 'crying', 'screaming'):
+            diagnostics.append({'id': seg.id, 'excluded': 'unsuitable expressive reference'})
+            continue
+        confidence = [w.confidence for w in seg.words if w.confidence is not None]
+        confidence = sum(confidence) / len(confidence) if confidence else 0.5
+        clipping = stats.get('clipping_fraction') or 0
+        if clipping > 0.01:
+            continue
+        # Favour stable intelligible speech, not maximally loud/emotional recordings.
+        score = confidence - clipping * 10 + min(seg.duration, 6) / 30
+        diagnostics.append({'id': seg.id, 'score': score, 'audio': stats})
+        candidates.append((score, seg, clip))
+    speaker.reference_path = None
+    if candidates:
+        _, best, clip = max(candidates, key=lambda entry: entry[0])
+        rel = f"speakers/{speaker.id}/reference.wav"
+        await asyncio.to_thread(shutil.copyfile, clip, _out(project, rel))
+        _out(project, f"speakers/{speaker.id}/reference.txt").write_text(best.source_text)
+        speaker.reference_path = rel
+    rq.write(project, f'references/{speaker.id}', {
+        'selected': speaker.reference_path, 'candidates': diagnostics,
+        'status': 'selected' if candidates else 'unavailable',
+        'reason': '' if candidates else 'no isolated, unclipped speech reference available'})
 
-    Sung lines are excluded (singing is a poor identity reference for spoken TTS) unless the
-    speaker only sings, in which case all of their lines are used."""
-    segs = [s for s in project.segments if s.speaker_id == speaker.id]
-    if not segs:
-        return
-    spoken = [s for s in segs if project.separation_target == "dialogue" or not s.is_song]
-    if spoken:
-        segs = spoken
-    candidates = sorted(
-        (s for s in segs if s.duration >= _REF_MIN_SEGMENT),
-        key=lambda s: s.duration,
-        reverse=True,
-    )
-    if not candidates:  # nothing ≥1 s — fall back to the single longest utterance
-        candidates = [max(segs, key=lambda s: s.duration)]
-    picked: list[Segment] = []
-    total = 0.0
-    for s in candidates:
-        if picked and total + s.duration > _REF_MAX_TOTAL:
-            continue  # too big for the remaining budget; a shorter one may still fit
-        picked.append(s)
-        total += s.duration
-        if total >= _REF_MAX_TOTAL:
-            break
-    picked.sort(key=lambda s: s.start)  # chronological order sounds most natural
 
-    ref_rel = f"speakers/{speaker.id}/reference.wav"
-    ref = _out(project, ref_rel)
-    parts: list[Path] = []
+# ---- work selection ------------------------------------------------------------------------
+
+
+def translate_targets(project: Project) -> list[Segment]:
+    """Lines the translate stage will process: not skipped, have source text, and are either
+    flagged dirty or still untranslated. Shared with the orchestrator's run selection so a line
+    without output (a fresh insert) is never left behind."""
+    return [
+        s
+        for s in project.segments
+        if not project.keeps_original(s)
+        and s.source_text.strip()
+        and (s.translate_dirty or not s.translated_text.strip())
+    ]
+
+
+def synth_targets(project: Project) -> list[Segment]:
+    return [
+        s
+        for s in project.segments
+        if not project.keeps_original(s)
+        and s.translated_text.strip()
+        and (s.synth_dirty or not s.takes)
+    ]
+
+
+_UNSPACED_LANGS = {"ja", "zh", "th", "yue", "lo", "km", "my"}
+
+
+def _joiner(lang: str) -> str:
+    """Separator between joined lines of text: nothing for scripts written without spaces."""
+    return "" if lang.split("-")[0].lower() in _UNSPACED_LANGS else " "
+
+
+async def transcribe_one(
+    project: Project, provider: Provider, segment: Segment, progress: ProgressFn, pad: float = 0.15
+) -> None:
+    """Re-run ASR over one segment's time range (per-segment correction). Timing is kept — the
+    user chose the range; words are offset back into project time."""
+    if not isinstance(provider, ASRProvider):
+        raise StageError(f"provider '{provider.meta.id}' is not an ASR provider")
+    vocals = _require(project, "audio/vocals.wav", "run separate first")
+    clip = _out(project, f"audio/segments/{segment.id}/asr_input.wav")
+    offset = max(0.0, segment.start - pad)
     try:
-        for i, s in enumerate(picked):
-            part = ref.parent / f"part_{i}.wav"
-            await ffmpeg.slice_audio(vocals, part, s.start, s.end, pad=_REF_PAD)
-            parts.append(part)
-        await ffmpeg.concat_audio(parts, ref)
-        speaker.reference_path = ref_rel
+        await ffmpeg.slice_audio(vocals, clip, segment.start, segment.end, pad=pad)
+        raw = await provider.transcribe(clip, project.source_lang, progress)
     finally:
-        for part in parts:
-            part.unlink(missing_ok=True)
+        clip.unlink(missing_ok=True)
+    pieces = [r for r in raw if r.text.strip()]
+    if not pieces:
+        raise StageError("speech recognition found no speech in this line")
+    text = _joiner(project.source_lang).join(r.text.strip() for r in pieces)
+    words = []
+    for r in pieces:
+        for w in r.words:
+            start = min(segment.end, max(segment.start, w.start + offset))
+            end = min(segment.end, max(start, w.end + offset))
+            words.append(w.model_copy(update={"start": round(start, 3), "end": round(end, 3)}))
+    if text != segment.source_text:
+        segment.source_text = text
+        segment.translate_dirty = project.script_source != "english_srt"
+        segment.synth_dirty = True
+    segment.words = words
 
 
 # ---- translate -----------------------------------------------------------------------------
+
+
+def _terminology() -> dict[str, str]:
+    value = rq.options().get('terminology', {})
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _translation_request(
@@ -355,11 +555,12 @@ def _translation_request(
     speaker = project.speaker(seg.speaker_id)
     return TranslationRequest(
         text=seg.source_text,
-        emotion=seg.delivery(),
+        emotion=rq.emotion_hint(project, seg) or seg.delivery(),
         speaker_name=speaker.name if speaker else "",
         duration=seg.duration,
         context_before=[s.source_text for s in ordered[max(0, i - 2) : i]],
         context_after=[s.source_text for s in ordered[i + 1 : i + 3]],
+        terminology=_terminology(),
     )
 
 
@@ -435,6 +636,8 @@ async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str
             f"for {len(requests)} requests"
         )
 
+    if any(not (text or '').strip() for text in results):
+        raise StageError("translation returned an empty line; refusing to silently drop speech")
     changed = 0
     for seg, text in zip(targets, results):
         new = (text or "").strip()
@@ -459,6 +662,8 @@ async def translate_one(
         raise StageError(f"provider '{provider.meta.id}' is not a translation provider")
     if project.keeps_original(segment):
         raise StageError("segment keeps its original audio (song); nothing to translate")
+    if segment.skipped:
+        raise StageError("this line keeps the original audio (inside a skip range)")
     if not segment.source_text.strip():
         raise StageError("segment has no source text to translate")
     ordered = sorted(
@@ -478,6 +683,8 @@ async def translate_one(
     if not results:
         raise StageError(f"translation provider '{provider.meta.id}' returned no result")
     new = (results[0] or "").strip()
+    if not new:
+        raise StageError("translation returned an empty line")
     if new != segment.translated_text:
         segment.translated_text = new
         segment.synth_dirty = True
@@ -587,15 +794,28 @@ def style_reference_span(project: Project, seg: Segment) -> tuple[float, float, 
     return same[lo].start, same[hi].end, text
 
 
+def _strict(project: Project) -> bool:
+    """Use strict timing and delivery checks for advanced projects or when configured."""
+    return rq.enabled("strict_delivery", project.pipeline.mode == "advanced" or "tts_attempts" in rq.options())
+
+
 async def _synthesize_segment(
     project: Project, provider: TTSProvider, seg: Segment, vocals: Path, progress: ProgressFn
 ) -> Take:
     require_english_text(project, [seg])
+    if seg.skipped:
+        raise StageError("this line keeps the original audio (inside a skip range)")
     if not seg.translated_text.strip():
         raise StageError("segment has no translated text; run translate first")
     if seg.duration <= _MIN_SLOT:
         raise StageError("segment has zero duration")
 
+    seg.synth_dirty = True
+    project.mark_downstream_dirty('synthesize')
+    report = rq.read(project, f'segments/{seg.id}')
+    report.pop('fitted', None)
+    report['synthesis'] = {'status': 'running'}
+    rq.write(project, f'segments/{seg.id}', report)
     rel_dir = f"audio/segments/{seg.id}"
     seg_dir = store.resolve(project, rel_dir)
     seg_dir.mkdir(parents=True, exist_ok=True)
@@ -615,26 +835,139 @@ async def _synthesize_segment(
         if ref.exists():
             speaker_ref = str(ref)
 
+    overlaps = any(other.id != seg.id and other.start < seg.end and other.end > seg.start
+                   for other in project.segments)
+    source_stats = await asyncio.to_thread(quality.audio_stats, source_ref)
+    style_usable = not _strict(project) or (not overlaps and source_stats.get('status') == 'ok'
+                    and (source_stats.get('clipping_fraction') or 0) < .01
+                    and 0.5 <= seg.duration <= 10)
     request = TTSRequest(
         # Glossary pronunciations replace the written name with how it should be said.
         text=glossary_utils.apply_pronunciations(seg.translated_text, project.glossary),
         language=project.target_lang,
-        emotion=seg.delivery(),
+        emotion=rq.emotion_hint(project, seg) or seg.delivery(),
         target_duration=seg.duration,
         speaker_reference=speaker_ref,
-        segment_reference=str(source_ref),
+        segment_reference=str(source_ref) if style_usable else None,
         segment_reference_text=ref_text,
     )
-    await provider.synthesize(request, out_wav, progress)
-    if not out_wav.exists():
-        raise StageError(f"TTS provider '{provider.meta.id}' produced no output file")
-
+    if not _strict(project):
+        try:
+            await provider.synthesize(request, out_wav, progress)
+        except Exception as exc:
+            rq.segment_report(project, seg, "synthesis", {"status": "failed", "error": str(exc)})
+            raise
+        if not out_wav.exists():
+            raise StageError(f"TTS provider '{provider.meta.id}' did not produce output")
+        take = Take(path=f"{rel_dir}/take_{n}.wav", duration=await ffmpeg.wav_duration(out_wav),
+                    provider_id=provider.meta.id, lang=project.target_lang)
+        rq.segment_report(project, seg, "synthesis", {
+            "status": "accepted", "take_id": take.id, "provider": provider.meta.id,
+            "audio": await asyncio.to_thread(quality.audio_stats, out_wav)})
+        seg.takes.append(take)
+        seg.active_take_id = take.id
+        seg.synth_dirty = False
+        return take
+    source_analysis = await rq.source_delivery(project, seg, source_ref)
+    request.emotion = rq.emotion_hint(project, seg) or seg.delivery()
+    attempts = []
+    maximum = max(1, min(5, int(rq.number('tts_attempts', 3))))
+    for attempt in range(maximum):
+        out_wav.unlink(missing_ok=True)
+        try:
+            await provider.synthesize(request, out_wav, progress)
+        except Exception as exc:
+            attempts.append({'attempt': attempt + 1, 'failures': [str(exc)], 'text': request.text})
+            if attempt + 1 == maximum:
+                rq.segment_report(project, seg, 'synthesis', {
+                    'status': 'failed', 'attempts': attempts, 'provider': provider.meta.id})
+                raise
+            if speaker_ref:
+                request.segment_reference = None
+                request.segment_reference_text = ''
+            continue
+        stats = await asyncio.to_thread(quality.audio_stats, out_wav)
+        verification = await rq.verify(out_wav, request.text, project.target_lang)
+        failures = rq.speech_failures(stats, verification, text=request.text)
+        from .emotion import compare_delivery
+        delivery_comparison = {'status': 'unavailable', 'reason': 'invalid output audio'}
+        if stats.get('status') == 'ok' and not failures:
+            output_analysis = await rq.analyze_delivery(out_wav, project.target_lang)
+            delivery_comparison = compare_delivery(source_analysis, output_analysis)
+            if (not seg.emotion.strip() and rq.enabled('require_emotion_match', True)
+                    and delivery_comparison.get('emotion_match') is False):
+                failures.append('confident source/output emotion mismatch')
+        record = {'delivery': delivery_comparison, 'attempt': attempt + 1, 'audio': stats, 'verification': verification,
+                  'text': request.text, 'failures': failures}
+        attempts.append(record)
+        if not failures:
+            try:
+                await audio_utils.fit_strict(out_wav, seg_dir / 'quality_fitted.wav', seg.duration)
+            except audio_utils.TimingOverflowError as exc:
+                failures.append(str(exc))
+                if attempt + 1 < maximum:
+                    shorter = await _shorten_for_timing(project, seg, request.text,
+                                                       stats['duration_s'], progress)
+                    if shorter:
+                        request.text = shorter
+                        continue
+            else:
+                break
+        if attempt + 1 == maximum:
+            rq.segment_report(project, seg, 'synthesis', {
+                'status': 'failed', 'attempts': attempts, 'provider': provider.meta.id})
+            raise StageError(f"{seg.id}: quality checks failed: {'; '.join(failures)}")
+        # A stable identity reference is preferable when line conditioning produced bad speech.
+        if speaker_ref:
+            request.segment_reference = None
+            request.segment_reference_text = ''
+    from .emotion import compare_delivery
+    output_analysis = await rq.analyze_delivery(out_wav, project.target_lang)
+    similarity = {'status': 'unavailable', 'reason': 'no identity reference or local embedder'}
+    if speaker_ref:
+        similarity = await rq.speaker_similarity(speaker_ref, out_wav)
+    rq.segment_report(project, seg, 'synthesis', {
+        'source_fingerprint': rq.fingerprint(project, seg),
+        'take_path': f'{rel_dir}/take_{n}.wav', 'status': 'accepted', 'attempts': attempts, 'provider': provider.meta.id,
+        'speaker_similarity': similarity,
+        'delivery': compare_delivery(source_analysis, output_analysis),
+        'output_delivery': output_analysis, 'text': request.text,
+        'reference': request.segment_reference or request.speaker_reference})
+    if request.text != seg.translated_text:
+        seg.translated_text = request.text
     duration = await ffmpeg.wav_duration(out_wav)
-    take = Take(path=f"{rel_dir}/take_{n}.wav", duration=duration, provider_id=provider.meta.id)
+    take = Take(
+        path=f"{rel_dir}/take_{n}.wav",
+        duration=duration,
+        provider_id=provider.meta.id,
+        lang=project.target_lang,
+    )
+    record = rq.read(project, f'segments/{seg.id}').get('synthesis', {})
+    record['take_id'] = take.id
+    rq.segment_report(project, seg, 'synthesis', record)
     seg.takes.append(take)
     seg.active_take_id = take.id
     seg.synth_dirty = False
     return take
+
+
+async def _shorten_for_timing(project: Project, seg: Segment, text: str,
+                              duration: float, progress: ProgressFn) -> str | None:
+    if project.script_source == 'english_srt':
+        return None
+    provider = _typed_provider(project, 'translation', TranslationProvider)
+    # Only dubbing-aware LLM translators implement measured-duration feedback.
+    if provider.meta.id not in ('translation.openai', 'translation.anthropic',
+                               'translation.openai_compatible'):
+        return None
+    ordered = sorted(project.segments, key=lambda s: (s.start, s.end))
+    request = _translation_request(project, ordered, {s.id: i for i, s in enumerate(ordered)}, seg)
+    request.previous_translation = text
+    request.measured_duration = duration
+    results = await provider.translate([request], project.source_lang, project.target_lang, progress)
+    if len(results) == 1 and results[0].strip() and results[0].strip() != text:
+        return results[0].strip()
+    return None
 
 
 async def run_synthesize(project: Project, job: Job, progress: ProgressFn) -> str:
@@ -665,9 +998,9 @@ async def run_synthesize(project: Project, job: Job, progress: ProgressFn) -> st
             await _checkpoint(project)  # persist per segment so the UI updates live
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - one bad line is reported, the rest still synthesize
             errors.append(f"{seg.id}: {str(exc) or type(exc).__name__}")
-    if done == 0:
+    if (errors and _strict(project)) or done == 0:
         raise StageError(errors[0] if errors else "no segments to synthesize")
 
     project.mark_downstream_dirty("synthesize")
@@ -697,6 +1030,14 @@ async def synthesize_one(
 # ---- mix -----------------------------------------------------------------------------------
 
 
+def _delivery_lufs(params: dict) -> float:
+    """E4's delivery preset ("web -16", "EBU R128 -23", …) → its integrated loudness target."""
+    try:
+        return float(str(params.get("delivery") or "").split()[-1])
+    except (IndexError, ValueError):
+        return -16.0
+
+
 async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
     if project.media is None or project.media.duration <= 0:
         raise StageError("project media info is missing; run ingest first")
@@ -705,6 +1046,12 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
 
     # Kept song lines play the original vocals (see song_keep_spans) instead of a take — even a
     # stale take left over from before the line was marked as a song is ignored.
+    if _strict(project):
+        missing = [s.id for s in project.segments if not project.keeps_original(s)
+                   and s.source_text.strip() and (not s.translated_text.strip()
+                   or s.active_take() is None or s.synth_dirty)]
+        if missing:
+            raise StageError(f"unvoiced or stale lines: {', '.join(missing[:5])}; run synthesis first")
     keep_spans = audio_utils.song_keep_spans(project)
     entries = [
         (seg, take)
@@ -718,7 +1065,7 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
         and not project.segments
         and project.stage("transcribe").status == "done"
     )
-    if not entries and not keep_spans and not background_only:
+    if not entries and not keep_spans and not background_only and not project.skip_ranges:
         raise StageError("no segments have an active take; run synthesize first")
 
     placements: list[tuple[float, Path]] = []
@@ -741,20 +1088,42 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
                 room = min(room, keep_start - _RUN_ON_GAP - seg.start)
                 break
         fitted = _out(project, f"audio/segments/{seg.id}/fitted.wav")
-        rate, fitted_duration = await audio_utils.fit_to_duration(
-            take_path, fitted, seg.duration, max_target=room
-        )
+        if _strict(project):
+            try:
+                rate = await audio_utils.fit_strict(take_path, fitted, seg.duration)
+            except audio_utils.TimingOverflowError as exc:
+                rq.segment_report(project, seg, 'fitted', {'status': 'failed', 'reason': str(exc)})
+                raise StageError(f"{seg.id}: {exc}; regenerate this line") from exc
+            stats = await asyncio.to_thread(quality.audio_stats, fitted)
+            verification = await rq.verify(fitted, seg.translated_text, project.target_lang)
+            failures = rq.speech_failures(stats, verification, text=seg.translated_text)
+            from .emotion import compare_delivery
+            source_analysis = rq.read(project, f'segments/{seg.id}').get('source_delivery', {})
+            fitted_analysis = await rq.analyze_delivery(fitted, project.target_lang)
+            rq.segment_report(project, seg, 'fitted', {'status': 'failed' if failures else 'accepted',
+                'take_id': take.id, 'source_fingerprint': rq.fingerprint(project, seg),
+                'text': seg.translated_text,
+                'audio': stats, 'verification': verification, 'rate': rate, 'failures': failures,
+                'delivery': compare_delivery(source_analysis, fitted_analysis)})
+            if failures:
+                raise StageError(f"{seg.id}: fitted speech failed checks: {'; '.join(failures)}")
+            fitted_duration = seg.duration
+        else:
+            rate, fitted_duration = await audio_utils.fit_to_duration(
+                take_path, fitted, seg.duration, max_target=room
+            )
         take.rate_factor = rate
         placements.append((seg.start, fitted))
         duck_spans.append((seg.start, seg.start + fitted_duration))
         progress(0.6 * (i + 1) / len(entries), f"fitting take {i + 1}/{len(entries)}")
-    if not placements and not keep_spans and not background_only:
+    if not placements and not keep_spans and not background_only and not project.skip_ranges:
         raise StageError("no usable take files found on disk; re-run synthesize")
 
     progress(0.62, "assembling dub vocal track")
     dub_vocals = _out(project, "audio/dub_vocals.wav")
     # An all-song project has no placements: the dub track is simply silent.
-    await audio_utils.assemble_track(placements, duration, dub_vocals)
+    await audio_utils.assemble_track(placements, duration, dub_vocals,
+                                     level_outliers=rq.enabled("level_outliers", False))
 
     # Original vocals the ASR never segmented (singing, laughs, shouts — or missed lines) would
     # otherwise vanish from the dub: keep them like kept songs, clear of every dubbed line.
@@ -781,19 +1150,38 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
     # loudness (see audio.background_gain / audio.master_target).
     source_vocals = store.resolve(project, "audio/vocals.wav")
     source_mix = store.resolve(project, "audio/original.wav")
-    bed_gain = await audio_utils.mix_tracks(
-        dub_vocals,
-        background,
-        dub_mix,
-        song_vocals=song_vocals if kept_spans else None,
-        source_vocals=source_vocals if source_vocals.exists() else None,
-        source_mix=source_mix if source_mix.exists() else None,
-    )
+    if _strict(project) or project.skip_ranges or "E4" in project.pipeline.capabilities:
+        target = _delivery_lufs(capabilities.resolve(project.pipeline)["E4"].params)
+        levels = await audio_utils.mix_delivery(
+            dub_vocals, background, dub_mix, reference_vocals=source_vocals, target_lufs=target,
+            song_vocals=song_vocals if kept_spans else None,
+            background_gain_db=rq.number("background_gain_db", 0.0),
+            ducking_mix=rq.number("ducking_mix", 0.0),
+            keep_original=regions.spans(project), original=source_mix,
+        )
+        bed_gain = levels["background_gain_db"]
+        levels["target_lufs"] = target
+    else:
+        bed_gain = await audio_utils.mix_tracks(
+            dub_vocals,
+            background,
+            dub_mix,
+            song_vocals=song_vocals if kept_spans else None,
+            source_vocals=source_vocals if source_vocals.exists() else None,
+            source_mix=source_mix if source_mix.exists() else None,
+        )
 
-    progress(0.91, "encoding preview")
-    # AAC preview for the editor's <audio> element — browsers (Safari especially) stream m4a
-    # far more reliably than a multi-MB PCM WAV. The wav stays the render/mixing source.
+        levels = {"background_gain_db": bed_gain}
+    rq.write(project, "mix_levels", levels)
+
+    progress(0.91, "muxing dub preview")
+    # The editor previews the dub by swapping its <video> source to this file. One file, one
+    # media clock: a separate <audio> element kept in sync with the muted video by re-seeking
+    # stutters and repeats as soon as either stream hiccups (e.g. streaming over a LAN).
     await ffmpeg.to_m4a(dub_mix, _out(project, "audio/dub_mix.m4a"))
+    playback = store.resolve(project, "playback.mp4")
+    if playback.is_file():
+        await ffmpeg.mux(playback, dub_mix, _out(project, "playback_dub.mp4"))
 
     progress(0.93, "computing waveform")
     await waveform.generate_peaks(dub_mix, _out(project, "waveforms/dub_mix.json"))
@@ -811,6 +1199,8 @@ async def run_mix(project: Project, job: Job, progress: ProgressFn) -> str:
         detail += f"; kept untranscribed vocals in {len(orphan_spans)} span(s) ({kept:.1f}s)"
     if skipped:
         detail += f"; {skipped} skipped (missing take file or zero-length slot)"
+    if project.skip_ranges:
+        detail += f"; original kept in {len(project.skip_ranges)} range(s)"
     return detail
 
 
@@ -909,17 +1299,26 @@ async def run_songs(project: Project, job: Job, progress: ProgressFn) -> str:
 
 
 async def run_lipsync(project: Project, job: Job, progress: ProgressFn) -> str:
-    if project.pipeline.choice("lipsync").provider_id == "lipsync.none":
-        raise StageSkipped("lipsync provider is set to 'none'")
+    f1 = capabilities.resolve(project.pipeline)["F1"]
+    if not f1.enabled and ("lipsync_enabled" in project.pipeline.model_fields_set or project.pipeline.lipsync.provider_id == "lipsync.none"):
+        raise StageSkipped(f1.reason or "lip sync is off")
     provider = _typed_provider(project, "lipsync", LipSyncProvider)
     playback = _require(project, "playback.mp4", "run ingest first")
     dub_mix = _require(project, "audio/dub_mix.wav", "run mix first")
     out_video = _out(project, "render/lipsync.mp4")
+    spans = regions.spans(project)
+    raw = _out(project, "render/lipsync_raw.mp4") if spans else out_video
 
     progress(0.0, f"lip-syncing with {provider.meta.id}")
-    summary = await provider.sync(playback, dub_mix, out_video, _sub(progress, 0.0, 1.0))
-    if not out_video.exists():
+    summary = await provider.sync(playback, dub_mix, raw, _sub(progress, 0.0, 0.9 if spans else 1.0))
+    if not raw.exists():
         raise StageError(f"lipsync provider '{provider.meta.id}' produced no output file")
+    if spans:
+        # Skip ranges keep the original picture: overlay it back over the synced video.
+        progress(0.9, "restoring the original picture in kept ranges")
+        await ffmpeg.overlay_ranges(raw, playback, spans, out_video)
+        raw.unlink(missing_ok=True)
+        return f"lip-synced with {provider.meta.id}; original picture kept in {len(spans)} range(s)"
     return summary or f"lip-synced with {provider.meta.id}"
 
 
@@ -933,19 +1332,54 @@ async def run_render(project: Project, job: Job, progress: ProgressFn) -> str:
     video = lipsync_video if use_lipsync else _require(project, "playback.mp4", "run ingest first")
 
     progress(0.05, "muxing final video")
-    await ffmpeg.mux(video, dub_mix, _out(project, "render/dubbed.mp4"))
+    final = _out(project, "render/dubbed.mp4")
+    candidate = final.with_name('.dubbed.validating.mp4')
+    try:
+        await ffmpeg.mux(video, dub_mix, candidate)
+        validation = await ffmpeg.validate_render(
+            candidate, expected_duration=project.media.duration if project.media
+            else await ffmpeg.wav_duration(dub_mix))
+        validation['true_peak_dbtp'] = await ffmpeg.measure_true_peak(candidate)
+        candidate.replace(final)
+        rq.write(project, 'render_validation', validation)
+    finally:
+        candidate.unlink(missing_ok=True)
     progress(1.0, "render complete")
     return f"render/dubbed.mp4 (video: {'lipsync' if use_lipsync else 'playback'})"
 
 
 STAGE_RUNNERS: dict[StageKey, StageRunner] = {
     "ingest": run_ingest,
-    "separate": run_separate,
-    "transcribe": run_transcribe,
+    "separate": _with_steps("separate", run_separate),
+    "analyze": _with_steps("analyze", None),
+    "transcribe": _with_steps("transcribe", run_transcribe),
     "songs": run_songs,
-    "translate": run_translate,
-    "synthesize": run_synthesize,
-    "mix": run_mix,
-    "lipsync": run_lipsync,
-    "render": run_render,
+    "translate": _with_steps("translate", run_translate),
+    "synthesize": _with_steps("synthesize", run_synthesize),
+    "mix": _with_steps("mix", run_mix),
+    "lipsync": _with_steps("lipsync", run_lipsync),
+    "review": _with_steps("review", None),
+    "render": _with_steps("render", run_render),
 }
+
+
+def _quality_wrapper(stage: StageKey, runner: StageRunner) -> StageRunner:
+    async def measured(project: Project, job: Job, progress: ProgressFn) -> str:
+        rq.write(project, stage, {'stage': stage, 'status': 'running', 'job_id': getattr(job, 'id', None)})
+        try:
+            detail = await runner(project, job, progress)
+        except asyncio.CancelledError:
+            rq.write(project, stage, {'stage': stage, 'status': 'cancelled', 'job_id': getattr(job, 'id', None)})
+            raise
+        except StageSkipped:
+            rq.write(project, stage, {'stage': stage, 'status': 'skipped'})
+            raise
+        except Exception as exc:
+            await rq.stage_report(project, stage, error=str(exc))
+            raise
+        await rq.stage_report(project, stage)
+        return detail
+    return measured
+
+
+STAGE_RUNNERS = {key: _quality_wrapper(key, runner) for key, runner in STAGE_RUNNERS.items()}
