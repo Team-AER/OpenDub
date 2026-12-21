@@ -1,7 +1,7 @@
 // Segment Inspector: header (timecode/speaker), source text, translation
 // (with char/s budget), emotion hint, takes list, and regenerate actions.
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Badge, Button, Checkbox, Select, TextInput } from '../components/primitives'
 import { api, ApiError } from '../api/client'
@@ -125,6 +125,20 @@ export function Inspector() {
   const toast = useStore((s) => s.toast)
   const updateSegment = useStore((s) => s.updateSegment)
   const applyJob = useStore((s) => s.applyJob)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const previousSelection = useRef(segment?.id)
+  useEffect(() => {
+    const content = contentRef.current
+    const changed = previousSelection.current !== segment?.id
+    previousSelection.current = segment?.id
+    if (!content || !changed || !content.animate) return
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (preference.matches) return
+    const animation = content.animate([{ transform: 'translateY(8px)', opacity: 0.7 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.85,.2,1)' })
+    const cancel = () => { if (preference.matches) animation.cancel() }
+    preference.addEventListener('change', cancel)
+    return () => { animation.cancel(); preference.removeEventListener('change', cancel) }
+  }, [segment?.id])
 
   if (!segment || !project) {
     return (
@@ -148,15 +162,17 @@ export function Inspector() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{
+      <div ref={contentRef} className="inspector-content" style={{
         flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 18px',
         display: 'flex', flexDirection: 'column', gap: 16,
       }}>
         <HeaderSection segment={segment} project={project} kept={kept} commit={commit} />
+        <div className="inspector-text-pair">
+          <SourceTextSection segment={segment} sourceLang={project.source_lang.toUpperCase()} commit={commit} />
+          <TranslationSection segment={segment} targetLang={project.target_lang.toUpperCase()} imported={project.script_source === 'english_srt'} commit={commit} />
+        </div>
         <SongSection segment={segment} project={project} commit={commit} />
-        <SourceTextSection segment={segment} sourceLang={project.source_lang.toUpperCase()} commit={commit} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, opacity: kept ? 0.55 : 1, transition: 'opacity var(--ease)' }}>
-          <TranslationSection segment={segment} targetLang={project.target_lang.toUpperCase()} commit={commit} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, opacity: kept ? 0.7 : 1, transition: 'opacity var(--ease)' }}>
           <EmotionSection segment={segment} commit={commit} />
           <TakesSection segment={segment} project={project} commit={commit} />
         </div>
@@ -175,28 +191,35 @@ function HeaderSection({ segment, project, kept, commit }: {
   const color = speakerColor(project, segment.speaker_id)
   const lineNo = [...project.segments].sort((a, b) => a.start - b.start).findIndex((sg) => sg.id === segment.id) + 1
   // dirty flags are meaningless on a kept line (the pipeline filters it out), so don't nag
+  const assigned = project.speakers.some((speaker) => speaker.id === segment.speaker_id)
   const stale = kept ? ''
-    : segment.translate_dirty ? 'Source changed — re-translate to update this line.'
-    : segment.synth_dirty ? 'Translation changed — re-voice to update the dub.' : ''
+    : project.script_source === 'english_srt' && !assigned ? 'Choose a speaker for this line before voicing.'
+    : project.script_source === 'english_srt' && !segment.translated_text.trim() ? 'Enter English wording for this line before voicing.'
+    : project.script_source !== 'english_srt' && segment.translate_dirty ? 'Source changed — re-translate to update this line.'
+    : segment.synth_dirty ? 'English script or voice settings changed — re-voice to update the dub.' : ''
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span className="serif" style={{ fontSize: 26, lineHeight: 1 }}>Line {String(lineNo).padStart(2, '0')}</span>
         <div style={{ flex: 1 }} />
         <span className="timecode" style={{ fontSize: 11 }}>
           {formatTime(segment.start, true).slice(0, -2)} – {formatTime(segment.end, true).slice(0, -2)} · {duration.toFixed(1)}s
         </span>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span className="eyebrow">Speaker</span>
         <span style={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, background: color }} />
         <Select
           value={segment.speaker_id}
           onChange={(v) => commit({ speaker_id: v })}
-          options={project.speakers.map((sp) => ({ value: sp.id, label: sp.name }))}
+          options={[
+            ...(!assigned ? [{ value: segment.speaker_id, label: 'Choose a speaker', disabled: true }] : []),
+            ...project.speakers.map((sp) => ({ value: sp.id, label: sp.name })),
+          ]}
           style={{ color, fontWeight: 500 }}
         />
-      </div>
+      </label>
       {stale && (
         <div role="status" style={{
           display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 'var(--r-md)',
@@ -224,11 +247,12 @@ function SongSection({ segment, project, commit }: {
 
   if (project.separation_target === 'dialogue') {
     return (
-      <Section label="Song">
-        <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+      <details className="inspector-song-policy">
+        <summary>Song policy · dialogue dubbing</summary>
+        <div className="inspector-policy-copy" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
           Singing stays in the background track. This line is dubbed as dialogue.
         </div>
-      </Section>
+      </details>
     )
   }
 
@@ -312,8 +336,8 @@ function SourceTextSection({ segment, sourceLang, commit }: {
 
 // ---- translation (with chars-per-second budget) ----------------------------
 
-function TranslationSection({ segment, targetLang, commit }: {
-  segment: Segment; targetLang: string; commit: (p: SegmentPatch) => void
+function TranslationSection({ segment, targetLang, imported, commit }: {
+  segment: Segment; targetLang: string; imported: boolean; commit: (p: SegmentPatch) => void
 }) {
   const [draft, setDraft] = useSyncedDraft(segment.id, segment.translated_text)
 
@@ -327,13 +351,14 @@ function TranslationSection({ segment, targetLang, commit }: {
   const ratio = budget > 0 ? chars / budget : (chars > 0 ? Infinity : 0)
   const color = ratio > 1.15 ? 'var(--err)' : ratio > 1 ? 'var(--warn)' : 'var(--ok)'
   const verdict = ratio > 1
-    ? `over by ${chars - budget} — the take will be sped up`
+    ? `over by ${chars - budget} — the take may be sped up`
     : 'fits the slot'
 
   return (
-    <Section label={`Translation · ${targetLang}`}>
+    <Section label={`${imported ? 'English script' : 'Translation'} · ${targetLang}`}>
       <textarea
-        aria-label="Translation"
+        aria-label={imported ? 'English script' : 'Translation'}
+        placeholder={imported ? 'Enter English wording for this line' : undefined}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
@@ -363,8 +388,8 @@ function EmotionSection({ segment, commit }: { segment: Segment; commit: (p: Seg
     if (draft !== segment.emotion) commit({ emotion: draft })
   }
 
-  // Empty = follow what the source audio sounded like (segment.emotion_detected, from the
-  // translate stage); anything typed here overrides it for translation and TTS.
+  // Empty = follow what the source audio sounded like (segment.emotion_detected, measured when
+  // the line is first translated or voiced); anything typed here overrides it for translation and TTS.
   const detected = segment.emotion_detected
   return (
     <Section label="Emotion hint">
@@ -468,7 +493,10 @@ function ActionsRow({ project, segment, kept, jobs, toast, applyJob }: {
     (j) => (j.status === 'queued' || j.status === 'running') && j.segment_id === segment.id,
   )
 
+  const missingSpeaker = project.script_source === 'english_srt' && !project.speakers.some((speaker) => speaker.id === segment.speaker_id)
+
   const run = async (stages: ('translate' | 'synthesize')[]) => {
+    if (missingSpeaker || (project.script_source === 'english_srt' && stages.includes('translate'))) return
     try {
       const job = await api.regenerateSegment(project.id, segment.id, stages)
       applyJob(job)
@@ -484,8 +512,8 @@ function ActionsRow({ project, segment, kept, jobs, toast, applyJob }: {
     }}>
       <Button
         variant="default"
-        disabled={hasActiveJob || kept}
-        title={kept ? 'kept as original song' : 'translate again, then re-voice'}
+        disabled={hasActiveJob || kept || project.script_source === 'english_srt'}
+        title={project.script_source === 'english_srt' ? 'Translation is off for uploaded English SRT' : kept ? 'kept as original song' : 'translate again, then re-voice'}
         onClick={() => void run(['translate', 'synthesize'])}
         style={{ flex: 1, minHeight: 44 }}
       >
@@ -493,8 +521,8 @@ function ActionsRow({ project, segment, kept, jobs, toast, applyJob }: {
       </Button>
       <Button
         variant="ok"
-        disabled={hasActiveJob || kept}
-        title={kept ? 'kept as original song' : 're-voice with the current translation'}
+        disabled={hasActiveJob || kept || missingSpeaker || (project.script_source === 'english_srt' && !segment.translated_text.trim())}
+        title={kept ? 'kept as original song' : missingSpeaker ? 'Choose a speaker before voicing' : project.script_source === 'english_srt' && !segment.translated_text.trim() ? 'Enter English wording before voicing' : 're-voice with the current English script'}
         onClick={() => void run(['synthesize'])}
         style={{ flex: 1, minHeight: 44 }}
       >

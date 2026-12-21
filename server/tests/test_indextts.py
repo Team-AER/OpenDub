@@ -64,6 +64,22 @@ def test_defaults_derive_from_the_checkout(tmp_path):
     assert provider._python() == str(venv_python)
 
 
+def test_short_isolated_reference_is_accepted(configured, tmp_path, monkeypatch):
+    speaker = tmp_path / "speaker.wav"
+    segment = tmp_path / "segment.wav"
+    speaker.write_bytes(b"RIFF")
+    segment.write_bytes(b"RIFF")
+
+    async def wav_duration(path: Path) -> float:
+        return 0.92 if path == speaker else 0.82
+
+    monkeypatch.setattr(indextts.ffmpeg, "wav_duration", wav_duration)
+    req = TTSRequest(text="Thank you for watching", speaker_reference=str(speaker),
+                     segment_reference=str(segment))
+    assert asyncio.run(configured._pick_reference(req)) == str(speaker)
+    assert asyncio.run(configured._emotion_reference(req)) == str(segment)
+
+
 def test_next_duration_factor_aims_at_the_slot_within_limits():
     # spoke 2.0 s for a 2.5 s slot at natural pace: slow down to land it exactly
     assert indextts.next_duration_factor(1.0, 2.0, 2.5, 1.5) == 1.25

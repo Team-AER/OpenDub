@@ -1,9 +1,16 @@
-# OpenDub benchmark case registry. Each entry needs data/benchmarks/<name>/source.mp4.
-# Optional ground-truth files enable GT metrics (see server/bench/cases.py):
+# OpenDub benchmark case registry. Each entry needs data/benchmarks/<name>/source.mp4
+# (or source.wav, which only `bench separate` accepts). Optional ground-truth files next to
+# it enable GT metrics (formats: server/bench/cases.py):
 #   ref_transcript.jsonl  -> transcribe WER/CER
 #   ref_translation.jsonl -> translate chrF
-#   ref_vocals.wav        -> separation SI-SDR
+#   ref_vocals.wav        -> separation SI-SDR (vocal stems only)
 #   ref_songs.jsonl       -> songs region IoU / sung lines dubbed
+#   ref_overlap.jsonl     -> spans where speech and singing overlap; the four files below
+#                            are scored inside these spans only
+#   ref_dialogue.wav      -> separation overlap dialogue SDR
+#   ref_background.wav    -> overlap background SDR; with ref_dialogue, dialogue leakage
+#   ref_singing.wav       -> singing gain error (also needs the two stems above)
+#   ref_speech.jsonl      -> overlap speech WER/CER
 # song_mode: keep_original (default dub) keeps the original vocals in sung passages.
 cases:
   - name: heroine_tarumono_pv

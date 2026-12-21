@@ -2,7 +2,8 @@
 # Regenerate docker/torch-requirements.txt, the torch layer shared by the server and IndexTTS
 # images, from server/uv.lock. The server layer installed on top of it then finds every torch
 # and CUDA wheel already satisfied instead of reinstalling it (server/tests/test_docker.py checks
-# the pins agree). Run after a torch/torchaudio/torchcodec bump in the lock.
+# the pins agree). Run after a torch/torchaudio/torchcodec bump in the lock, then check the
+# torchvision pin in docker/lipsync-requirements.txt and docker/xdub-requirements.txt by hand.
 set -euo pipefail
 cd "$(dirname "$0")/../server"
 lock_export=$(mktemp)

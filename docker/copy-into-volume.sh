@@ -7,7 +7,7 @@
 #   docker/copy-into-volume.sh SERVICE DEST_DIR SRC_DIR [ENTRY...]
 #     copies SRC_DIR/ENTRY... (default: all of SRC_DIR) into DEST_DIR inside SERVICE's container
 #
-# e.g. move a native install's models into the Docker volumes:
+# e.g. copy a native install's models into the Docker volumes:
 #   docker/copy-into-volume.sh opendub /cache/huggingface ~/.cache/huggingface \
 #       hub/models--Systran--faster-whisper-large-v3 hub/models--SWivid--F5-TTS
 #   docker/copy-into-volume.sh ollama /root/.ollama ~/.ollama models

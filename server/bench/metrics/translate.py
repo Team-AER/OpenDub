@@ -84,7 +84,7 @@ async def score(ctx: MetricContext) -> list[Metric]:
     out.append(
         Metric("translate.budget_compliance", round(within / len(segs), 3), "ratio", "free",
                higher_is_better=True,
-               note=f"{within}/{len(segs)} lines within their ~15 char/s spoken-time budget")
+               note=f"{within}/{len(segs)} lines within their ~18 char/s spoken-time budget")
     )
     out.append(
         Metric("translate.mean_overshoot", round(overshoot / len(segs), 3), "ratio", "free",

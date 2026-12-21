@@ -1,0 +1,82 @@
+[
+  {
+    "path": "Wan2.2_VAE.safetensors",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/Wan2.2_VAE.safetensors",
+    "sha256": "0e913a2ca571c75fcb63385a8edadcca73454af5842596cb1ad11e4142590996"
+  },
+  {
+    "path": "X-Dub_model.safetensors",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/X-Dub_model.safetensors",
+    "sha256": "78d0e9062fcae5f274b4f7a799283c6bed741d77c313f54093dcd90bd0ea2a78"
+  },
+  {
+    "path": "models_t5_umt5-xxl-enc-bf16.safetensors",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/models_t5_umt5-xxl-enc-bf16.safetensors",
+    "sha256": "d92de679881d38af9c89eff7bb1b6d6c9d96cb2b69831e4027e9ecabdd38eb23"
+  },
+  {
+    "path": "umt5-xxl/special_tokens_map.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/umt5-xxl/special_tokens_map.json",
+    "sha256": "7b8a9f5040adb67b5805abdfd42c1f8d0f3d0e711f10726580eb3789cd0ad61d"
+  },
+  {
+    "path": "umt5-xxl/spiece.model",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/umt5-xxl/spiece.model",
+    "sha256": "e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458"
+  },
+  {
+    "path": "umt5-xxl/tokenizer.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/umt5-xxl/tokenizer.json",
+    "sha256": "6e197b4d3dbd71da14b4eb255f4fa91c9c1f2068b20a2de2472967ca3d22602b"
+  },
+  {
+    "path": "umt5-xxl/tokenizer_config.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/umt5-xxl/tokenizer_config.json",
+    "sha256": "ed9a3a8b0faa71a70a32847e0435fe036e6e112d4df4edb7bb48a921e344dc05"
+  },
+  {
+    "path": "wav2vec2-base-960h/config.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/config.json",
+    "sha256": "d3ec255c063d9f95057b553b19c20135b259875834a4fe9deb218a6be25b4cf3"
+  },
+  {
+    "path": "wav2vec2-base-960h/feature_extractor_config.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/feature_extractor_config.json",
+    "sha256": "d3de0c797bf9b65f90bc65c30cb7b303ebeda341f6fc80af33628c4b26b95632"
+  },
+  {
+    "path": "wav2vec2-base-960h/model.safetensors",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/model.safetensors",
+    "sha256": "8aa76ab2243c81747a1f832954586bc566090c83a0ac167df6f31f0fa917d74a"
+  },
+  {
+    "path": "wav2vec2-base-960h/preprocessor_config.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/preprocessor_config.json",
+    "sha256": "b225d617c025463b9e157e06afea8b90dc7078fc70b013c533328423e0486b4a"
+  },
+  {
+    "path": "wav2vec2-base-960h/special_tokens_map.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/special_tokens_map.json",
+    "sha256": "bb7068de1150661a10b55f9e4b12a0e77af8bf91f5e45e1b58afaf1d0e17f675"
+  },
+  {
+    "path": "wav2vec2-base-960h/tokenizer_config.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/tokenizer_config.json",
+    "sha256": "dc790594f5bc351a4311c6624f40acd95850d4aaf2a5cb3c656c9b610720b608"
+  },
+  {
+    "path": "wav2vec2-base-960h/vocab.json",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/wav2vec2-base-960h/vocab.json",
+    "sha256": "19727f8944fe6459fc3f240ae2c198395b740f6a029bd23e06656266b83bcf64"
+  },
+  {
+    "path": "whisper/large-v2.pt",
+    "url": "https://huggingface.co/KlingTeam/X-Dub/resolve/c84e9612b7c1160f06ea609882e12efd83cacbbe/whisper/large-v2.pt",
+    "sha256": "81f7c96c852ee8fc832187b0132e569d6c3065a3252ed18e56effd0b6a73e524"
+  },
+  {
+    "path": "anime_face.safetensors",
+    "url": "https://huggingface.co/hysts/anime-face-detector-yolov3/resolve/afdd4226a79ae8bb81f334dbcffd34f8cc000c38/model.safetensors",
+    "sha256": "23bbc708146bcbc1c910f00fe152adbc70d7658d875a0121eaf4ee61d978b2c4"
+  }
+]

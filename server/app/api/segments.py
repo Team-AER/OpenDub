@@ -67,8 +67,9 @@ def _update_segment_locked(pid: str, sid: str, body: SegmentPatchBody) -> tuple[
     data = body.model_dump(exclude_unset=True)
 
     # --- validation (before any mutation) ---------------------------------
-    # Explicit JSON nulls are only meaningful for active_take_id; on any other field they would
-    # write None into a non-nullable str/float field and brick the manifest on the next load.
+    # Explicit JSON nulls are only meaningful for active_take_id and song_override; on any other
+    # field they would write None into a non-nullable str/float field and brick the manifest on
+    # the next load.
     for field in ("source_text", "translated_text", "speaker_id", "start", "end", "emotion", "notes"):
         if field in data and data[field] is None:
             raise HTTPException(400, f"'{field}' cannot be null")
@@ -98,7 +99,7 @@ def _update_segment_locked(pid: str, sid: str, body: SegmentPatchBody) -> tuple[
 
     if "source_text" in data and data["source_text"] != segment.source_text:
         segment.source_text = data["source_text"]
-        translate_dirty = True
+        translate_dirty = project.script_source != "english_srt"
         synth_dirty = True
 
     for field in ("translated_text", "speaker_id", "emotion"):
@@ -113,6 +114,11 @@ def _update_segment_locked(pid: str, sid: str, body: SegmentPatchBody) -> tuple[
 
     if translate_dirty:
         segment.translate_dirty = True
+    if project.script_source == "english_srt":
+        # Imported/manual English remains authoritative after source transcript edits.
+        segment.translate_dirty = False
+    elif "translated_text" in data:
+        segment.translate_dirty = False
     if synth_dirty:
         segment.synth_dirty = True
 
@@ -139,8 +145,10 @@ def _update_segment_locked(pid: str, sid: str, body: SegmentPatchBody) -> tuple[
         elif was_kept and not now_kept:
             # The line joins the dub again: owe whatever work it never had done.
             if not segment.translated_text.strip():
-                segment.translate_dirty = True
-                project.mark_downstream_dirty("translate")
+                segment.translate_dirty = project.script_source != "english_srt"
+                segment.synth_dirty = True
+                project.mark_downstream_dirty("translate" if segment.translate_dirty
+                                              else "synthesize")
             elif segment.active_take() is None:
                 segment.synth_dirty = True
                 project.mark_downstream_dirty("synthesize")

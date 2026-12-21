@@ -1,4 +1,4 @@
-// Video player: plays playback.mp4, keeps a hidden dub_mix.wav <audio> element in sync,
+// Video player: switches source/lip-synced video and keeps the dub audio in sync,
 // and drives store.playhead / consumes store.seekRequest / store.playing / store.audioTrack.
 import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -7,10 +7,11 @@ import { Icon } from '../components/Icon'
 import { Select } from '../components/primitives'
 import { useProject, useStore } from '../state/store'
 import { formatTime } from '../types'
+import { dubStatus } from './dubStatus'
 
 const RATES = [0.5, 1, 1.5, 2]
-// Seconds the muted element may lag the audible one before it is seeked to catch up. Lip-sync
-// stays unnoticeable below ~0.1 s; the old 0.08 s on the *audio* element caused audible repeats.
+// Seconds the muted element may lag the audible one before it is seeked to catch up. An A/V
+// offset of about 0.1 s is not noticeable; the old 0.08 s on the *audio* element caused audible repeats.
 const DRIFT_TOLERANCE = 0.12
 
 export function Player() {
@@ -42,6 +43,12 @@ export function Player() {
   const ingestState = project?.stages?.ingest
   const ingestDone = ingestState?.status === 'done'
   const ingestUpdatedAt = ingestState?.updated_at ?? null
+  const lipsyncState = project?.stages.lipsync
+  const showLipSync = audioTrack === 'dub' && mixDone && lipsyncState?.status === 'done'
+    && project?.pipeline.lipsync.provider_id !== 'lipsync.none'
+  const videoPath = showLipSync ? 'render/lipsync.mp4' : 'playback.mp4'
+  const videoUpdatedAt = showLipSync ? lipsyncState?.updated_at : ingestUpdatedAt
+  const videoKey = `${pid}/${videoPath}/${videoUpdatedAt ?? ''}`
 
   // rAF loop: push the audible element's currentTime -> store.playhead, and drift-correct the
   // other one. The audible element is the clock: seeking it to catch up is an audible glitch
@@ -57,7 +64,7 @@ export function Player() {
       const dubAudible = audioTrackRef.current === 'dub' && audio !== null
       const master = dubAudible ? audio : video
       const follower = dubAudible ? video : audio
-      if (master) {
+      if (master && master.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
         setPlayhead(master.currentTime)
         if (
           follower &&
@@ -108,7 +115,7 @@ export function Player() {
       audio.muted = audioTrack !== 'dub'
       if (audioTrack === 'dub') {
         if (playing) {
-          if (video) audio.currentTime = video.currentTime
+          if (video && video.readyState >= HTMLMediaElement.HAVE_METADATA) audio.currentTime = video.currentTime
           void audio.play().catch(() => {})
         }
       } else {
@@ -123,7 +130,7 @@ export function Player() {
     const audio = audioRef.current
     if (video) { video.playbackRate = rate; video.volume = volume }
     if (audio) { audio.playbackRate = rate; audio.volume = volume }
-  }, [rate, volume, mixDone, mixUpdatedAt, ingestDone, ingestUpdatedAt])
+  }, [rate, volume, mixDone, mixUpdatedAt, ingestDone, videoKey])
 
   const sorted = useMemo(
     () => [...(project?.segments ?? [])].sort((a, b) => a.start - b.start),
@@ -131,6 +138,7 @@ export function Player() {
   )
   const current = sorted.find((sg) => sg.start <= playhead && playhead < sg.end) ?? null
   const dub = audioTrack === 'dub'
+  const coverage = project ? dubStatus(project) : null
 
   function step(dir: 1 | -1) {
     if (sorted.length === 0) return
@@ -149,16 +157,16 @@ export function Player() {
     height: 36, padding: '0 12px', border: 'none', borderRadius: 7, fontSize: 13, fontWeight: 500,
     display: 'flex', alignItems: 'center', gap: 8, cursor: enabled ? 'pointer' : 'not-allowed',
     // sits on the (always dark) video, so it keeps fixed colours in both themes
-    background: on ? '#f3eeff' : 'transparent', color: on ? '#120b24' : '#d9d2ee',
+    background: 'transparent', color: on ? '#120b24' : '#d9d2ee', position: 'relative', zIndex: 1, flex: 1, justifyContent: 'center',
     opacity: enabled ? 1 : 0.5,
   })
 
   return (
-    <div style={{
+    <div className="editor-player" style={{
       display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
       padding: '16px 20px', gap: 14, alignItems: 'center',
     }}>
-      <div
+      <div className="editor-video"
         style={{
           position: 'relative', flex: 1, minHeight: 0, width: '100%', maxWidth: 960, borderRadius: 10,
           overflow: 'hidden', border: '1px solid var(--border)',
@@ -173,12 +181,21 @@ export function Player() {
         )}
         {pid && ingestDone && (
           <video
-            key={ingestUpdatedAt ?? 'video'}
+            key={videoKey}
             ref={videoRef}
-            src={`${api.mediaUrl(pid, 'playback.mp4')}${ingestUpdatedAt ? `?v=${encodeURIComponent(ingestUpdatedAt)}` : ''}`}
+            muted={audioTrack === 'dub'}
+            src={`${api.mediaUrl(pid, videoPath)}${videoUpdatedAt ? `?v=${encodeURIComponent(videoUpdatedAt)}` : ''}`}
             onClick={() => setPlaying(!playing)}
             onEnded={() => setPlaying(false)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || project?.media?.duration || 0)}
+            onLoadedMetadata={(e) => {
+              const video = e.currentTarget
+              const duration = video.duration || project?.media?.duration || 0
+              setDuration(duration)
+              video.currentTime = Math.min(useStore.getState().playhead, duration)
+              video.playbackRate = rate
+              video.volume = volume
+              if (useStore.getState().playing) void video.play().catch(() => {})
+            }}
             style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000', cursor: 'pointer' }}
           />
         )}
@@ -191,25 +208,28 @@ export function Player() {
             style={{ display: 'none' }}
           />
         )}
-        <div style={{
+        <div className="player-track-label" style={{
           position: 'absolute', top: 12, left: 12, display: 'flex', alignItems: 'center', gap: 6,
           padding: '4px 9px', borderRadius: 20, background: 'rgb(12 7 26 / 0.8)', pointerEvents: 'none',
           fontFamily: 'var(--mono)', fontSize: 11, letterSpacing: '0.06em',
           color: dub ? '#2fe6d6' : '#ff4fa3',
         }}>
           <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />
-          {dub ? `DUBBED · ${(project?.target_lang ?? '').toUpperCase()}` : `ORIGINAL · ${(project?.source_lang ?? '').toUpperCase()}`}
+          {dub ? `${coverage?.voiced ? 'DUBBED' : 'MIX · NO GENERATED VOICES'} · ${(project?.target_lang ?? '').toUpperCase()}` : `ORIGINAL · ${(project?.source_lang ?? '').toUpperCase()}`}
+          {showLipSync && ' · LIP SYNC'}
         </div>
-        <div role="group" aria-label="Audio track" style={{
+        <div className="player-track-switch" role="group" aria-label="Audio track" style={{
           position: 'absolute', top: 10, right: 10, display: 'flex', padding: 3, borderRadius: 10,
           background: 'rgb(12 7 26 / 0.8)', border: '1px solid rgb(243 238 255 / 0.18)',
         }}>
-          <button type="button" style={trackBtn(!dub)} onClick={() => setAudioTrack('original')}>
+          <span className="player-track-thumb" aria-hidden="true" style={{ transform: dub ? 'translateX(100%)' : 'translateX(0)' }} />
+          <button type="button" aria-pressed={!dub} style={trackBtn(!dub)} onClick={() => setAudioTrack('original')}>
             <span className="timecode" style={{ fontSize: 11, color: 'inherit', opacity: 0.7 }}>1</span>Original
           </button>
           <button
             type="button"
             disabled={!mixDone}
+            aria-pressed={dub}
             title={mixDone ? undefined : 'Run the Mix stage to preview the dub audio'}
             style={trackBtn(dub, mixDone)}
             onClick={() => setAudioTrack('dub')}
@@ -233,8 +253,11 @@ export function Player() {
         )}
       </div>
 
-      <div style={{
-        width: '100%', maxWidth: 960, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10,
+      {dub && coverage && !coverage.complete && <div role="status" style={{ color: 'var(--warn-text)', fontSize: 12, maxWidth: 960, width: '100%' }}>
+        {coverage.guidance}
+      </div>}
+      <div className="player-transport" style={{
+        width: '100%', maxWidth: 960, flexShrink: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10,
               }}>
         <button type="button" style={roundBtn} onClick={() => step(-1)} aria-label="Previous line" title="Previous line (↑)">
           <Icon name="prev" />

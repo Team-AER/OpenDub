@@ -20,9 +20,9 @@ class MockTranslationProvider(TranslationProvider):
         kind="translation",
         name="Mock translator",
         description=(
-            "Deterministic offline stub: prefixes each line with '(en) ' and truncates it to the "
-            "segment's time budget on a word boundary. No network, no dependencies - always "
-            "available for testing the pipeline end to end."
+            "Placeholder, not real translation: puts '(en) ' in front of each line and cuts it "
+            "to fit the line's time slot. No network, no dependencies - always available for "
+            "testing the pipeline end to end."
         ),
         runtime="local",
         fields=[],

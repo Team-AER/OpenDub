@@ -26,8 +26,8 @@ class LalalaiSeparationProvider(SeparationProvider):
         kind="separation",
         name="LALAL.AI (cloud)",
         description=(
-            "Cloud vocal/instrumental separation via LALAL.AI. Pulls dialogue out of the music + "
-            "SFX bed — a strong default for anime. Needs a LALAL.AI API licence key."
+            "Cloud separation by LALAL.AI: splits vocals (speech and singing together) from "
+            "music and effects. Needs a LALAL.AI API licence key."
         ),
         runtime="cloud",
         fields=[

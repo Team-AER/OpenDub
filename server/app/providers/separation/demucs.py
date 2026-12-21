@@ -100,8 +100,8 @@ class DemucsSeparationProvider(SeparationProvider):
         kind="separation",
         name="Demucs (htdemucs)",
         description=(
-            "Meta's Demucs music source separation model, run in two-stems mode to split dialogue "
-            "(vocals) from background music/effects."
+            "Splits the audio into vocals (speech and singing together) and background (music "
+            "and effects) with Meta's Demucs."
         ),
         runtime="local",
         fields=[
@@ -111,7 +111,7 @@ class DemucsSeparationProvider(SeparationProvider):
                 type="select",
                 default="htdemucs",
                 options=["htdemucs", "htdemucs_ft", "mdx_extra"],
-                help="Pretrained demucs model name (passed as -n).",
+                help="Pretrained Demucs model.",
             ),
             ConfigField(
                 key="device",

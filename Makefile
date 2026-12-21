@@ -3,7 +3,7 @@
 # Server deps are installed from server/uv.lock (exact pinned versions) into server/.venv.
 # --locked fails if uv.lock is out of date with pyproject.toml (fix: `cd server && uv lock`).
 # --inexact: `uv sync` normally uninstalls anything not in the requested extras, so without it
-# `make setup` would silently remove GPU packages installed by `make gpu-extras` (or diarization).
+# `make setup` would silently remove packages installed by `make gpu-extras` or an opt-in extra.
 # To get an exact env again, rerun `uv sync --locked --extra ...` in server/ without --inexact.
 UV_SYNC = uv sync --locked --inexact --python 3.12
 
@@ -12,7 +12,8 @@ setup:
 	cd server && $(UV_SYNC) --extra dev --extra bench
 	cd web && npm install
 
-# optional heavy OSS model deps (GPU recommended). diarization (pyannote) stays opt-in:
+# optional heavy OSS model deps (GPU recommended): asr, separation, tts, songs. Every other extra
+# (diarization, diarization-local, tts-chatterbox, bench-data, bench-ml) is opt-in, one at a time:
 #   cd server && uv sync --locked --inexact --extra diarization
 gpu-extras:
 	cd server && $(UV_SYNC) --extra dev --extra bench --extra asr --extra separation --extra tts --extra songs
@@ -34,6 +35,7 @@ web:
 build:
 	cd web && npm run build
 
+# listens on every network interface (0.0.0.0) and the app has no login: trusted networks only
 serve: build
 	cd server && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 

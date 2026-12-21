@@ -1,8 +1,9 @@
 // Synced transcript list: click to select + seek, follows the playhead while
 // playing, shows per-segment dirty state and a project-wide progress summary.
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { speakerColor, useProject, useStore } from '../state/store'
-import { formatTime, keepsOriginal } from '../types'
+import { formatTime, keepsOriginal, needsTranslation } from '../types'
+import { SubtitleImport } from './SubtitleImport'
 import type { Segment, Speaker } from '../types'
 
 export function TranscriptList() {
@@ -12,6 +13,8 @@ export function TranscriptList() {
   const playing = useStore((s) => s.playing)
   const selectSegment = useStore((s) => s.selectSegment)
   const rowRefs = useRef(new Map<string, HTMLButtonElement>())
+  const listRef = useRef<HTMLDivElement>(null)
+  const [rail, setRail] = useState({ top: 0, height: 0 })
 
   const segments = project?.segments ?? []
   const sorted = useMemo(() => [...segments].sort((a, b) => a.start - b.start), [segments])
@@ -27,6 +30,16 @@ export function TranscriptList() {
     if (!playing || !currentId) return
     rowRefs.current.get(currentId)?.scrollIntoView({ block: 'nearest' })
   }, [currentId, playing])
+  useLayoutEffect(() => {
+    const measure = () => {
+      const row = selection ? rowRefs.current.get(selection) : null
+      setRail(row ? { top: row.offsetTop + 10, height: Math.max(0, row.offsetHeight - 20) } : { top: 0, height: 0 })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    if (listRef.current) observer.observe(listRef.current)
+    return () => observer.disconnect()
+  }, [selection, sorted])
 
   if (!project) return null
 
@@ -37,16 +50,19 @@ export function TranscriptList() {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{
-        height: 44, flexShrink: 0, padding: '0 16px', borderBottom: '1px solid var(--border-strong)',
+        minHeight: 58, flexShrink: 0, padding: '8px 16px', borderBottom: '1px solid var(--border-strong)',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
       }}>
         <span className="serif" style={{ fontSize: 20 }}>Script</span>
         {/* wraps onto a second line (the header has room for two) rather than clipping the kept count */}
-        <span className="timecode" style={{ fontSize: 11, lineHeight: 1.3, textAlign: 'right' }}>
-          {segments.length} lines · {translated} translated · {voiced} voiced{kept > 0 && ` · ${kept} kept`}
+        <span className="timecode script-summary" style={{ fontSize: 11, lineHeight: 1.5, textAlign: 'right' }}>
+          <span>{segments.length} lines</span><span>{translated} {project.script_source === 'english_srt' ? 'English ready' : 'translated'}</span><span>{voiced} voiced</span>{kept > 0 && <span>{kept} kept</span>}
         </span>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <SubtitleImport />
+        <div ref={listRef} style={{ position: 'relative' }}>
+        <span className="script-selection-rail" aria-hidden="true" style={{ transform: `translateY(${rail.top}px)`, height: rail.height }} />
         {sorted.length === 0 && (
           <div style={{ padding: 16, fontSize: 13, color: 'var(--text-dim)' }}>
             {project.separation_target === 'dialogue' && project.stages.transcribe?.status === 'done'
@@ -63,6 +79,8 @@ export function TranscriptList() {
             selected={selection === seg.id}
             current={currentId === seg.id}
             kept={keepsOriginal(project, seg)}
+            imported={project.script_source === 'english_srt'}
+            translateDirty={needsTranslation(project, seg)}
             onClick={() => selectSegment(seg.id, true)}
             registerRef={(el) => {
               if (el) rowRefs.current.set(seg.id, el)
@@ -70,27 +88,31 @@ export function TranscriptList() {
             }}
           />
         ))}
+        </div>
       </div>
     </div>
   )
 }
 
-function Row({ segment, speaker, color, selected, current, kept, onClick, registerRef }: {
+function Row({ segment, speaker, color, selected, current, kept, imported, translateDirty, onClick, registerRef }: {
   segment: Segment
   speaker: Speaker | undefined
   color: string
   selected: boolean
   current: boolean
   kept: boolean
+  imported: boolean
+  translateDirty: boolean
   onClick: () => void
   registerRef: (el: HTMLButtonElement | null) => void
 }) {
-  const flag = kept ? '' : segment.translate_dirty ? 'needs re-translate' : segment.synth_dirty ? 'needs re-voice' : ''
+  const flag = kept ? '' : imported && !speaker ? 'assign speaker' : imported && !segment.translated_text.trim() ? 'needs English wording' : translateDirty ? 'needs re-translate' : segment.synth_dirty ? 'needs re-voice' : ''
 
   return (
     <button
       type="button"
       ref={registerRef}
+      className="script-row"
       onClick={onClick}
       aria-pressed={selected}
       style={{
@@ -99,7 +121,7 @@ function Row({ segment, speaker, color, selected, current, kept, onClick, regist
         padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 4,
       }}
     >
-      <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, width: '100%' }}>
+      <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 11, width: '100%' }}>
         <span className="timecode" style={{ fontSize: 11, color: current ? 'var(--accent)' : 'var(--text-dim)' }}>
           {formatTime(segment.start, true).slice(0, -2)}
         </span>
@@ -118,7 +140,7 @@ function Row({ segment, speaker, color, selected, current, kept, onClick, regist
           fontSize: 13, lineHeight: 1.4, color: segment.translated_text ? 'var(--text)' : 'var(--text-faint)',
           fontStyle: segment.translated_text ? 'normal' : 'italic',
         }}>
-          {segment.translated_text || '— untranslated —'}
+          {segment.translated_text || (imported ? '— enter English wording —' : '— untranslated —')}
         </span>
       )}
       <span style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--text-dim)' }}>{segment.source_text}</span>

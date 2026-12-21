@@ -1,6 +1,6 @@
 // Typed REST client + SSE subscription. All server communication goes through this module.
 import type {
-  Job, Project, ProjectSummary, ProviderInfo, Segment, Speaker, StageKey, Waveform,
+  Job, Project, ProjectSummary, ProviderInfo, Segment, Speaker, StageKey, Waveform, ScriptSource,
 } from '../types'
 
 const BASE = '/api'
@@ -29,6 +29,11 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+export interface ScriptUpload {
+  scriptSource: ScriptSource
+  subtitleFile?: File
+}
+
 export const api = {
   // projects
   listProjects: () => request<ProjectSummary[]>('/projects'),
@@ -36,8 +41,13 @@ export const api = {
   deleteProject: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, { method: 'DELETE' }),
   updateProject: (pid: string, patch: Partial<Pick<Project, 'name' | 'source_lang' | 'target_lang' | 'pipeline' | 'song_mode' | 'keep_untranscribed_vocals' | 'glossary'>>) =>
     request<Project>(`/projects/${pid}`, { method: 'PATCH', ...json(patch) }),
-  createProject: (file: File, name: string, sourceLang: string, targetLang: string, onProgress?: (frac: number) => void) =>
-    uploadProject(file, name, sourceLang, targetLang, onProgress),
+  createProject: (file: File, name: string, sourceLang: string, targetLang: string, onProgress?: (frac: number) => void, script?: ScriptUpload) =>
+    uploadProject(file, name, sourceLang, targetLang, onProgress, script),
+  importSubtitles: (pid: string, subtitleFile: File) => {
+    const form = new FormData()
+    form.append('subtitle_file', subtitleFile)
+    return request<Project>(`/projects/${pid}/subtitles`, { method: 'PUT', body: form })
+  },
 
   // segments / speakers
   updateSegment: (pid: string, sid: string, patch: Partial<Pick<Segment,
@@ -69,7 +79,7 @@ export const api = {
 
 function uploadProject(
   file: File, name: string, sourceLang: string, targetLang: string,
-  onProgress?: (frac: number) => void,
+  onProgress?: (frac: number) => void, script?: ScriptUpload,
 ): Promise<Project> {
   // XHR for upload progress events (fetch has no standard upload progress).
   return new Promise((resolve, reject) => {
@@ -78,6 +88,8 @@ function uploadProject(
     form.append('name', name)
     form.append('source_lang', sourceLang)
     form.append('target_lang', targetLang)
+    form.append('script_source', script?.scriptSource ?? 'translation')
+    if (script?.subtitleFile) form.append('subtitle_file', script.subtitleFile)
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${BASE}/projects`)
     xhr.upload.onprogress = (e) => {

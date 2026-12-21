@@ -28,16 +28,20 @@ _SEGMENT_STAGES: tuple[StageKey, ...] = ("translate", "synthesize")
 
 
 def start_pipeline_job(project_id: str, stages: list[StageKey] | None = None) -> Job:
-    """Queue a pipeline job. ``stages=None`` runs every stage whose status is not ``done``;
-    an explicit list runs exactly those stages, always in STAGE_ORDER order."""
+    """Queue a pipeline job. ``stages=None`` runs from the first stage that needs work through
+    render; an explicit list runs exactly those stages, always in STAGE_ORDER order."""
     project = store.load(project_id)
     if project is None:
         raise KeyError(f"unknown project '{project_id}'")
 
     if stages is None:
-        selected = [k for k in STAGE_ORDER if _stage_needs_run(project, k)]
-        if not selected:
+        first = next((i for i, k in enumerate(STAGE_ORDER) if _stage_needs_run(project, k)), None)
+        if first is None:
             raise ValueError("all stages are already done; pass explicit stages to re-run")
+        # Running an upstream stage can invalidate a currently completed mix/render. Include
+        # those dependants now, before queuing hides their previous statuses.
+        selected = [k for k in STAGE_ORDER[first:]
+                    if not (k == "translate" and project.script_source == "english_srt")]
     else:
         bad = sorted({s for s in stages if s not in STAGE_ORDER})
         if bad:
@@ -85,6 +89,8 @@ def start_segment_job(project_id: str, segment_id: str, stages: list[str]) -> Jo
     selected: list[StageKey] = [k for k in _SEGMENT_STAGES if k in wanted]
     if not selected:
         raise ValueError("no stages requested; pass 'translate' and/or 'synthesize'")
+    if project.script_source == "english_srt" and "translate" in selected:
+        raise ValueError("English SRT mode skips translation; edit the English text directly")
 
     job = Job(project_id=project_id, kind="segment", stages=selected, segment_id=segment_id)
     engine.submit(job, _segment_runner(project_id, segment_id))
@@ -113,6 +119,8 @@ def _pipeline_runner(project_id: str, prior: dict[StageKey, StageStatus]) -> Run
                 state.status = "running"
                 state.detail = ""
                 state.updated_at = now()
+                if not _stage_disabled(project, key):
+                    _invalidate_downstream(project, key, prior)
                 await _checkpoint(project)
                 engine.bus.publish_job(job)
 
@@ -194,9 +202,14 @@ def _segment_runner(project_id: str, segment_id: str) -> Runner:
                 engine.bus.publish_job(job)
                 progress = _stage_progress(job, index, total)
                 if key == "translate":
+                    if project.script_source == "english_srt":
+                        raise ValueError(
+                            "English SRT mode skips translation; edit the English text directly"
+                        )
                     provider = resolve_provider(project, "translation")
                     await stage_impl.translate_one(project, provider, segment, progress)
                 else:
+                    stage_impl.require_english_text(project, [segment])
                     provider = resolve_provider(project, "tts")
                     await stage_impl.synthesize_one(project, provider, segment, progress)
                 completed += 1
@@ -236,18 +249,47 @@ async def _checkpoint(project: Project) -> None:
 
 
 def _stage_needs_run(project: Project, key: StageKey) -> bool:
-    """Default 'Run pipeline' selection: any non-done stage, plus a 'done' translate/synthesize
+    """Default 'Run pipeline' selection: unfinished work, plus a 'done' translate/synthesize
     that still owes per-segment work (segment edits set translate_dirty/synth_dirty without
     flipping the stage status itself). Kept song lines are never translated/voiced, so their
     flags don't count."""
+    if key == "translate" and project.script_source == "english_srt":
+        return False
+    if project.stage(key).status == "skipped" and _stage_disabled(project, key):
+        return False
     if project.stage(key).status != "done":
         return True
+    if key == "transcribe" and project.script_source == "translation" and not project.segments:
+        return True  # repair legacy runs that reported success without finding any dialogue
     dubbed = [s for s in project.segments if not project.keeps_original(s)]
     if key == "translate":
         return any(s.translate_dirty for s in dubbed)
     if key == "synthesize":
         return any(s.synth_dirty for s in dubbed)
     return False
+
+
+def _stage_disabled(project: Project, key: StageKey) -> bool:
+    if key == "translate":
+        return project.script_source == "english_srt"
+    if key == "songs":
+        return project.song_mode == "dub" or project.separation_target == "dialogue"
+    if key == "lipsync":
+        return project.pipeline.choice("lipsync").provider_id == "lipsync.none"
+    return False
+
+
+def _invalidate_downstream(
+    project: Project, key: StageKey, prior: dict[StageKey, StageStatus]
+) -> None:
+    """A stage may replace artifacts even before it fails or is cancelled. Never restore
+    dependants to 'done' after that; queued states need their restore snapshot invalidated too."""
+    project.mark_downstream_dirty(key)
+    for downstream in STAGE_ORDER[STAGE_ORDER.index(key) + 1:]:
+        if project.stage(downstream).status == "queued" and prior.get(downstream) in (
+            "done", "error",
+        ):
+            prior[downstream] = "dirty"
 
 
 def _abandoned_cleanup(

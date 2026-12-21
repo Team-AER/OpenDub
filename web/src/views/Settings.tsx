@@ -1,7 +1,8 @@
 // Settings view: per-stage provider selection + dynamic config forms.
 // The configurability heart of the product — every pipeline stage's provider
 // (self-hosted OSS vs cloud API) is picked and configured here.
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import './settings.css'
 import { api } from '../api/client'
 import { Icon } from '../components/Icon'
 import { Badge, Button, Checkbox, Field, Select, Spinner, TextInput } from '../components/primitives'
@@ -21,7 +22,7 @@ const KIND_LABELS: Record<ProviderKind, string> = {
 }
 
 const KIND_DESCRIPTIONS: Record<ProviderKind, string> = {
-  separation: 'Dialogue separators keep songs, including singing, in the background. Vocal separators extract speech and singing together.',
+  separation: 'Splits the voices from the music and effects. Dialogue separators leave singing in the background; vocal separators extract speech and singing together.',
   asr: 'Transcribes the spoken dialogue in the source language to text.',
   diarization: 'Identifies who is speaking and groups lines by speaker.',
   song_detection:
@@ -94,7 +95,8 @@ export function Settings() {
   const setView = useStore((s) => s.setView)
   const closeProject = useStore((s) => s.closeProject)
 
-  const [activeKind, setActiveKind] = useState<ProviderKind>('separation')
+  const activeKind = useStore((s) => s.settingsKind)
+  const setActiveKind = useStore((s) => s.setSettingsKind)
 
   useEffect(() => {
     void loadProviders()
@@ -110,26 +112,26 @@ export function Settings() {
   const BUILT_IN = /(mock|passthrough|none|single_speaker|heuristic)$/
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div className="settings-view">
       <TopBar padX={48} onBrand={() => (project ? closeProject() : setView('library'))}>
         <NavLink label="Library" onClick={() => (project ? closeProject() : setView('library'))} />
         {project && <NavLink label="Editor" onClick={() => setView('editor')} />}
         <NavLink label="Settings" active onClick={() => setView('settings')} />
         <div style={{ flex: 1 }} />
-        <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {project ? <>Provider choices apply to ‹{project.name}›</> : 'Open a project to choose its providers'}
-        </div>
       </TopBar>
 
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <nav aria-label="Pipeline stages" style={{
-          width: 380, flexShrink: 0, borderRight: '1px solid var(--border-strong)', padding: '36px 24px 24px 48px',
-          overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6,
-        }}>
+      <div className="settings-layout">
+        <nav aria-label="Pipeline stages" className="settings-sidebar">
           <h1 className="serif" style={{ margin: '0 0 4px', fontSize: 40, lineHeight: 1 }}>The signal chain</h1>
           <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-dim)' }}>
             Each stage hands off to one provider. Mix local models, cloud APIs and built-in fallbacks freely.
           </p>
+          <label className="settings-stage-picker">
+            <span className="eyebrow">Pipeline stage</span>
+            <Select value={activeKind} onChange={(value) => setActiveKind(value as ProviderKind)}
+              options={PROVIDER_KINDS.map((kind, i) => ({ value: kind, label: `${String(i + 1).padStart(2, '0')} · ${KIND_LABELS[kind]}` }))} />
+          </label>
+          <div className="settings-stage-list">
           {PROVIDER_KINDS.map((kind, i) => {
             const active = kind === activeKind
             const selectedId = project?.pipeline[kind]?.provider_id
@@ -172,15 +174,17 @@ export function Settings() {
               </button>
             )
           })}
+          </div>
           <div style={{ flex: 1 }} />
-          <p style={{ margin: '16px 0 0', fontSize: 12, color: 'var(--text-dim)' }}>
-            Saved to <span style={{ fontFamily: 'var(--mono)', fontSize: 11 }}>configs/settings.yaml</span>. Environment
+          <p className="settings-storage-note" style={{ margin: '16px 0 0', fontSize: 12, color: 'var(--text-dim)' }}>
+            Global provider configuration is saved to <span style={{ fontFamily: 'var(--mono)', fontSize: 11 }}>configs/settings.yaml</span>. Environment
             variables override the file.
           </p>
         </nav>
 
-        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '36px 48px' }}>
+        <div className="settings-content">
           <div style={{ maxWidth: 920 }}>
+            <p className="settings-scope">{project ? <>Provider selection: <strong>{project.name}</strong>. Configuration is shared across projects.</> : <>Global provider configuration. Open a project to choose its providers.</>}</p>
             <div className="timecode" style={{ fontSize: 11, letterSpacing: '0.08em', color: 'var(--accent)' }}>
               STAGE {String(PROVIDER_KINDS.indexOf(activeKind) + 1).padStart(2, '0')}
             </div>
@@ -189,7 +193,16 @@ export function Settings() {
               {KIND_DESCRIPTIONS[activeKind]}
             </div>
 
+            {activeKind === 'translation' && project?.script_source === 'english_srt' && <p role="status" className="settings-scope">Translation is off for this project. The uploaded English SRT supplies the script; edit English wording in the line inspector.</p>}
             {activeKind === 'song_detection' && project && <SongModeField project={project} />}
+            {activeKind === 'lipsync' && (
+              <p className="settings-scope">
+                Wav2Lip and LatentSync run locally and Replicate runs in the cloud; all three expect human faces.
+                X-Dub is an experimental anime preview for clips of up to 3 seconds.
+                Configure local model files or a Replicate API token below, then select one provider per project.
+                In the editor, use “Run lip sync & render” to test it with the current dub mix.
+              </p>
+            )}
 
             {kindProviders.length === 0 && (
               <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>No providers registered for this stage.</div>
@@ -248,7 +261,7 @@ function SongModeField({ project }: { project: Project }) {
     <div style={{ maxWidth: 420, marginBottom: 18 }}>
       <Field
         label={`Song handling for ‹${project.name}›`}
-        help="Keep original songs: sung passages keep the source vocals at the music-bed level; only spoken lines are dubbed."
+        help="Keep original songs: sung lines play their original vocals over the music; only spoken lines are dubbed."
       >
         <Select
           value={project.song_mode}
@@ -260,7 +273,7 @@ function SongModeField({ project }: { project: Project }) {
         checked={project.keep_untranscribed_vocals}
         onChange={(v) => void setKeepUntranscribed(v)}
         label="Keep original vocals no line covers"
-        title="Singing, laughs and shouts that no transcribed line covers stay in the mix at the bed level instead of going silent. Lines the transcription missed then play in the source language — untick to drop them."
+        title="Singing, laughs and shouts that no transcribed line covers stay in the mix instead of going silent. Lines the transcription missed then play in the source language — untick to drop them."
       />
     </div>
   )
@@ -275,6 +288,11 @@ function ProviderCard({ info, kind }: { info: ProviderInfo; kind: ProviderKind }
   const { meta, available, reason, configured_options: configuredOptions } = info
 
   const [expanded, setExpanded] = useState(false)
+  const configurationId = useId()
+  const configurationRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    configurationRef.current?.toggleAttribute('inert', !expanded)
+  }, [expanded])
   const [draft, setDraft] = useState<Draft>(() => initDraft(info))
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -290,7 +308,7 @@ function ProviderCard({ info, kind }: { info: ProviderInfo; kind: ProviderKind }
   const selected = project?.pipeline[kind]?.provider_id === meta.id
 
   async function selectProvider() {
-    if (!project) return
+    if (!project || (kind === 'translation' && project.script_source === 'english_srt')) return
     try {
       const updated = await api.updateProject(project.id, {
         pipeline: { ...project.pipeline, [kind]: { provider_id: meta.id, options: {} } },
@@ -399,19 +417,18 @@ function ProviderCard({ info, kind }: { info: ProviderInfo; kind: ProviderKind }
   const availBg = available ? 'var(--ok-dim)' : (isErrorish ? 'var(--err-dim)' : 'var(--warn-dim)')
 
   return (
-    <div style={{
-      background: selected ? 'var(--accent-dim)' : 'var(--bg-raised)', borderRadius: 'var(--r-lg)',
-      border: selected ? '1.5px solid var(--accent)' : '1px solid var(--border-strong)',
-      padding: '16px 18px', marginBottom: 12,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+    <div className={`provider-card${selected ? ' is-selected' : ''}`}>
+      <div className="provider-overview">
+      <div className="provider-heading">
         {project && (
           <input
             type="radio"
             name={`provider-${kind}`}
+            disabled={kind === 'translation' && project.script_source === 'english_srt'}
             checked={selected}
             onChange={() => void selectProvider()}
             style={{ cursor: 'pointer', accentColor: 'var(--accent)' }}
+            aria-label={`Use ${meta.name} for ${KIND_LABELS[kind]}`}
             title={`Use ${meta.name} for ${KIND_LABELS[kind]}`}
           />
         )}
@@ -428,28 +445,43 @@ function ProviderCard({ info, kind }: { info: ProviderInfo; kind: ProviderKind }
           <Badge color={availColor} bg={availBg}>{available ? 'ready' : truncate(reason || 'unavailable', 40)}</Badge>
         </span>
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>{meta.description}</div>
+      <div className="provider-description">{meta.description.split(/(?<=\.)\s/)[0]}</div>
+      {meta.description !== meta.description.split(/(?<=\.)\s/)[0] && (
+        <details className="provider-details"><summary>Provider details &amp; licensing</summary>
+          <p>{meta.description}</p>
+        </details>
+      )}
+      {!available && reason && <details className="provider-details"><summary>Availability details</summary><p>{reason}</p></details>}
 
-      <div style={{ marginTop: 10 }}>
-        <Button variant="ghost" onClick={() => setExpanded((e) => !e)} style={{ padding: '0 6px', minHeight: 32 }}>
-          <Icon name="chevron" size={12} style={{ transform: expanded ? 'none' : 'rotate(-90deg)', transition: 'transform var(--ease)' }} />
-          Configure
-        </Button>
+      <button type="button" className="provider-configure" aria-expanded={expanded} aria-controls={configurationId}
+        onClick={() => setExpanded((value) => !value)}>
+        <Icon name="chevron" size={12} style={{ transform: expanded ? 'none' : 'rotate(-90deg)' }} />
+        Configure
+      </button>
       </div>
-
-      {expanded && (
-        <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+      <div id={configurationId} ref={configurationRef} className={`provider-disclosure${expanded ? ' is-expanded' : ''}`} aria-hidden={!expanded}>
+        <div className="provider-disclosure-clip">
+        <div className="provider-configuration">
+          <p className="provider-config-scope">Shared configuration · applies across projects</p>
           {meta.fields.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-faint)', marginBottom: 12 }}>
               No configuration required.
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 16px' }}>
-              {meta.fields.map((field) => renderField(field))}
-            </div>
+            <>
+              {[
+                { label: 'Model files', fields: meta.fields.filter((field) => /(^|_)(path|dir|repo|checkpoint|file)(_|$)/.test(field.key)) },
+                { label: 'Runtime & connection', fields: meta.fields.filter((field) => !/(^|_)(path|dir|repo|checkpoint|file)(_|$)/.test(field.key)) },
+              ].filter((group) => group.fields.length > 0).map((group) => (
+                <fieldset className="provider-field-group" key={group.label}>
+                  <legend>{group.label}</legend>
+                  <div className="provider-fields">{group.fields.map(renderField)}</div>
+                </fieldset>
+              ))}
+            </>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <div className="provider-actions">
             <Button onClick={() => void test()} disabled={testing}>
               {testing ? <Spinner size={12} /> : 'Test connection'}
             </Button>
@@ -458,7 +490,8 @@ function ProviderCard({ info, kind }: { info: ProviderInfo; kind: ProviderKind }
             </Button>
           </div>
         </div>
-      )}
+        </div>
+      </div>
     </div>
   )
 }

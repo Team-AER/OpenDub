@@ -5,7 +5,7 @@ server/.venv/
 node_modules/
 web/dist/
 data/
-# …but track the benchmark case registry (the source videos + GT files stay ignored).
+# …but track the benchmark case and suite lists (the source videos + GT files stay ignored).
 !data/
 data/*
 !data/benchmarks/
@@ -33,3 +33,17 @@ CLAUDE.local.md
 
 # per-machine docker compose settings (e.g. OPENDUB_BIND)
 .env
+
+# Local settings, credentials and private notes
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+**/.netrc
+configs/settings*.yaml
+configs/settings*.yml
+!configs/settings.example.yaml
+configs/*.local.*
+docs/private.md

@@ -1,0 +1,186 @@
+[
+ {
+  "slug": "c01-orb",
+  "name": "Demo clip 01 — Orb: On the Movements of the Earth",
+  "yt": "g8CGxD5-HOI",
+  "start": "0:00",
+  "end": "1:02",
+  "kind": "clip"
+ },
+ {
+  "slug": "c02-bocchi",
+  "name": "Demo clip 02 — Bocchi the Rock!",
+  "yt": "F5Bm-tDRBxA",
+  "start": "0:00",
+  "end": "0:30",
+  "kind": "clip"
+ },
+ {
+  "slug": "c03-monogatari",
+  "name": "Demo clip 03 — Monogatari",
+  "yt": "cmeKc-Y0JH8",
+  "start": null,
+  "end": null,
+  "kind": "clip"
+ },
+ {
+  "slug": "c04-grandblue",
+  "name": "Demo clip 04 — Grand Blue Dreaming",
+  "yt": "KJw6ZZaMOWA",
+  "start": "0:06",
+  "end": "0:36",
+  "kind": "clip"
+ },
+ {
+  "slug": "c05-gintama",
+  "name": "Demo clip 05 — Gintama",
+  "yt": "SXF9HgrFgj4",
+  "start": "5:28",
+  "end": "6:41",
+  "kind": "clip"
+ },
+ {
+  "slug": "c06-recreators",
+  "name": "Demo clip 06 — Re:Creators",
+  "yt": "5pWvM4JAM8M",
+  "start": "0:00",
+  "end": "0:52",
+  "kind": "clip"
+ },
+ {
+  "slug": "c07-yugioh-gx",
+  "name": "Demo clip 07 — Yu-Gi-Oh! GX",
+  "yt": "q1zSj0cDDsQ",
+  "start": "0:00",
+  "end": "1:08",
+  "kind": "clip"
+ },
+ {
+  "slug": "c08-young-ladies",
+  "name": "Demo clip 08 — Young Ladies Don't Play Fighting Games",
+  "yt": "JF1mBVrozLU",
+  "start": "0:50",
+  "end": "2:36",
+  "kind": "clip"
+ },
+ {
+  "slug": "c09-logh",
+  "name": "Demo clip 09 — Legend of the Galactic Heroes",
+  "yt": "CwBI5UUWLLY",
+  "start": "3:58",
+  "end": "5:20",
+  "kind": "clip"
+ },
+ {
+  "slug": "c10-wotakoi",
+  "name": "Demo clip 10 — Wotakoi",
+  "yt": "S3V9LfxJMXg",
+  "start": "0:00",
+  "end": "2:15",
+  "kind": "clip"
+ },
+ {
+  "slug": "c11-ruri",
+  "name": "Demo clip 11 — Ruri Rocks",
+  "yt": "z4PLgsXYIcA",
+  "start": "0:18",
+  "end": "2:10",
+  "kind": "clip"
+ },
+ {
+  "slug": "c12-saiki",
+  "name": "Demo clip 12 — Saiki K.",
+  "yt": "xCsDEE11T48",
+  "start": "2:39",
+  "end": "3:34",
+  "kind": "clip"
+ },
+ {
+  "slug": "c13-gals",
+  "name": "Demo clip 13 — Gals Can't Be Kind to Otaku!?",
+  "yt": "SdWZP4g8toA",
+  "start": "0:00",
+  "end": "0:30",
+  "kind": "clip"
+ },
+ {
+  "slug": "c14-uma",
+  "name": "Demo clip 14 — Uma Musume",
+  "yt": "pjPXzJedwiA",
+  "start": "5:43",
+  "end": "7:30",
+  "kind": "clip"
+ },
+ {
+  "slug": "c15-euphonium",
+  "name": "Demo clip 15 — Sound! Euphonium",
+  "yt": "_41emF1g5mE",
+  "start": null,
+  "end": null,
+  "kind": "clip"
+ },
+ {
+  "slug": "f08-logh-recap",
+  "name": "Demo long — Legend of the Galactic Heroes season recap (11 min)",
+  "yt": "lRCrbpY5S9g",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f07-euphonium-recap",
+  "name": "Demo long — Sound! Euphonium series recap (20 min)",
+  "yt": "hhWQLeE8L4E",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f02-gintama-ginpachi-ep1",
+  "name": "Demo episode — Gintama: Mr. Ginpachi's Zany Class ep 1",
+  "yt": "e_WWbmrJejE",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f03-grandblue-s1e1",
+  "name": "Demo episode — Grand Blue Dreaming S1 ep 1",
+  "yt": "XmNVYS6BKMI",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f01-uma-rttt-ep1",
+  "name": "Demo episode — Uma Musume ROAD TO THE TOP ep 1",
+  "yt": "pjPXzJedwiA",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f06-ruri-mini",
+  "name": "Demo long — Ruri Rocks mini-anime, all 13 (28 min)",
+  "yt": "z4PLgsXYIcA",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f05-gintama-scenes",
+  "name": "Demo long — Gintama Yorozuya scenes (38 min)",
+  "yt": "wH-f9IYJbn0",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ },
+ {
+  "slug": "f04-monogatari-recap",
+  "name": "Demo long — Monogatari recap special (50 min)",
+  "yt": "3dowKuzs624",
+  "start": null,
+  "end": null,
+  "kind": "long"
+ }
+]

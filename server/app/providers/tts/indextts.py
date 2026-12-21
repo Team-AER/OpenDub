@@ -9,8 +9,9 @@ how each line is fitted to its slot: the first take speaks at the natural pace a
 misses the slot by more than `fit_tolerance`, the next candidate is regenerated with the factor
 that would have landed it. The factor only scales the sample it is applied to, so a re-fit reuses
 the first take's seed (the same GPT sample, stretched); a fresh sample is drawn when the take was
-silent or ran away, or when it is so far off that no allowed stretch could land it. The candidate closest to the slot wins (see `_takes.fit_score`), and the
-mix stage's bounded atempo still covers whatever difference remains.
+silent or ran away, or when it is so far off that no allowed stretch could land it. The candidate
+closest to the slot wins (see `_takes.fit_score`), and the mix stage's bounded atempo still covers
+whatever difference remains.
 
 IndexTTS pins its own torch and transformers (its GPT code vendors transformers internals), so
 it lives in its own environment: `synthesize` talks to `_indextts_runner.py`, a worker started
@@ -42,7 +43,7 @@ from ._takes import MAX_TAKES, fit_score
 log = logging.getLogger(__name__)
 
 MODEL_FACTOR_RANGE = (0.5, 2.0)  # duration_factor limits documented by IndexTTS
-_MIN_REFERENCE = 1.0  # seconds; shorter prompts give the semantic encoder nothing to work with
+_MIN_REFERENCE = 0.75  # short isolated lines can still provide a usable voice prompt
 _READY_TIMEOUT = 900.0  # first load reads ~7 GB of weights
 _TAKE_TIMEOUT = 600.0
 _STDERR_TAIL = 30
@@ -234,11 +235,10 @@ class IndexTTSProvider(TTSProvider):
         kind="tts",
         name="IndexTTS-2.5",
         description=(
-            "Local zero-shot voice cloning (bilibili IndexTTS-2.5, bilibili Model Use License) "
-            "with separate timbre and emotion prompts: the speaker reference fixes the voice "
-            "and each line's own source audio carries its delivery. The model's duration factor "
-            "fits every line to its slot by regenerating off-slot takes at the pace that lands "
-            "them. Speaks zh, en, ja, es and ar. Runs in its own Python environment (a clone of "
+            "Local voice cloning from a short clip (bilibili IndexTTS-2.5, bilibili Model Use "
+            "License). The speaker reference sets the voice and each line's own source audio "
+            "sets its delivery. A take that misses its slot is regenerated at the pace that "
+            "fits. Speaks zh, en, ja, es and ar. Runs in its own Python environment (a clone of "
             "index-tts with its dependencies and ~7 GB of weights) as a worker that stays loaded "
             "between lines."
         ),
@@ -247,9 +247,9 @@ class IndexTTSProvider(TTSProvider):
             ConfigField(key="endpoint", label="Worker endpoint", help=(
                 "host:port of an IndexTTS worker already running elsewhere "
                 "(`_indextts_runner.py --listen`, e.g. the Docker `indextts` service), which "
-                "must see the data directory at the same path. Its own flags then set the "
-                "model directory, device and precision. Empty = start a local worker from "
-                "repo_dir with python_bin."
+                "must see the data directory at the same path. The worker's own flags set the "
+                "model directory, device and precision, so those fields are ignored here. "
+                "Empty = start a local worker from repo_dir with python_bin."
             )),
             ConfigField(key="repo_dir", label="IndexTTS repository", help=(
                 "Clone of https://github.com/index-tts/index-tts with IndexTTS-2.5 support "
@@ -273,13 +273,14 @@ class IndexTTSProvider(TTSProvider):
             ConfigField(
                 key="precision", label="Precision", type="select", default="bf16",
                 options=["bf16", "fp32"],
-                help="bf16 is faster and lighter with a small quality loss; fp32 for a reference.",
+                help="bf16 is faster and lighter with a small quality loss; fp32 is full "
+                     "precision.",
             ),
             ConfigField(
                 key="reference", label="Timbre from", type="select", default="speaker",
                 options=["speaker", "segment"],
-                help="speaker: the 30 s identity reference (IndexTTS reads its first 15 s); "
-                     "segment: each line's own source audio (≥1 s, grown into neighbouring "
+                help="speaker: the speaker's reference clip (IndexTTS reads its first 15 s); "
+                     "segment: each line's own source audio (≥0.75 s, grown into neighbouring "
                      "lines), closer to that moment but less stable across lines.",
             ),
             ConfigField(
@@ -494,7 +495,7 @@ class IndexTTSProvider(TTSProvider):
                 return clip
         raise RuntimeError(
             "tts.indextts needs a speaker_reference or segment_reference clip of at least "
-            f"{_MIN_REFERENCE:.0f}s to clone a voice"
+            f"{_MIN_REFERENCE:g}s to clone a voice"
         )
 
     async def _emotion_reference(self, req: TTSRequest) -> str | None:

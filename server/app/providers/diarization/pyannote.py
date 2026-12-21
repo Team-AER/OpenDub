@@ -1,7 +1,8 @@
 """Speaker diarization via pyannote.audio's pretrained speaker-diarization-3.1 pipeline.
 
-Optional dependency (`pip install pyannote.audio`, plus a HuggingFace token that has accepted the
-pyannote model's user agreement); imported lazily so the server boots without it.
+Optional dependency (`cd server && uv sync --locked --inexact --extra diarization`, plus a
+HuggingFace token that has accepted the pyannote model's user agreement); imported lazily so the
+server boots without it.
 """
 from __future__ import annotations
 

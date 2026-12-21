@@ -229,7 +229,7 @@ async def test_tts_flags_degenerate_take():
         dr = _by_name(metrics, "tts.degenerate_take_rate")
         assert dr.value == 0.5  # one of two takes degenerate
         cr = _by_name(metrics, "tts.duration_clamp_rate")
-        assert cr.value == 0.5  # bad take pinned to 0.6 clamp
+        assert cr.value == 0.5  # bad take's 0.6 is past the 0.8 clamp
 
 
 @pytest.mark.asyncio
@@ -256,7 +256,7 @@ async def test_transcribe_free_metrics_and_wer_with_gt():
 async def test_translate_budget_compliance():
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
-        # 2s slot → budget max(12, 30)=30 chars. One within, one way over.
+        # 2s slot → budget max(12, 36)=36 chars. One within, one way over.
         segs = [Segment(start=0, end=2, source_text="x", translated_text="short line"),
                 Segment(start=3, end=5, source_text="y", translated_text="z" * 90)]
         # no ollama configured in test env → judge reports null, chrf null; budget still computes

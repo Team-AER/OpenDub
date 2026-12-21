@@ -12,8 +12,11 @@ class SingleSpeakerDiarization(DiarizationProvider):
     meta = ProviderMeta(
         id="diarization.single_speaker",
         kind="diarization",
-        name="Single speaker",
-        description="Assigns every segment to one speaker. Always available, no dependencies.",
+        name="Single speaker (no detection)",
+        description=(
+            "Uses one shared voice reference for every line; does not detect speakers. "
+            "Choose a diarization model for multiple voices. Always available, no dependencies."
+        ),
         runtime="local",
         fields=[],
     )

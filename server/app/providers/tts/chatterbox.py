@@ -175,12 +175,12 @@ class ChatterboxProvider(TTSProvider):
         kind="tts",
         name="Chatterbox",
         description=(
-            "Local zero-shot voice cloning (Resemble AI Chatterbox, MIT) with delivery control: "
-            "the line's hint (loud, whispering, animated, slow, …) sets the model's emotion "
-            "exaggeration and guidance weight, and each line is sampled a few times to pick the "
-            "take whose spoken length best fits its slot. Clones from the line's own source audio "
-            "by default. The English model is ~3 GB (first use downloads it); the multilingual "
-            "one covers 23 languages. First call per model/device loads it; later calls reuse it."
+            "Local voice cloning from a short clip (Resemble AI Chatterbox, MIT). Each line's "
+            "delivery hint (loud, whispering, animated, slow, …) sets how expressive the voice "
+            "is, and a few takes are generated to keep the one whose spoken length best fits "
+            "the slot. Clones from the line's own source audio by default. The English model "
+            "is ~3 GB (first use downloads it); the multilingual one covers 23 languages. The "
+            "model loads on the first line and stays loaded."
         ),
         runtime="local",
         fields=[
@@ -199,7 +199,8 @@ class ChatterboxProvider(TTSProvider):
                 key="reference", label="Clone from", type="select", default="segment",
                 options=["segment", "speaker"],
                 help="segment: each line's own source audio (≥1 s, grown into neighbouring lines) "
-                     "so its delivery carries over; speaker: the 30 s identity reference.",
+                     "so its delivery carries over; speaker: the speaker's reference clip "
+                     "(up to 30 s).",
             ),
             ConfigField(
                 key="exaggeration", label="Exaggeration", type="number", default=0.5,
@@ -208,8 +209,8 @@ class ChatterboxProvider(TTSProvider):
             ),
             ConfigField(
                 key="cfg_weight", label="Guidance weight", type="number", default=0.5,
-                help="Base classifier-free guidance: lower (0.3) is slower and more deliberate, "
-                     "higher (0.7) quicker and closer to the text. Hints move it (0.2–0.8).",
+                help="Base value: lower (0.3) is slower and more deliberate, higher (0.7) "
+                     "quicker and closer to the text. Delivery hints move it (0.2–0.8).",
             ),
             ConfigField(
                 key="delivery_hints", label="Apply delivery hints", type="boolean", default=True,
@@ -240,7 +241,9 @@ class ChatterboxProvider(TTSProvider):
     def available(self, deep: bool = False) -> tuple[bool, str]:
         ok, reason = self._can_import("chatterbox")
         if not ok:
-            return False, f"{reason} (install the tts-chatterbox extra)"
+            return False, (
+                f"{reason} (cd server && uv sync --locked --inexact --extra tts-chatterbox)"
+            )
         return True, "ready"
 
     async def synthesize(self, req: TTSRequest, out_wav: Path, progress: ProgressFn) -> None:

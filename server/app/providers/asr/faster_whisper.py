@@ -1,6 +1,7 @@
 """Local ASR via faster-whisper (CTranslate2 reimplementation of OpenAI Whisper).
 
-Optional dependency (`pip install faster-whisper`); imported lazily so the server boots without it.
+Optional dependency (`cd server && uv sync --locked --inexact --extra asr`); imported lazily so
+the server boots without it.
 """
 from __future__ import annotations
 
@@ -67,14 +68,15 @@ class FasterWhisperASR(ASRProvider):
                 type="select",
                 default="auto",
                 options=["auto", "float16", "int8"],
-                help="Quantization/precision used by CTranslate2.",
+                help="Number precision. auto picks for the device; float16 needs a GPU; "
+                     "int8 uses the least memory.",
             ),
             ConfigField(
                 key="vad",
                 label="Voice activity filter",
                 type="boolean",
                 default=True,
-                help="Skip non-speech regions with Silero VAD before decoding.",
+                help="Skip parts with no speech before transcribing.",
             ),
         ],
     )

@@ -2,7 +2,7 @@
 full-length track, and mix vocals with background music/fx.
 
 All ffmpeg work is delegated to `app/media/ffmpeg.py` (the only module allowed to invoke ffmpeg);
-`assemble_track` is pure Python (the `wave` module) per spec, to avoid building giant ffmpeg filter
+`assemble_track` is pure Python (the `wave` module), to avoid building giant ffmpeg filter
 graphs for shows with hundreds of segments.
 """
 from __future__ import annotations
@@ -253,7 +253,7 @@ def build_gain_envelope(
 ) -> array:
     """Gain envelope (float32, `rate` Hz, `round(duration*rate)` samples) for the kept-song
     track: keep(t) — 1 inside keep spans with `KEEP_FADE` linear edges, 0 elsewhere — times
-    duck(t) — `DUCK_DB` under each duck span with an `DUCK_ATTACK` ramp before and a
+    duck(t) — `DUCK_DB` under each duck span with a `DUCK_ATTACK` ramp before and a
     `DUCK_RELEASE` ramp after, 1 elsewhere. The product means ducking only matters inside keep
     spans. Pure Python; cost is proportional to the spans, not the region count squared."""
     n = max(1, round(max(0.0, duration) * rate))

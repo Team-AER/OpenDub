@@ -2,31 +2,42 @@
 # writes that file for you). Any value can also come from an environment variable that wins over
 # this file: OPENDUB_<PROVIDER_ID with dots as underscores, uppercased>_<FIELD>
 #   e.g. OPENDUB_TRANSLATION_ANTHROPIC_API_KEY=sk-ant-...
+# Only the commonly changed fields are shown. A field you leave out keeps the provider's built-in
+# default; the Settings page lists every field of every provider.
 
 # Default provider per pipeline stage for NEW projects (existing projects keep their own choice,
-# editable per-project in Settings while the project is open).
+# editable per-project in Settings while the project is open). Without this section a new project
+# uses the zero-dependency fallbacks: separation.passthrough, asr.mock,
+# diarization.single_speaker, song_detection.heuristic, translation.mock, tts.mock, lipsync.none.
 defaults:
-  separation: separation.demucs          # speech + singing; see dialogue providers below
+  separation: separation.demucs          # speech + singing in one stem; or separation.lalalai.
+                                         # Dialogue only (singing stays in the background):
+                                         # separation.bandit_v2 / separation.sam_audio /
+                                         # separation.audioshake. separation.passthrough = none
   asr: asr.faster_whisper                # or asr.openai_whisper / asr.mock
-  diarization: diarization.single_speaker # or diarization.ecapa_cluster / diarization.pyannote
+  diarization: diarization.single_speaker # one voice for every line (no speaker detection); or
+                                         # diarization.ecapa_cluster / diarization.pyannote /
+                                         # diarization.pyannote_api
   song_detection: song_detection.ast     # or song_detection.heuristic (zero-dep)
   # Song handling for NEW projects (per-project afterwards, in Settings → Songs). `dub` is the
   # default: sung lines are translated and voiced like dialogue. `keep_original` keeps the sung
   # passages' original vocals under the music bed and dubs only the spoken lines.
   # song_mode: keep_original
-  translation: translation.openai_compatible
-  tts: tts.f5_tts                        # or tts.elevenlabs / tts.mock
-  lipsync: lipsync.none                  # or lipsync.wav2lip / lipsync.latentsync
+  translation: translation.openai_compatible # or translation.gemma4 / translation.anthropic /
+                                         # translation.openai / translation.deepl / translation.mock
+  tts: tts.f5_tts                        # or tts.chatterbox / tts.indextts / tts.elevenlabs / tts.mock
+  lipsync: lipsync.none                  # or lipsync.wav2lip / lipsync.latentsync / lipsync.xdub / lipsync.replicate
 
 providers:
   # ---- self-hosted OSS ----
   asr.faster_whisper:
     model: large-v3-turbo                # large-v3 | large-v3-turbo | medium | small | base
-    device: auto
-    vad: true
+    device: auto                         # auto | cuda | cpu
+    compute_type: auto                   # auto | float16 | int8
+    vad: true                            # skip non-speech regions before decoding
 
   separation.demucs:
-    model: htdemucs
+    model: htdemucs                      # htdemucs | htdemucs_ft | mdx_extra
     device: auto
 
   # Extract spoken dialogue and retain singing in the background, including during overlap.
@@ -54,14 +65,16 @@ providers:
     hop_seconds: 1                       # 1 = official inference; 2 or 4 trade quality for speed
     batch_size: 4                        # ~7.5 GiB GPU memory on stereo audio
 
-  diarization.pyannote:
+  diarization.pyannote:                  # `diarization` extra
     hf_token: ""                         # HuggingFace token with pyannote/speaker-diarization-3.1 access
+    device: auto                         # auto | cuda | cpu
 
   diarization.ecapa_cluster:           # no HF token: clusters ECAPA-TDNN embeddings of the
     threshold: 0.55                    # transcribed lines (`diarization-local` extra). Cosine
                                        # distance between voices; lower = more speakers
     num_speakers: 0                    # fix the count if known (0 = decide from threshold)
-    min_lines: 4                       # voices with fewer lines merge into the closest voice
+    min_lines: 4                       # small groups merge only when acoustically close;
+                                       # distinct brief voices are kept, even with one line
     device: auto                       # auto | cuda | cpu
     model: speechbrain/spkrec-ecapa-voxceleb   # HF repo id or local directory
 
@@ -92,15 +105,22 @@ providers:
     #     from huggingface_hub import snapshot_download; \
     #     snapshot_download('MIT/ast-finetuned-audioset-10-10-0.4593', allow_patterns=['*.json', '*.safetensors'])"
 
-  song_detection.heuristic:              # zero-dependency fallback: transcript cues + bed loudness
+  song_detection.heuristic:              # zero-dependency fallback: transcript cues + background loudness
     rate_threshold: 8.0                  # lines slower than this many chars/s are song candidates
     rate_threshold_cjk: 4.0              # same limit for Japanese/Chinese/Korean text
     min_duration: 1.5                    # shorter lines are never flagged by rate alone
     bed_lufs: -32                        # candidates confirmed only over a bed at least this loud
 
   translation.openai_compatible:         # Ollama / vLLM / LM Studio / any OpenAI-compatible endpoint
-    base_url: http://localhost:11434/v1
-    model: qwen2.5:14b
+    base_url: ""                        # set your proxy URL including /v1
+    model: mistral-5-nano
+    api_key: ""                          # only if the endpoint requires one
+    temperature: 0.3
+
+  translation.gemma4:                    # the same client, preset for Gemma 4 behind the
+    base_url: ""                         # set your proxy URL including /v1
+    model: google/gemma-4-12B-it-qat-w4a16-ct   # model id as advertised by the proxy
+    api_key: ""                          # only if the proxy requires one
     temperature: 0.3
 
   tts.f5_tts:
@@ -108,8 +128,12 @@ providers:
     segment_style: true                  # use each line's own source audio as the emotion reference
     model: F5TTS_v1_Base
 
-  tts.chatterbox:                        # Resemble AI Chatterbox (MIT): `uv sync --extra tts-chatterbox`
+  # Resemble AI Chatterbox (MIT). Install its extra with
+  #   cd server && uv sync --locked --inexact --extra tts-chatterbox
+  # (--inexact keeps the extras that are already installed).
+  tts.chatterbox:
     device: auto
+    model: english                       # english | multilingual (extra ~2 GB download)
     reference: segment                   # segment = clone each line's own source audio; speaker = 30 s identity clip
     exaggeration: 0.5                    # base emotion intensity (0.25 flat .. 1.0 very dramatic)
     cfg_weight: 0.5                      # lower = slower, more deliberate pacing
@@ -131,14 +155,30 @@ providers:
     fit_tolerance: 0.15
     max_stretch: 1.5                     # duration-factor range for re-fitted takes (model limit 0.5-2.0)
 
-  lipsync.wav2lip:
-    repo_dir: ""                         # path to a cloned https://github.com/Rudrabha/Wav2Lip
+  # Lip sync runs in separate Python environments. The Docker image ships all three and
+  # docker-compose.yml sets their paths through OPENDUB_LIPSYNC_* variables, which win over this
+  # file — in Docker only the weights need installing (docker/download-lipsync.py,
+  # docker/download-xdub.py; see README). Outside Docker, fill in the paths below.
+  lipsync.wav2lip:                       # human faces
+    repo_dir: ""                         # path to a cloned https://github.com/Rudrabha/Wav2Lip; must also hold
+                                         # the face detector at face_detection/detection/sfd/s3fd.pth
     checkpoint: ""                       # path to wav2lip_gan.pth
-    python_bin: python3
+    python_bin: python3                  # interpreter of the Wav2Lip environment
 
-  lipsync.latentsync:
+  lipsync.latentsync:                    # human faces
     repo_dir: ""                         # path to a cloned https://github.com/bytedance/LatentSync
-    python_bin: python3
+    checkpoint: checkpoints/latentsync_unet.pt   # relative to repo_dir unless absolute
+    unet_config: configs/unet/stage2.yaml        # LatentSync 1.6 weights need configs/unet/stage2_512.yaml
+    python_bin: python3                  # interpreter of the LatentSync environment
+    inference_steps: 20                  # more steps = slower, often better
+    guidance_scale: 1.5
+
+  lipsync.xdub:                          # experimental anime preview: clips of at most 3 seconds,
+                                         # first clearly tracked face only; needs a CUDA GPU
+    repo_dir: /opt/xdub                  # X-Dub code plus docker/run-xdub.py saved as run-opendub.py
+    model_dir: /models/lipsync/xdub      # weights from docker/download-xdub.py (~30 GB)
+    python_bin: /opt/xdub-venv/bin/python
+    inference_steps: 30                  # 10-50
 
   # ---- cloud APIs ----
   separation.audioshake:                 # paid dialogue + music_fx targets; uploads source audio
@@ -160,6 +200,7 @@ providers:
 
   asr.openai_whisper:
     api_key: ""
+    model: whisper-1
 
   tts.elevenlabs:
     api_key: ""
@@ -168,7 +209,7 @@ providers:
   separation.lalalai:                    # cloud vocal/instrumental split; singing stays with speech
     api_key: ""                          # LALAL.AI licence key
     splitter: phoenix                    # phoenix | orion | perseus
-    stem: vocals
+    stem: vocals                         # vocals (sung + spoken) | voice
 
   diarization.pyannote_api:              # hosted pyannoteAI — no local GPU / HF token
     api_key: ""

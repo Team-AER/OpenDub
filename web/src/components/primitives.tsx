@@ -1,19 +1,13 @@
 // Shared UI primitives. Keep these tiny, consistent, and dependency-free.
-import type { CSSProperties, ReactNode } from 'react'
-import { useEffect, useRef } from 'react'
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 
 export function Button({
-  children, onClick, variant = 'default', disabled, title, style, autoFocus,
-}: {
-  children: ReactNode
-  onClick?: () => void
+  children, onClick, variant = 'default', disabled, title, style, autoFocus, className = '', ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'default' | 'primary' | 'ok' | 'ghost' | 'danger'
-  disabled?: boolean
-  title?: string
-  style?: CSSProperties
-  autoFocus?: boolean
 }) {
   const colors: Record<string, CSSProperties> = {
     default: { background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text)' },
@@ -24,15 +18,19 @@ export function Button({
   }
   return (
     <button
+      type="button"
+      {...props}
+      className={`od-button od-button--${variant} ${className}`}
       onClick={onClick}
       disabled={disabled}
       title={title}
       autoFocus={autoFocus}
+      data-modal-autofocus={autoFocus || undefined}
       style={{
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
         minHeight: 36, padding: '0 14px',
         borderRadius: 'var(--r-md)', cursor: disabled ? 'not-allowed' : 'pointer',
-        fontSize: 13, fontWeight: 500, transition: 'background var(--ease), border-color var(--ease)',
+        fontSize: 13, fontWeight: 500,
         opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap', userSelect: 'none',
         ...colors[variant], ...style,
       }}
@@ -168,39 +166,94 @@ export function Spinner({ size = 14 }: { size?: number }) {
   )
 }
 
+const modalStack: HTMLElement[] = []
+
 export function Modal({ title, onClose, children, width = 440 }: {
   title: string; onClose: () => void; children: ReactNode; width?: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const overlayRef = useRef<HTMLDivElement>(null)
+  // Capture before React applies a child's autoFocus during commit.
+  const returnFocusRef = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const titleId = useId()
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    const overlay = overlayRef.current
+    if (!dialog || !overlay) return
+    const previous = returnFocusRef.current
+    const background = [...document.body.children]
+      .filter((element): element is HTMLElement => element instanceof HTMLElement && element !== overlay)
+      .map((element) => ({ element, wasInert: element.hasAttribute('inert') }))
+    background.forEach(({ element }) => element.setAttribute('inert', ''))
+    modalStack.push(dialog)
+
+    const focusable = () => [...dialog.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    )].filter((element) => !element.closest('[hidden], [inert]')
+      && getComputedStyle(element).display !== 'none' && getComputedStyle(element).visibility !== 'hidden')
+    const focusStart = () => (dialog.querySelector<HTMLElement>('[data-modal-autofocus]')
+      ?? focusable().find((element) => element.matches('input, textarea, select')) ?? focusable()[0] ?? dialog).focus()
+    const isTop = () => modalStack[modalStack.length - 1] === dialog
+    const onKey = (event: KeyboardEvent) => {
+      if (!isTop()) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeRef.current()
+      } else if (event.key === 'Tab') {
+        const items = focusable()
+        const first = items[0] ?? dialog
+        const last = items[items.length - 1] ?? dialog
+        if (!dialog.contains(document.activeElement) || (event.shiftKey && document.activeElement === first)
+          || (!event.shiftKey && document.activeElement === last) || items.length === 0) {
+          event.preventDefault()
+          ;(event.shiftKey ? last : first).focus()
+        }
+        event.stopPropagation()
+      }
+    }
+    const onFocus = (event: FocusEvent) => {
+      if (isTop() && event.target instanceof Node && !dialog.contains(event.target)) focusStart()
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('focusin', onFocus, true)
+    focusStart()
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('focusin', onFocus, true)
+      modalStack.splice(modalStack.indexOf(dialog), 1)
+      background.forEach(({ element, wasInert }) => { if (!wasInert) element.removeAttribute('inert') })
+      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus()
+    }
+  }, [])
   // Portal to <body>: a transformed ancestor (e.g. a hovered project card) becomes the containing
   // block for `position: fixed` and would trap the overlay inside it. React still bubbles portal
   // events up the component tree, so stop clicks here too — or Cancel also clicks that card.
   return createPortal(
     <div
+      ref={overlayRef}
+      className="od-modal-backdrop"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
       onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed', inset: 0, background: 'rgb(8 4 20 / 0.62)', zIndex: 100,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <div ref={ref} style={{
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="od-modal" style={{
         width, maxWidth: '92vw', maxHeight: '86vh', overflow: 'auto',
         background: 'var(--bg-raised)', border: '1px solid var(--border-strong)',
         borderRadius: 'var(--r-lg)', boxShadow: 'var(--shadow)',
-        animation: 'od-slide-up 150ms ease-out',
       }}>
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '14px 18px', borderBottom: '1px solid var(--border)',
         }}>
-          <div className="serif" style={{ fontSize: 22, lineHeight: 1 }}>{title}</div>
-          <Button variant="ghost" onClick={onClose} title="Close" style={{ padding: '0 8px' }}><Icon name="close" /></Button>
+          <div id={titleId} className="serif" style={{ fontSize: 26, lineHeight: 1.1 }}>{title}</div>
+          <Button variant="ghost" onClick={onClose} title="Close" aria-label="Close dialog" style={{ padding: '0 8px' }}><Icon name="close" /></Button>
         </div>
         <div style={{ padding: 18 }}>{children}</div>
       </div>

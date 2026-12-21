@@ -7,8 +7,8 @@ audio can be sent as-is. Flow: upload both files, create a prediction against th
 
 Caveat for the anime-first use case: every production lip-sync model is trained on **human** faces
 and will fail face detection on 2D anime frames (the same limitation as the local LatentSync/
-Wav2Lip providers). This provider is for live-action / photoreal sources; leave lipsync set to
-`lipsync.none` for anime.
+Wav2Lip providers). This provider is for live-action / photoreal sources; for anime use
+`lipsync.none` or the experimental `lipsync.xdub` preview.
 """
 from __future__ import annotations
 

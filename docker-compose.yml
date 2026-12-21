@@ -1,5 +1,5 @@
 # OpenDub on NVIDIA GPUs: linux/arm64 (DGX Spark / GB10) or linux/amd64, built for the host.
-#   docker compose up -d --wait        API + UI on :8000, Ollama (translation), IndexTTS-2.5 worker
+#   docker compose up -d --wait        API + UI on :8000, IndexTTS-2.5 worker
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
 #                                      hot-reload dev, UI on :5173
 # State lives in named volumes of the `opendub` project; nothing on the host is bind-mounted.
@@ -40,11 +40,24 @@ services:
       - "${OPENDUB_BIND:-127.0.0.1}:${OPENDUB_PORT:-8000}:8000"
     environment:
       HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
-      # Container paths/URLs for providers whose settings.yaml values point at the host.
-      OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_BASE_URL: http://ollama:11434/v1
+      # Container paths and URLs. They override settings.yaml and the Settings page.
+      OPENDUB_DEFAULT_TRANSLATION: ${OPENDUB_DEFAULT_TRANSLATION:-}
+      OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_BASE_URL: ${OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_BASE_URL:-}
+      OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_MODEL: ${OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_MODEL:-}
+      OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_API_KEY: ${OPENDUB_TRANSLATION_OPENAI_COMPATIBLE_API_KEY:-}
       OPENDUB_SEPARATION_BANDIT_V2_REPO_DIR: /opt/bandit-v2
       OPENDUB_SEPARATION_BANDIT_V2_CHECKPOINT: /models/bandit_v2/checkpoint-multi.ckpt
       OPENDUB_TTS_INDEXTTS_ENDPOINT: indextts:7000
+      OPENDUB_LIPSYNC_WAV2LIP_REPO_DIR: /opt/wav2lip
+      OPENDUB_LIPSYNC_WAV2LIP_CHECKPOINT: /models/lipsync/wav2lip/wav2lip_gan.pth
+      OPENDUB_LIPSYNC_WAV2LIP_PYTHON_BIN: /opt/lipsync-venv/bin/python
+      OPENDUB_LIPSYNC_LATENTSYNC_REPO_DIR: /opt/latentsync
+      OPENDUB_LIPSYNC_LATENTSYNC_CHECKPOINT: /models/lipsync/latentsync/latentsync_unet.pt
+      OPENDUB_LIPSYNC_LATENTSYNC_UNET_CONFIG: configs/unet/stage2_512.yaml
+      OPENDUB_LIPSYNC_LATENTSYNC_PYTHON_BIN: /opt/lipsync-venv/bin/python
+      OPENDUB_LIPSYNC_XDUB_REPO_DIR: /opt/xdub
+      OPENDUB_LIPSYNC_XDUB_MODEL_DIR: /models/lipsync/xdub
+      OPENDUB_LIPSYNC_XDUB_PYTHON_BIN: /opt/xdub-venv/bin/python
     volumes:
       - data:/app/data
       - configs:/app/configs
@@ -52,8 +65,6 @@ services:
       - torch:/cache/torch
       - models:/models:ro
     shm_size: 2gb
-    depends_on:
-      - ollama
     deploy:
       resources:
         <<: *gpu
@@ -63,6 +74,7 @@ services:
           pids: 4096
 
   ollama:
+    profiles: ["local-llm"]
     image: ollama/ollama:0.40.3
     environment:
       OLLAMA_CONTEXT_LENGTH: "16384"  # the default context reserves ~45 GB for qwen3:30b

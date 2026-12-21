@@ -1,0 +1,8 @@
+/clips/
+/logs/
+/out/
+/src/
+/state*.json
+*.log
+*.csv
+/state.tmp

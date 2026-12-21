@@ -1,5 +1,5 @@
 // App-wide top bar: brand, optional left/center/right slots, theme toggle.
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useStore } from '../state/store'
 import { Icon, LogoMark } from './Icon'
 
@@ -7,6 +7,7 @@ export function Brand({ onClick }: { onClick?: () => void }) {
   return (
     <button
       type="button"
+      className="od-brand"
       onClick={onClick}
       title="Library"
       style={{
@@ -29,6 +30,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
+      className="od-theme-toggle"
       onClick={() => setTheme(next)}
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}
@@ -47,6 +49,7 @@ export function NavLink({ label, active, onClick }: { label: string; active?: bo
   return (
     <button
       type="button"
+      className="od-nav-link"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       style={{
@@ -59,13 +62,13 @@ export function NavLink({ label, active, onClick }: { label: string; active?: bo
   )
 }
 
-export function TopBar({ onBrand, children, padX = 20 }: { onBrand?: () => void; children?: ReactNode; padX?: number }) {
+export function TopBar({ onBrand, children, padX = 20, className = '', style }: {
+  onBrand?: () => void; children?: ReactNode; padX?: number; className?: string; style?: CSSProperties
+}) {
   return (
     <header
-      style={{
-        height: 56, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14,
-        padding: `0 ${padX}px`, borderBottom: '1px solid var(--border-strong)', background: 'var(--bg-raised)',
-      }}
+      className={`od-topbar ${className}`}
+      style={{ '--topbar-padding': `${padX}px`, ...style } as CSSProperties}
     >
       <Brand onClick={onBrand} />
       {children}

@@ -1,4 +1,5 @@
 """Isolated, dataset-driven benchmarks for local models.
 
-This package intentionally does not import the application or optional ML libraries.
+Its modules import the application and optional ML libraries inside functions, never at import
+time.
 """

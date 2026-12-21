@@ -1,7 +1,7 @@
 // App-wide zustand store: data, playback/timeline state, and actions.
 import { create } from 'zustand'
 import { api, subscribeProjectEvents } from '../api/client'
-import type { GlossaryEntry, Job, Project, ProjectSummary, ProviderInfo, Segment, StageKey, Waveform } from '../types'
+import type { GlossaryEntry, Job, Project, ProjectSummary, ProviderInfo, ProviderKind, Segment, StageKey, Waveform } from '../types'
 
 export type View = 'library' | 'editor' | 'settings'
 export type AudioTrack = 'original' | 'dub'
@@ -32,6 +32,8 @@ interface AppState {
   // navigation
   view: View
   setView: (v: View) => void
+  settingsKind: ProviderKind
+  setSettingsKind: (kind: ProviderKind) => void
   theme: ThemeName
   setTheme: (t: ThemeName) => void
   /** Full-screen live progress view over the editor; opens itself when a multi-stage run starts. */
@@ -40,6 +42,8 @@ interface AppState {
 
   // data
   projects: ProjectSummary[]
+  projectsStatus: 'idle' | 'loading' | 'success' | 'error'
+  projectsError: string | null
   project: Project | null
   providers: ProviderInfo[]
   jobs: Record<string, Job>
@@ -85,6 +89,7 @@ interface AppState {
 let unsubscribe: (() => void) | null = null
 let toastSeq = 1
 let seekSeq = 1
+let projectsRequest = 0
 
 const theme0 = initialTheme()
 applyTheme(theme0)
@@ -96,6 +101,8 @@ const isFullRun = (j: Job): boolean => j.kind === 'pipeline' && j.stages.length 
 export const useStore = create<AppState>((set, get) => ({
   view: 'library',
   setView: (view) => set({ view }),
+  settingsKind: 'separation',
+  setSettingsKind: (settingsKind) => set({ settingsKind }),
   theme: theme0,
   setTheme: (theme) => {
     applyTheme(theme)
@@ -106,6 +113,8 @@ export const useStore = create<AppState>((set, get) => ({
   setRunViewOpen: (runViewOpen) => set({ runViewOpen }),
 
   projects: [],
+  projectsStatus: 'idle',
+  projectsError: null,
   project: null,
   providers: [],
   jobs: {},
@@ -127,7 +136,20 @@ export const useStore = create<AppState>((set, get) => ({
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  loadProjects: async () => set({ projects: await api.listProjects() }),
+  loadProjects: async () => {
+    const request = ++projectsRequest
+    set({ projectsStatus: 'loading', projectsError: null })
+    try {
+      const projects = await api.listProjects()
+      if (request === projectsRequest) set({ projects, projectsStatus: 'success' })
+    } catch (error) {
+      // Keep the last successful list; callers may safely refresh without awaiting.
+      if (request === projectsRequest) set({
+        projectsStatus: 'error',
+        projectsError: error instanceof Error ? error.message : 'The project service is unavailable.',
+      })
+    }
+  },
   loadProviders: async () => set({ providers: await api.listProviders() }),
 
   openProject: async (pid) => {

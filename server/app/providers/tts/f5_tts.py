@@ -254,12 +254,10 @@ class F5TTSProvider(TTSProvider):
         kind="tts",
         name="F5-TTS",
         description=(
-            "Local zero-shot voice cloning (F5-TTS). Conditions on the segment's own source audio "
-            "when available (≥1.5s) to carry that line's emotion into the dub, falling back to "
-            "the speaker identity reference otherwise. The line's own transcript conditions the "
-            "clone (Japanese is romanized for the stock EN/ZH checkpoint); the speaker reference "
-            "is transcribed by F5-TTS's own ASR. First call per model/device loads the model; "
-            "subsequent calls reuse the cached instance."
+            "Local voice cloning from a short clip (F5-TTS). Clones from each line's own source "
+            "audio (when it is at least 1.5 s) so the line's emotion carries into the dub; "
+            "otherwise from the speaker's reference clip. The stock model speaks English and "
+            "Chinese only. The model loads on the first line and stays loaded."
         ),
         runtime="local",
         fields=[
@@ -271,8 +269,8 @@ class F5TTSProvider(TTSProvider):
             ConfigField(
                 key="segment_style", label="Use segment audio as style reference", type="boolean",
                 default=True,
-                help="Prefer this line's own source audio (≥1.5s) as the emotion/prosody "
-                     "conditioning clip; falls back to the speaker reference otherwise.",
+                help="Clone from this line's own source audio (≥1.5s) so its emotion carries "
+                     "over; falls back to the speaker reference otherwise.",
             ),
             ConfigField(
                 key="model", label="Model", type="string", default=DEFAULT_MODEL,

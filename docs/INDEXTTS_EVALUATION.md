@@ -1,5 +1,20 @@
 # IndexTTS-2.5 versus Chatterbox on the JA→EN voice-comic bench
 
+This report compares two voice-cloning text-to-speech (TTS) providers on one Japanese-to-English
+dub. It also summarizes the IndexTTS licence and records how the model was first installed.
+
+> **Update (Nov 2026).** This is a record of the 21 Oct 2026 comparison. Its numbers have not been
+> re-measured. What has changed since:
+>
+> - IndexTTS now runs in Docker. `docker compose up -d --wait` starts its worker as the `indextts`
+>   service alongside the server, and the server reaches it through the provider's `endpoint`
+>   option (`indextts:7000`, set by `OPENDUB_TTS_INDEXTTS_ENDPOINT` in `docker-compose.yml`). The
+>   host install under "Install notes" was removed on 24 Oct 2026.
+> - The re-sample rule tested in the follow-up section is part of the shipped provider
+>   (`server/app/providers/tts/indextts.py`).
+> - The helper scripts named below (`gen_indextts.py`, `eval_takes.py`) and the takes under
+>   `out/full_default/` lived in a session scratchpad. They are not in the repository.
+
 Date: 2026-10-21. Project `prj_e5bac7ca` (bench:heroine_tarumono_voice_comic, 866 s, 204 spoken
 lines, 6 speakers from `diarization.ecapa_cluster`, dialogue stem from `separation.bandit_v2`,
 translations from the glossary-aware Ollama pass of the same day). Both providers ran with their
@@ -12,12 +27,18 @@ defaults and 3 candidate takes per line:
   `max_stretch: 1.5`. Generated out of band with the real provider and worker
   (scratchpad `gen_indextts.py`), so the project itself was not touched.
 
-Scoring (same script for both, `eval_takes.py`): speech span = first/last sample above −45 dBFS;
-read-back = faster-whisper `large-v3` on each take, WER against `translated_text` after
-punctuation/case stripping; identity = SpeechBrain ECAPA-TDNN cosine between the take and the
-speaker's `speakers/<id>/reference.wav` (and, separately, the line's own source audio); pitch =
-librosa YIN on the take and on the original line from `audio/vocals.wav`, per-line correlation
-of the p90−p10 range and of the median f0.
+Scoring used the same script for both providers (`eval_takes.py`):
+
+- **Speech span**: from the first to the last sample above −45 dBFS. The **slot** is the length of
+  the original line, which the dubbed take has to fit.
+- **Read-back**: faster-whisper `large-v3` transcribes each take. WER (word error rate, lower is
+  better) is measured against `translated_text` after punctuation/case stripping.
+- **Identity**: SpeechBrain ECAPA-TDNN cosine (a voice-similarity score, higher is closer) between
+  the take and the speaker's `speakers/<id>/reference.wav`, and, separately, the line's own source
+  audio.
+- **Pitch**: librosa YIN on the take and on the original line from `audio/vocals.wav`; per-line
+  correlation of the p90−p10 range and of the median f0 (f0 is the fundamental frequency, the
+  pitch of the voice).
 
 ## Side by side
 
@@ -75,9 +96,9 @@ How to read it:
 
 ### Lines worth listening to
 
-Chatterbox take = `audio/segments/<seg>/take_1.wav` in the project; IndexTTS take = the same
-line's later take from the server-side IndexTTS dub, or `out/full_default/<seg>.wav` in the
-Oct 21 session scratchpad.
+The Chatterbox take is `audio/segments/<seg>/take_1.wav` in the project. The IndexTTS take is the
+same line's later take from the server-side IndexTTS dub, or `out/full_default/<seg>.wav` in the
+Oct 21 session scratchpad (no longer available; see the update at the top).
 
 | line | speaker, hint, text | why |
 |---|---|---|
@@ -170,7 +191,10 @@ the package's `pkg_resources` import is broken) and F5-TTS weights are CC BY-NC 
 
 ## Install notes (NVIDIA GB10, aarch64, CUDA 13, no sudo)
 
-Everything lives under `~/.local/share/opendub/models/indextts/`: `repo/` (index-tts at
+This section describes the host install used for the evaluation. It was removed on 24 Oct 2026;
+the Docker setup that replaced it is described at the end of the section.
+
+Everything lived under `~/.local/share/opendub/models/indextts/`: `repo/` (index-tts at
 d9e41aa), `repo/.venv` (uv-managed CPython 3.12.15) and `checkpoints/` (7 GB: IndexTTS-2.5 minus
 the optional 1.2 GB Qwen emotion-from-text model, plus `hf_cache/` with w2v-bert-2.0, BigVGAN,
 CAMPPlus and the MaskGCT codec). Upstream's `uv sync` does not work here: its lock pins torch
@@ -182,7 +206,8 @@ runner patches in when `tn` is missing. Weights were fetched over IPv4; run with
 Settings: `tts.indextts` with `repo_dir` and `model_dir` pointing at those directories;
 `python_bin` defaults to the checkout's `.venv`.
 
-Since 2026-10-24 this setup runs in Docker instead, and the host install above was removed. The
-`indextts` image installs the same pins (`docker/indextts-requirements.txt`) on the shared torch
-layer, the checkpoints live in the `opendub_models` volume at `/models/indextts/checkpoints`, and
-the server reaches the worker through the provider's `endpoint` (`indextts:7000`).
+**Update (24 Oct 2026).** This setup runs in Docker instead, and the host install above was
+removed. The `indextts` image (the `indextts` target in the `Dockerfile`) installs the same pins
+(`docker/indextts-requirements.txt`) on the shared torch layer. The checkpoints live in the
+`opendub_models` volume at `/models/indextts/checkpoints`, and the server reaches the worker
+through the provider's `endpoint` (`indextts:7000`).

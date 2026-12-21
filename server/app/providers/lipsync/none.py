@@ -19,7 +19,7 @@ class NoLipSyncProvider(LipSyncProvider):
         id="lipsync.none",
         kind="lipsync",
         name="No lip sync",
-        description="Skip lip sync; the dubbed audio is muxed onto the original video as-is.",
+        description="Skip lip sync; the original picture is kept and only the audio is replaced.",
         runtime="local",
         fields=[],
     )

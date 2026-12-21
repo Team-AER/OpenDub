@@ -1,13 +1,15 @@
 // Library view: project gallery + drag-drop upload. First impression of the product.
 import type { ChangeEvent, DragEvent } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { StageFailure } from '../components/StageFailure'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { Button, Field, Modal, ProgressBar, Select, TextInput } from '../components/primitives'
 import { Icon } from '../components/Icon'
 import { NavLink, TopBar } from '../components/TopBar'
 import { useStore } from '../state/store'
 import { formatTime, STAGE_LABELS, STAGE_ORDER } from '../types'
-import type { ProjectSummary, StageKey, StageStatus } from '../types'
+import type { ProjectSummary, ScriptSource, StageKey, StageStatus } from '../types'
+import './library.css'
 
 const SOURCE_LANG_OPTIONS = [
   { value: 'auto', label: 'Detect automatically' },
@@ -39,25 +41,37 @@ function formatSize(bytes: number): string {
 }
 
 function isProjectActive(p: ProjectSummary): boolean {
-  return STAGE_ORDER.some((key) => p.stages?.[key]?.status === 'running')
+  return STAGE_ORDER.some((key) => ['running', 'queued'].includes(p.stages?.[key]?.status ?? ''))
 }
 
 export function Library() {
   const projects = useStore((s) => s.projects)
+  const projectsStatus = useStore((s) => s.projectsStatus)
+  const projectsError = useStore((s) => s.projectsError)
   const loadProjects = useStore((s) => s.loadProjects)
   const setView = useStore((s) => s.setView)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [sourceLang, setSourceLang] = useState('ja')
   const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const focusAfterDelete = useRef(false)
+
+  useLayoutEffect(() => {
+    if (focusAfterDelete.current) {
+      focusAfterDelete.current = false
+      searchRef.current?.focus()
+    }
+  }, [projects])
 
   useEffect(() => {
     void loadProjects()
   }, [loadProjects])
 
-  // Poll while any visible project is mid-stage — cheap, self-cancelling.
+  // Every 5 s, reload the list while any project has a queued or running stage.
   useEffect(() => {
     const id = setInterval(() => {
-      if (useStore.getState().projects.some(isProjectActive)) void loadProjects()
+      const state = useStore.getState()
+      if (state.projectsStatus !== 'loading' && state.projects.some(isProjectActive)) void loadProjects()
     }, 5000)
     return () => clearInterval(id)
   }, [loadProjects])
@@ -67,11 +81,11 @@ export function Library() {
   const running = projects.filter(isProjectActive).length
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div className="library" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <TopBar padX={48}>
         <NavLink label="Library" active onClick={() => setView('library')} />
         <NavLink label="Settings" onClick={() => setView('settings')} />
-        <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>voice-preserving dubbing studio</span>
+        <span className="library-tagline" style={{ fontSize: 12, color: 'var(--text-dim)' }}>voice-preserving dubbing studio</span>
         <div style={{ flex: 1 }} />
         {running > 0 && (
           <span className="timecode" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
@@ -83,42 +97,60 @@ export function Library() {
           </span>
         )}
       </TopBar>
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '40px 48px 48px' }}>
+      <div className="library-scroll">
         <div style={{ maxWidth: 1344, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 24, flexWrap: 'wrap' }}>
+          <div className="library-heading">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <h1 className="serif" style={{ margin: 0, fontSize: 60, lineHeight: 1 }}>
+              <h1 className="serif library-title">
                 Every line, <span style={{ fontStyle: 'italic', color: 'var(--accent)' }}>their</span> voice.
               </h1>
               <p style={{ margin: 0, fontSize: 14, color: 'var(--text-dim)' }}>
-                {projects.length} {projects.length === 1 ? 'project' : 'projects'} on this machine · media stays in{' '}
-                <span style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>data/</span>
+                {projects.length > 0 || projectsStatus === 'success'
+                  ? `${projects.length} ${projects.length === 1 ? 'project' : 'projects'} in your studio`
+                  : 'Your voice-preserving dubbing studio'}
               </p>
             </div>
             <div style={{ flex: 1 }} />
             <input
+              ref={searchRef}
               type="search"
               aria-label="Search projects"
               placeholder="Search projects"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{
-                width: 260, height: 44, padding: '0 14px', borderRadius: 10, fontSize: 13,
+                width: 260, maxWidth: '100%', height: 44, padding: '0 14px', borderRadius: 10, fontSize: 13,
                 border: '1px solid var(--border-strong)', background: 'var(--bg-raised)',
               }}
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 24 }}>
+          {(projectsStatus === 'loading' || projectsStatus === 'idle') && (
+            <div className="library-notice" role="status">
+              <span className="library-loading-mark" aria-hidden="true" />
+              {projects.length ? 'Refreshing your projects…' : 'Loading your projects…'}
+            </div>
+          )}
+          {projectsStatus === 'error' && (
+            <div className="library-notice library-error" role="alert">
+              <div>
+                <strong>{projects.length ? 'Couldn’t refresh projects' : 'Couldn’t load projects'}</strong>
+                <p>{projects.length ? 'Showing your last loaded projects. Try again to get the latest changes.' : 'Your projects could not be retrieved. Try again to reconnect.'}</p>
+                <details><summary>Error details</summary><p>{projectsError}</p></details>
+              </div>
+              <Button onClick={() => void loadProjects()}>Retry</Button>
+            </div>
+          )}
+          <div className="library-grid">
             <DropZone onFile={setPendingFile} sourceLang={sourceLang} setSourceLang={setSourceLang} />
             {shown.map((p) => (
-              <ProjectCard key={p.id} project={p} />
+              <ProjectCard key={p.id} project={p} onDeleted={() => { focusAfterDelete.current = true }} />
             ))}
           </div>
 
-          {projects.length === 0 ? <EmptyState /> : shown.length === 0 ? (
+          {projectsStatus === 'success' && projects.length === 0 ? <EmptyState /> : projects.length > 0 && shown.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>No project matches “{query}”.</div>
-          ) : <StageLegend />}
+           ) : projects.length > 0 ? <StageLegend /> : null}
         </div>
       </div>
       {pendingFile && (
@@ -156,7 +188,7 @@ function DropZone({ onFile, sourceLang, setSourceLang }: {
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
       style={{
-        minHeight: CARD_H, padding: 24, borderRadius: 'var(--r-lg)',
+        minWidth: 0, minHeight: CARD_H, padding: 24, borderRadius: 'var(--r-lg)',
         border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--border-dashed)'}`,
         background: dragOver ? 'var(--accent-dim)' : 'transparent',
         display: 'flex', flexDirection: 'column', gap: 14,
@@ -170,16 +202,16 @@ function DropZone({ onFile, sourceLang, setSourceLang }: {
         </div>
       </div>
       <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-        mp4, mkv, mov or webm. It is ingested right away; nothing else runs until you press Run pipeline.
+        mp4, mkv, mov, webm, avi or m4v. It is ingested right away; nothing else runs until you press Run pipeline.
       </div>
       <div style={{ flex: 1 }} />
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
-        <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <label style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
           <span className="eyebrow">From</span>
           <Select value={sourceLang} onChange={setSourceLang} options={SOURCE_LANG_OPTIONS} style={{ minHeight: 44 }} />
         </label>
         <Icon name="arrow" style={{ color: 'var(--text-dim)', marginBottom: 14 }} />
-        <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <label style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
           <span className="eyebrow">To</span>
           <Select value="en" onChange={() => {}} options={TARGET_LANG_OPTIONS} style={{ minHeight: 44 }} />
         </label>
@@ -248,18 +280,18 @@ function StageStrip({ project }: { project: ProjectSummary }) {
 }
 
 /** One human line for where a project stands, worst news first. */
-function projectStatus(p: ProjectSummary): { text: string; color: string } {
+function projectStatus(p: ProjectSummary): { text: string; color: string; detail?: string; failedStage?: StageKey } {
   const st = (k: StageKey): StageStatus => p.stages?.[k]?.status ?? 'pending'
   const failed = STAGE_ORDER.find((k) => st(k) === 'error')
   if (failed) {
     const detail = p.stages?.[failed]?.detail
-    return { text: `${STAGE_LABELS[failed]} failed${detail ? ` · ${detail}` : ''}`, color: 'var(--err-text)' }
+    return { text: `${STAGE_LABELS[failed]} needs attention`, detail: detail || 'This stage failed. Open the project to review and retry.', failedStage: failed, color: 'var(--err-text)' }
   }
   const active = STAGE_ORDER.find((k) => st(k) === 'running') ?? STAGE_ORDER.find((k) => st(k) === 'queued')
   if (active) return { text: `${STAGE_LABELS[active]} in progress…`, color: 'var(--accent-text)' }
   const dirty = STAGE_ORDER.find((k) => st(k) === 'dirty')
   if (dirty) return { text: `Edited · re-run from ${STAGE_LABELS[dirty]}`, color: 'var(--warn-text)' }
-  if (st('render') === 'done') return { text: 'Rendered · dubbed.mp4 ready', color: 'var(--ok)' }
+  if (st('render') === 'done') return { text: 'Ready to export', color: 'var(--ok)' }
   if (st('synthesize') === 'done') return { text: 'Voiced · mix and render to finish', color: 'var(--text-dim)' }
   if (st('translate') === 'done') return { text: 'Translated · review the script before voicing', color: 'var(--text-dim)' }
   if (st('transcribe') === 'done') return { text: 'Transcribed · ready to translate', color: 'var(--text-dim)' }
@@ -269,30 +301,21 @@ function projectStatus(p: ProjectSummary): { text: string; color: string } {
 
 const POSTER_BG = 'repeating-linear-gradient(135deg, #0a0617 0 14px, #130c28 14px 28px)'
 
-function ProjectCard({ project }: { project: ProjectSummary }) {
+function ProjectCard({ project, onDeleted }: { project: ProjectSummary; onDeleted: () => void }) {
   const openProject = useStore((s) => s.openProject)
-  const [hover, setHover] = useState(false)
+  const toast = useStore((s) => s.toast)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const status = projectStatus(project)
   const ingest = project.stages?.ingest
   const hasVideo = ingest?.status === 'done'
 
+  async function open() {
+    try { await openProject(project.id) }
+    catch (error) { toast('error', error instanceof Error ? error.message : 'Couldn’t open project') }
+  }
+
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => void openProject(project.id)}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) void openProject(project.id) }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        position: 'relative', minHeight: CARD_H, background: 'var(--bg-raised)', overflow: 'hidden',
-        border: `1px solid ${hover ? 'var(--accent)' : 'var(--border-strong)'}`,
-        borderRadius: 'var(--r-lg)', cursor: 'pointer', display: 'flex', flexDirection: 'column',
-        transform: hover ? 'translateY(-2px)' : 'none',
-        transition: 'border-color var(--ease), transform var(--ease)',
-      }}
-    >
+    <article className="library-card" onClick={() => void open()}>
       <div style={{
         position: 'relative', height: 168, flexShrink: 0, background: POSTER_BG,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -315,29 +338,28 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
           {formatTime(project.duration)}
         </span>
       </div>
-      <div style={{ flex: 1, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={{
-            fontSize: 15, fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>
-            {project.name}
-          </span>
-          <div style={{ flex: 1 }} />
-          <span className="timecode" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-            → {project.target_lang.toUpperCase()} · {project.segment_count} {project.segment_count === 1 ? 'line' : 'lines'}
-          </span>
+      <div className="library-card-body">
+        <button className="library-card-title" title={project.name} aria-label={project.name} onClick={(e) => { e.stopPropagation(); void open() }}>
+          {project.name.split(/(?<=[_:])/).map((part, index) => (
+            <span key={index}>{part}<wbr /></span>
+          ))}
+        </button>
+        <div className="library-card-meta">
+          <span>→ {project.target_lang.toUpperCase()} · {project.segment_count} {project.segment_count === 1 ? 'line' : 'lines'}</span>
+          <time dateTime={project.created_at}>{new Date(project.created_at).toLocaleDateString()}</time>
         </div>
         <StageStrip project={project} />
-        <div style={{
-          fontSize: 12, color: status.color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }} title={status.text}>
-          {status.text}
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--text-faint)' }}>
-          {new Date(project.created_at).toLocaleDateString()}
-        </div>
+        <div className="library-card-status" style={{ color: status.color }}>{status.text}</div>
+        {status.detail && (
+          <details className="library-card-details" onClick={(e) => e.stopPropagation()}>
+            <summary>View error details</summary>
+            <StageFailure stage={status.failedStage} detail={status.detail} />
+            <Button onClick={() => void open()}>Open project</Button>
+          </details>
+        )}
       </div>
       <button
+        className="library-card-delete"
         type="button"
         onClick={(e) => { e.stopPropagation(); setConfirmDelete(true) }}
         title="Delete project"
@@ -347,18 +369,17 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           borderRadius: 'var(--r-md)', border: 'none', background: 'rgb(12 7 26 / 0.8)',
           color: '#f3eeff', cursor: 'pointer', padding: 0,
-          opacity: hover ? 1 : 0, pointerEvents: hover ? 'auto' : 'none',
           transition: 'opacity var(--ease)',
         }}
       >
         <Icon name="trash" />
       </button>
-      {confirmDelete && <DeleteConfirmModal project={project} onClose={() => setConfirmDelete(false)} />}
-    </div>
+      {confirmDelete && <DeleteConfirmModal project={project} onClose={() => setConfirmDelete(false)} onDeleted={onDeleted} />}
+    </article>
   )
 }
 
-function DeleteConfirmModal({ project, onClose }: { project: ProjectSummary; onClose: () => void }) {
+function DeleteConfirmModal({ project, onClose, onDeleted }: { project: ProjectSummary; onClose: () => void; onDeleted: () => void }) {
   const loadProjects = useStore((s) => s.loadProjects)
   const toast = useStore((s) => s.toast)
   const [deleting, setDeleting] = useState(false)
@@ -367,6 +388,8 @@ function DeleteConfirmModal({ project, onClose }: { project: ProjectSummary; onC
     setDeleting(true)
     try {
       await api.deleteProject(project.id)
+      onDeleted()
+      useStore.setState((state) => ({ projects: state.projects.filter((item) => item.id !== project.id) }))
       toast('success', `Deleted "${project.name}"`)
       onClose()
       await loadProjects()
@@ -382,7 +405,7 @@ function DeleteConfirmModal({ project, onClose }: { project: ProjectSummary; onC
         Delete project — this removes all media. Cannot be undone.
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <Button variant="ghost" onClick={onClose} disabled={deleting}>
+        <Button variant="ghost" onClick={onClose} disabled={deleting} autoFocus>
           Cancel
         </Button>
         <Button variant="danger" onClick={() => void handleDelete()} disabled={deleting}>
@@ -400,15 +423,19 @@ function CreateProjectModal({ file, initialSourceLang, onClose }: {
   const toast = useStore((s) => s.toast)
   const [name, setName] = useState(stripExt(file.name))
   const [sourceLang, setSourceLang] = useState(initialSourceLang)
+  const [scriptSource, setScriptSource] = useState<ScriptSource>('translation')
+  const [subtitleFile, setSubtitleFile] = useState<File | null>(null)
+  const [subtitleError, setSubtitleError] = useState('')
   const [creating, setCreating] = useState(false)
   const [progress, setProgress] = useState(0)
 
   async function handleCreate() {
+    if (scriptSource === 'english_srt' && !subtitleFile) return
     const trimmed = name.trim() || stripExt(file.name)
     setCreating(true)
     setProgress(0)
     try {
-      const project = await api.createProject(file, trimmed, sourceLang, 'en', setProgress)
+      const project = await api.createProject(file, trimmed, sourceLang, 'en', setProgress, { scriptSource, subtitleFile: scriptSource === 'english_srt' ? subtitleFile ?? undefined : undefined })
       onClose()
       await openProject(project.id)
     } catch (e) {
@@ -425,6 +452,25 @@ function CreateProjectModal({ file, initialSourceLang, onClose }: {
       <Field label="Source language">
         <Select value={sourceLang} onChange={setSourceLang} disabled={creating} options={SOURCE_LANG_OPTIONS} />
       </Field>
+      <Field label="Script source">
+        <Select value={scriptSource} onChange={(value) => setScriptSource(value as ScriptSource)} disabled={creating} options={[
+          { value: 'translation', label: 'Generate English translation' },
+          { value: 'english_srt', label: 'Upload English SRT' },
+        ]} />
+      </Field>
+      {scriptSource === 'english_srt' && <Field label="English SRT file" help="Transcription and speaker detection still run. Your English wording is preserved; translation is off. Review timing matches and fill any missing English lines before voicing.">
+        <input type="file" aria-label="English SRT file" accept=".srt" disabled={creating} onChange={(event) => {
+          const selected = event.target.files?.[0] ?? null
+          if (selected && !selected.name.toLowerCase().endsWith('.srt')) {
+            setSubtitleFile(null)
+            setSubtitleError('Choose an .srt subtitle file.')
+          } else {
+            setSubtitleFile(selected)
+            setSubtitleError('')
+          }
+        }} />
+        {subtitleError && <p role="alert">{subtitleError}</p>}
+      </Field>}
       <Field label="Target language" help="More target languages coming">
         <Select
           value="en"
@@ -449,7 +495,7 @@ function CreateProjectModal({ file, initialSourceLang, onClose }: {
         <Button variant="ghost" onClick={onClose} disabled={creating}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={() => void handleCreate()} disabled={creating || !name.trim()}>
+        <Button variant="primary" onClick={() => void handleCreate()} disabled={creating || !name.trim() || (scriptSource === 'english_srt' && !subtitleFile)}>
           {creating ? 'Creating…' : 'Create project'}
         </Button>
       </div>

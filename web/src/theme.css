@@ -1,5 +1,5 @@
 /* OpenDub design tokens — "Neon Dusk": dusk-indigo grounds with neon pink / cyan / sunset accents.
-   Dark is the default; light applies via :root[data-theme='light'] (set by state/theme.ts). */
+   Dark is the default; light applies via :root[data-theme='light'] (set by state/store.ts). */
 :root {
   color-scheme: dark;
   --bg: #120b24;
@@ -11,7 +11,7 @@
   --border-dashed: #55488a;
   --text: #f3eeff;
   --text-dim: #ada3cf;
-  --text-faint: #7a6fa3;
+  --text-faint: #a093bf;
 
   --accent: #ff4fa3;
   --accent-hover: #ff6bb3;
@@ -42,6 +42,8 @@
   --r-lg: 14px;
   --shadow: 0 8px 32px rgb(6 2 18 / 0.5);
   --ease: 150ms ease-out;
+  --motion-settle: cubic-bezier(0.2, 0.85, 0.2, 1);
+  --motion-enter: 320ms var(--motion-settle);
 }
 
 :root[data-theme='light'] {
@@ -55,7 +57,7 @@
   --border-dashed: #b9a8dc;
   --text: #1c1233;
   --text-dim: #5b5180;
-  --text-faint: #8a80a8;
+  --text-faint: #6d5e87;
 
   --accent: #d6247f;
   --accent-hover: #c01a70;
@@ -128,6 +130,41 @@ button, input, select, textarea {
   color: var(--text-dim);
 }
 
+.od-topbar {
+  min-height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px var(--topbar-padding, 20px);
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+}
+.od-brand, .od-nav-link { flex-shrink: 0; }
+.od-nav-link { position: relative; }
+.od-nav-link[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  height: 2px;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.od-button { transition: transform 140ms var(--motion-settle), filter var(--ease), background var(--ease), border-color var(--ease); }
+.od-button:not(:disabled):hover { filter: brightness(1.1); }
+.od-button:not(:disabled):active { transform: translateY(1px) scale(0.98); }
+.od-modal-backdrop { animation: od-fade-in 180ms ease-out; }
+.od-modal { animation: od-dialog-in 280ms var(--motion-settle); }
+
+@media (max-width: 800px) {
+  .od-topbar { padding: 8px 16px; gap: 12px; flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .od-topbar { gap: 10px; }
+}
+
 /* focus rings — keyboard only */
 :focus { outline: none; }
 :focus-visible {
@@ -141,6 +178,12 @@ button, input, select, textarea {
   from { transform: translateY(8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+@keyframes od-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes od-dialog-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .od-button:not(:disabled):active { transform: none; }
 }

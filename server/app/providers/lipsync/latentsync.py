@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import shutil
 from pathlib import Path
 
 from ..base import ConfigField, LipSyncProvider, ProgressFn, ProviderMeta, register
@@ -83,8 +84,8 @@ class LatentSyncProvider(LipSyncProvider):
         kind="lipsync",
         name="LatentSync",
         description=(
-            "ByteDance LatentSync diffusion-based lip sync, driven as a subprocess against a "
-            "separately cloned repo + checkpoints/venv."
+            "Lip sync for human faces (ByteDance LatentSync, diffusion-based). Runs from its own "
+            "code checkout, weights and Python environment."
         ),
         runtime="local",
         fields=[
@@ -106,7 +107,8 @@ class LatentSyncProvider(LipSyncProvider):
                 label="UNet config",
                 type="string",
                 default="configs/unet/stage2.yaml",
-                help="Path to the UNet config yaml (relative to repo_dir, unless absolute).",
+                help="Path to the UNet config yaml (relative to repo_dir, unless absolute). "
+                     "LatentSync 1.6 weights need configs/unet/stage2_512.yaml.",
             ),
             ConfigField(
                 key="checkpoint",
@@ -134,7 +136,7 @@ class LatentSyncProvider(LipSyncProvider):
                 label="Guidance scale",
                 type="number",
                 default=1.5,
-                help="Classifier-free guidance scale.",
+                help="Higher follows the audio more closely but can distort the picture.",
             ),
         ],
     )
@@ -146,6 +148,15 @@ class LatentSyncProvider(LipSyncProvider):
         script = self.opt("script", "scripts/inference.py")
         if not (Path(repo_dir) / script).exists():
             return False, f"{script} not found in {repo_dir}"
+        for key, default in (
+            ("checkpoint", "checkpoints/latentsync_unet.pt"),
+            ("unet_config", "configs/unet/stage2.yaml"),
+        ):
+            path = Path(repo_dir) / str(self.opt(key, default))
+            if not path.is_file():
+                return False, f"{key} not found at {path}"
+        if not shutil.which(str(self.opt("python_bin", "python3"))):
+            return False, "Python interpreter not found; configure python_bin"
         return True, "ready"
 
     async def sync(

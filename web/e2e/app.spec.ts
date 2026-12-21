@@ -9,7 +9,7 @@ test.describe('OpenDub — real browser rendering', () => {
     await page.goto('/')
 
     // Brand + tagline are painted by the real browser.
-    await expect(page.getByText('voice-preserving dubbing studio')).toBeVisible()
+    await expect(page.getByText('voice-preserving dubbing studio', { exact: true })).toBeVisible()
     await expect(page.getByText(/Drop a video here/)).toBeVisible()
 
     // The seeded demo project (e2e/global-setup.ts) renders as a card (duration + segment count + target lang).

@@ -1,6 +1,6 @@
-"""Every pipeline stage that uses a model must offer at least one cloud (API-key) provider, and
-cloud providers must gate availability on their key. Guards against a stage silently having only
-local options again.
+"""Every model-backed provider kind except song detection must offer at least one cloud (API-key)
+provider, and cloud providers must gate availability on their key. Guards against a kind
+silently having only local options again.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from app.providers.base import REGISTRY, get_provider_class, load_all
 
 load_all()
 
-# ingest/mix/render are pure ffmpeg (no provider); these six are the model-backed stages.
+# ingest/mix/render are pure ffmpeg (no provider); these six provider kinds are model-backed.
 # `song_detection` is deliberately absent: it is a cheap local classifier (AudioSet AST with a
 # zero-dep heuristic fallback) — no vendor sells it as an API, so it has no cloud provider.
 MODEL_KINDS = ["separation", "asr", "diarization", "translation", "tts", "lipsync"]

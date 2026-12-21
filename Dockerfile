@@ -5,10 +5,13 @@
 #
 # Layers are ordered by how often they change, so an app edit rebuilds only the last few MB:
 #   runtime-base  CUDA base image, Ubuntu's Python, FFmpeg, then torch (docker/torch-requirements.txt)
-#   server        locked third-party deps (server/uv.lock) -> Bandit-v2 code -> web UI -> app code
+#   server        locked third-party deps (server/uv.lock) -> Bandit-v2 code -> lip-sync venvs and
+#                 code (from the lipsync-runtime and xdub-runtime stages) -> web UI -> app code
 #   indextts      IndexTTS-2.5's own deps on the same torch layer (Docker is the isolation, no venv)
-# Packages go into the image's system Python. A uv constraint pins the torch layer so no later
-# install can swap torch for another build (the same idea as NGC's /etc/pip/constraint.txt).
+# Packages go into the image's system Python, except lip sync: its models need older packages, so
+# `server` holds two venvs for them (/opt/lipsync-venv, /opt/xdub-venv) on the same torch layer.
+# A uv constraint pins the torch layer so no later install can swap torch for another build (the
+# same idea as NGC's /etc/pip/constraint.txt).
 # NGC's PyTorch images are not used as the base: they ship no torchaudio, and PyPI's torchaudio is
 # ABI-incompatible with NGC's torch. OpenDub's separation, TTS and diarization need it.
 #
@@ -83,6 +86,12 @@ FROM scratch AS bandit-src
 ADD https://github.com/kwatcharasupat/bandit-v2.git#d5563d9031e95fdaa3e5a73d5020b9a0df61adb6 /
 FROM scratch AS indextts-src
 ADD https://github.com/index-tts/index-tts.git#d9e41aac89fd00b3d71497fddb287b7f24613712 /
+FROM scratch AS wav2lip-src
+ADD https://github.com/Rudrabha/Wav2Lip.git#bac9a81e63ecc153202353372e5724b83d9e6322 /
+FROM scratch AS latentsync-src
+ADD https://github.com/bytedance/LatentSync.git#a229c3948406bc2cf6eaf4873e662e70c6a04746 /
+FROM scratch AS xdub-src
+ADD https://github.com/KlingAIResearch/X-Dub.git#d4dac9603f80a35e525a121259096cd08994baa7 /
 
 # ---- shared runtime: CUDA base + Python + FFmpeg + torch ----
 FROM nvcr.io/nvidia/cuda:${CUDA_VERSION}-base-ubuntu${UBUNTU_VERSION} AS runtime-base
@@ -111,6 +120,39 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv --mount=type=cache,id=opendub-uv,t
     && ldconfig
 ENV UV_CONSTRAINT=/etc/opendub/torch-requirements.txt
 
+# ---- isolated lip-sync dependencies and pinned inference code ----
+# Inherit only the CUDA torch layer; older diffusion dependencies must not replace the server's.
+FROM runtime-base AS lipsync-runtime
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get -o Acquire::ForceIPv4=true update -qq \
+    && apt-get -o Acquire::ForceIPv4=true install -y --no-install-recommends \
+        python3.12-dev g++ \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=bind,source=docker/lipsync.lock.txt,target=/tmp/lipsync.lock.txt \
+    --mount=type=cache,id=opendub-uv,target=/root/.cache/uv \
+    uv venv --system-site-packages --python /usr/bin/python3.12 /opt/lipsync-venv \
+    && uv pip install --python /opt/lipsync-venv/bin/python --no-deps -r /tmp/lipsync.lock.txt
+COPY --from=wav2lip-src / /opt/wav2lip
+COPY --from=latentsync-src / /opt/latentsync
+RUN --mount=type=bind,source=docker/prepare-lipsync.py,target=/tmp/prepare-lipsync.py \
+    python /tmp/prepare-lipsync.py \
+    && ln -s /models/lipsync/latentsync /opt/latentsync/checkpoints \
+    && ln -s /models/lipsync/wav2lip/s3fd.pth /opt/wav2lip/face_detection/detection/sfd/s3fd.pth \
+    && chown -R opendub:opendub /opt/wav2lip /opt/latentsync
+
+# X-Dub shares media dependencies but overrides diffusion/tokenizer versions in its own venv.
+FROM lipsync-runtime AS xdub-runtime
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=bind,source=docker/xdub-requirements.txt,target=/tmp/xdub-requirements.txt \
+    --mount=type=cache,id=opendub-uv,target=/root/.cache/uv \
+    uv venv --system-site-packages --python /usr/bin/python3.12 /opt/xdub-venv \
+    && uv pip install --python /opt/xdub-venv/bin/python --no-deps -r /tmp/xdub-requirements.txt \
+    && printf '/opt/lipsync-venv/lib/python3.12/site-packages\n' \
+        > /opt/xdub-venv/lib/python3.12/site-packages/opendub_shared_media.pth
+COPY --from=xdub-src /diffsynth /opt/xdub/diffsynth
+COPY --from=xdub-src /utils.py /LICENSE /opt/xdub/
+
 # ---- OpenDub server: API + built UI on :8000 ----
 FROM runtime-base AS server
 ARG SERVER_EXTRAS="asr separation diarization-local tts tts-chatterbox songs"
@@ -132,6 +174,12 @@ RUN --mount=type=bind,source=server/pyproject.toml,target=/src/pyproject.toml \
     uv pip install -r /tmp/requirements.txt $wheel; \
     rm /tmp/requirements.txt
 COPY --link --from=bandit-src / /opt/bandit-v2
+COPY --link --from=lipsync-runtime /opt/lipsync-venv /opt/lipsync-venv
+COPY --link --from=lipsync-runtime --chown=opendub:opendub /opt/wav2lip /opt/wav2lip
+COPY --link --from=lipsync-runtime --chown=opendub:opendub /opt/latentsync /opt/latentsync
+COPY --link --from=xdub-runtime /opt/xdub-venv /opt/xdub-venv
+COPY --link --from=xdub-runtime --chown=opendub:opendub /opt/xdub /opt/xdub
+COPY --link docker/run-xdub.py /opt/xdub/run-opendub.py
 COPY --link --from=web-build /web/dist /app/web/dist
 COPY --link server/app /app/server/app
 WORKDIR /app

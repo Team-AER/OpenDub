@@ -4,6 +4,7 @@ Mounted under /api by main.py. See ARCHITECTURE.md "HTTP API".
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, get_args
 
@@ -19,12 +20,15 @@ from ..models import (
     ProjectSummary,
     ProviderChoice,
     ProviderKind,
+    ScriptSource,
     SongMode,
     StageKey,
     now,
 )
 from ..pipeline import glossary as glossary_utils
 from ..pipeline import orchestrator
+from ..pipeline.subtitle_mapping import apply_subtitles
+from ..subtitles import MAX_SUBTITLE_BYTES, parse_srt, validate_subtitle_duration
 
 router = APIRouter()
 
@@ -77,6 +81,8 @@ async def create_project(
     name: str | None = Form(None),
     source_lang: str = Form("ja"),
     target_lang: str = Form("en"),
+    script_source: ScriptSource = Form("translation"),
+    subtitle_file: UploadFile | None = File(None),
 ) -> Project:
     filename = file.filename or "upload"
     ext = Path(filename).suffix.lower()
@@ -87,12 +93,34 @@ async def create_project(
             f"{sorted(ALLOWED_EXTENSIONS)}",
         )
 
+    if script_source == "english_srt" and target_lang != "en":
+        raise HTTPException(400, "English SRT projects require target_lang 'en'")
+    if script_source == "english_srt" and subtitle_file is None:
+        raise HTTPException(400, "English SRT mode requires a subtitle_file (.srt)")
+    if script_source != "english_srt" and subtitle_file is not None:
+        raise HTTPException(400, "subtitle_file requires script_source 'english_srt'")
+    subtitle_payload = await _read_subtitle(subtitle_file) if subtitle_file is not None else None
+    try:
+        cues = parse_srt(subtitle_payload) if subtitle_payload is not None else []
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
     stem = Path(filename).stem
     project_name = (name or "").strip() or stem or "Untitled"
-    project = Project(name=project_name, source_lang=source_lang, target_lang=target_lang)
+    project = Project(
+        name=project_name, source_lang=source_lang, target_lang=target_lang,
+        script_source=script_source,
+        subtitle_filename=Path(subtitle_file.filename or "subtitles.srt").name
+        if subtitle_file else "",
+        subtitle_cues=cues,
+    )
+    if script_source == "english_srt":
+        apply_subtitles(project)
 
     # Apply any global default pipeline (configs/settings.yaml -> defaults: {kind: provider_id}).
     defaults: dict[str, Any] = config.load_settings().get("defaults") or {}
+    if translation := os.getenv("OPENDUB_DEFAULT_TRANSLATION"):
+        defaults = {**defaults, "translation": translation}
     for kind, provider_id in defaults.items():
         if hasattr(project.pipeline, kind) and isinstance(provider_id, str) and provider_id:
             setattr(project.pipeline, kind, ProviderChoice(provider_id=provider_id))
@@ -115,6 +143,8 @@ async def create_project(
         await file.close()
 
     project.source_filename = filename
+    if subtitle_payload is not None:
+        (dest_dir / "subtitles.srt").write_bytes(subtitle_payload)
 
     store.save(project)
     orchestrator.start_pipeline_job(project.id, ["ingest"])
@@ -124,6 +154,53 @@ async def create_project(
 @router.get("/projects/{pid}")
 async def get_project(pid: str) -> Project:
     return _load_or_404(pid)
+
+
+async def _read_subtitle(upload: UploadFile) -> bytes:
+    try:
+        if Path(upload.filename or "").suffix.lower() != ".srt":
+            raise HTTPException(400, "subtitle_file must have a .srt extension")
+        payload = await upload.read(MAX_SUBTITLE_BYTES + 1)
+        if len(payload) > MAX_SUBTITLE_BYTES:
+            raise HTTPException(400, "subtitle file exceeds the 2 MiB limit")
+        return payload
+    finally:
+        await upload.close()
+
+
+@router.put("/projects/{pid}/subtitles")
+async def import_subtitles(pid: str, subtitle_file: UploadFile = File(...)) -> Project:
+    _load_or_404(pid)
+    payload = await _read_subtitle(subtitle_file)
+    try:
+        cues = parse_srt(payload)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    async with store.lock(pid):
+        project = _load_or_404(pid)
+        if any(job.status in ("queued", "running") for job in engine.list(pid)):
+            raise HTTPException(409, "wait for active jobs to finish before importing subtitles")
+        try:
+            validate_subtitle_duration(cues, project.media.duration if project.media else 0)
+            project.script_source = "english_srt"
+            project.target_lang = "en"
+            project.subtitle_filename = Path(subtitle_file.filename or "subtitles.srt").name
+            project.subtitle_cues = cues
+            project.subtitle_warnings = []
+            apply_subtitles(project)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        dest = store.resolve(project, "subtitles.srt")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        temporary = dest.with_suffix(".srt.tmp")
+        try:
+            temporary.write_bytes(payload)
+            temporary.replace(dest)
+        finally:
+            temporary.unlink(missing_ok=True)
+        store.save(project)
+    engine.bus.publish_project(project)
+    return project
 
 
 @router.delete("/projects/{pid}")
@@ -141,6 +218,12 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
     async with store.lock(pid):
         project = _load_or_404(pid)
 
+        if (
+            project.script_source == "english_srt"
+            and body.target_lang is not None
+            and body.target_lang != "en"
+        ):
+            raise HTTPException(400, "English SRT projects require target_lang 'en'")
         if body.name is not None:
             project.name = body.name
         if body.source_lang is not None:
@@ -174,6 +257,8 @@ async def update_project(pid: str, body: ProjectPatchBody) -> Project:
                 if current.provider_id == choice.provider_id and current.options == choice.options:
                     continue
                 setattr(project.pipeline, kind, choice)
+                if kind == "translation" and project.script_source == "english_srt":
+                    continue
                 stage_key = KIND_STAGE[kind]
                 stage = project.stage(stage_key)
                 if stage.status == "done":

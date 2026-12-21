@@ -64,7 +64,7 @@ export function useEditorKeyboard(): void {
           break
         }
         case '2': {
-          // mirror the header button: the dub track only exists once mix is done
+          // mirror the player's Dubbed button: the dub track only exists once mix is done
           if (stageStatus(state.project, 'mix') === 'done') state.setAudioTrack('dub')
           break
         }

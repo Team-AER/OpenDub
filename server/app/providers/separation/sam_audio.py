@@ -24,10 +24,10 @@ class SAMAudioSeparationProvider(SeparationProvider):
         name="SAM Audio (dialogue, experimental)",
         separation_target="dialogue",
         description=(
-            "Extract spoken dialogue using a text prompt; keep song vocals, music and effects "
-            "in the background. Requires a separate SAM Audio checkout/environment and gated "
-            "weights. Processes stereo channels separately; stereo image and song preservation "
-            "must be auditioned."
+            "Extracts spoken dialogue with a text prompt; singing, music and effects stay in "
+            "the background. Needs its own SAM Audio checkout and Python environment, and "
+            "access to the gated weights on Hugging Face. Stereo channels are processed "
+            "separately, so check the stereo image and the songs by ear."
         ),
         runtime="local",
         fields=[

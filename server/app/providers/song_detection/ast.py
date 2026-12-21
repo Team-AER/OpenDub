@@ -76,7 +76,7 @@ MUSIC_LABELS = (
 )
 
 _PREFETCH_HINT = (
-    "pre-fetch it with: python -c \"from huggingface_hub import snapshot_download; "
+    "to pre-fetch it: python -c \"from huggingface_hub import snapshot_download; "
     "snapshot_download('{model}', allow_patterns=['*.json','*.safetensors'])\" "
     "(see configs/providers.example.yaml for an IPv4-only variant)"
 )
@@ -138,13 +138,12 @@ class ASTSongDetection(SongDetectionProvider):
         kind="song_detection",
         name="AudioSet AST classifier",
         description=(
-            "Local Audio Spectrogram Transformer fine-tuned on AudioSet (MIT/ast-finetuned-"
-            "audioset-10-10-0.4593). Scores each line by singing-vs-speech probability on the "
-            "separated vocals and scans the whole stem in sliding windows for sung passages "
-            "outside the transcript. Needs the 'songs' extra (transformers + torch, ~350 MB "
-            "model); runs on GPU or CPU, and releases the model after each run. Experimental on "
-            "J-pop/anime material: melodic anime vocals on a separated stem often read as speech "
-            "to AudioSet — prefer the heuristic provider plus manual overrides there."
+            "Detects singing with a local audio classifier (AudioSet AST) run on the separated "
+            "vocals. Scores each line as sung or spoken and also scans the whole track for sung "
+            "passages the transcript missed. Needs the 'songs' extra (transformers + torch, "
+            "~350 MB model); runs on GPU or CPU, and releases the model after each run. "
+            "Experimental on J-pop/anime material: melodic anime vocals often read as speech — "
+            "prefer the heuristic provider plus manual overrides there."
         ),
         runtime="local",
         fields=[
@@ -218,7 +217,7 @@ class ASTSongDetection(SongDetectionProvider):
             "transformers", "torch", "soundfile", "numpy", "huggingface_hub"
         )
         if not ok:
-            return False, f"{reason} (install the 'songs' extra)"
+            return False, f"{reason} (cd server && uv sync --locked --inexact --extra songs)"
         model = self._model_id()
         if _model_cached(model):
             return True, "ready"
@@ -229,7 +228,7 @@ class ASTSongDetection(SongDetectionProvider):
             return False, (
                 f"model '{model}' is not in the Hugging Face cache and HF_HUB_OFFLINE is set; {hint}"
             )
-        return True, f"ready (model downloads on first use; to pre-fetch, {hint})"
+        return True, f"ready (model downloads on first use; {hint})"
 
     def _model_id(self) -> str:
         return str(self.opt("model", DEFAULT_MODEL) or DEFAULT_MODEL).strip()

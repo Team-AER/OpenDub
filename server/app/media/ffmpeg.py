@@ -141,6 +141,19 @@ async def extract_audio(
     )
 
 
+async def prepare_lipsync_preview(video: Path, audio: Path, work: Path, duration: float) -> None:
+    """Cut the first `duration` seconds for X-Dub into `work`: `source.mp4` (25 fps, no audio)
+    and `audio.wav` (16 kHz mono, padded with silence to that length)."""
+    await _ffmpeg(
+        "-i", str(video), "-t", str(duration), "-an", "-vf", "fps=25",
+        "-c:v", "libx264", "-crf", "18", str(work / "source.mp4"),
+    )
+    await _ffmpeg(
+        "-i", str(audio), "-t", str(duration), "-af", "apad", "-ac", "1", "-ar", "16000",
+        "-c:a", "pcm_s16le", str(work / "audio.wav"),
+    )
+
+
 async def make_playback(video: Path, out_mp4: Path) -> None:
     """h264 + aac + faststart, scale to <=1080p; stream-copy video when already h264/mp4-friendly."""
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -327,11 +340,26 @@ async def to_m4a(wav: Path, out_path: Path, bitrate: str = "192k") -> None:
 
 
 async def mux(video: Path, audio: Path, out_path: Path) -> None:
-    """Replace the video's audio track with `audio`; -shortest.
+    """Replace audio while preserving every video frame; pad/trim audio to video duration.
 
     The video map is optional (``0:v:0?``) so audio-only sources — which make_playback
     deliberately supports — render to an audio-only mp4 instead of crashing the render stage."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    metadata = json.loads(await _ffprobe(
+        "-show_entries", "stream=codec_type,duration:format=duration", "-of", "json", str(video),
+    ))
+    stream = next((s for s in metadata.get("streams", []) if s.get("codec_type") == "video"), None)
+    audio_args: list[str] = []
+    if stream is not None:
+        try:
+            duration = float(stream.get("duration", "N/A"))
+        except (ValueError, TypeError):
+            duration = float(metadata.get("format", {}).get("duration", 0))
+        if not 0 < duration < float("inf"):
+            raise RuntimeError("Cannot determine video duration for rendering")
+        # -shortest with stream-copy can drop trailing B-frames even for a tiny audio gap.
+        # Bound the audio explicitly instead, leaving the complete video stream untouched.
+        audio_args = ["-af", f"apad,atrim=duration={duration}"]
     await _ffmpeg(
         "-i", str(video),
         "-i", str(audio),
@@ -340,7 +368,7 @@ async def mux(video: Path, audio: Path, out_path: Path) -> None:
         "-c:v", "copy",
         "-c:a", "aac",
         "-b:a", "192k",
-        "-shortest",
+        *audio_args,
         "-movflags", "+faststart",
         str(out_path),
     )
@@ -484,7 +512,7 @@ async def to_std_wav(src: Path, out_wav: Path) -> None:
     )
 
 
-# ---- internal helpers used only by app/pipeline/audio.py ---------------------------------------
+# ---- helpers used mainly by app/pipeline/audio.py ----------------------------------------------
 # Kept here (rather than in pipeline/audio.py) because ARCHITECTURE.md restricts ffmpeg invocation
 # to this module.
 

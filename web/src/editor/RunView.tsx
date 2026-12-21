@@ -5,10 +5,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { Icon } from '../components/Icon'
 import { Button } from '../components/primitives'
+import { isFaceDetectionFailure, StageFailure, stageFailureSummary } from '../components/StageFailure'
+import { RenderWithoutLipSync } from './LipSyncControls'
 import { speakerColor, useLatestRun, useProject, useStore } from '../state/store'
-import { STAGE_LABELS, STAGE_ORDER } from '../types'
+import { STAGE_LABELS, STAGE_ORDER, keepsOriginal, needsTranslation } from '../types'
 import type { Job, Project, Segment, Speaker, StageKey, StageStatus } from '../types'
 import { playTake, useCurrentlyPlayingTake } from './Inspector'
+import { DubCoverage } from './DubCoverage'
+import { hasCurrentVoice, dubStatus } from './dubStatus'
+import { hasCurrentRender } from './PipelineBar'
 
 const HEADLINES: Record<StageKey, string> = {
   ingest: 'Opening the reel',
@@ -27,8 +32,8 @@ const clock = (sec: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-const isVoiced = (sg: Segment): boolean => sg.active_take_id != null && !sg.synth_dirty
-const isTranslated = (sg: Segment): boolean => sg.translated_text.trim() !== '' && !sg.translate_dirty
+const isVoiced = hasCurrentVoice
+const isTranslated = (p: Project, sg: Segment): boolean => sg.translated_text.trim() !== '' && !needsTranslation(p, sg)
 
 /** Ticks once a second while `on`, so elapsed/remaining stay live between server events. */
 function useNow(on: boolean): number {
@@ -57,7 +62,7 @@ export function RunView() {
   useEffect(() => {
     if (wasActive.current && !active && run && notify && typeof Notification !== 'undefined'
       && Notification.permission === 'granted') {
-      new Notification(run.status === 'done' ? 'OpenDub — the final cut is ready' : 'OpenDub — the run stopped', {
+      new Notification(run.status === 'done' ? 'OpenDub — the selected stages finished' : 'OpenDub — the run stopped', {
         body: project?.name,
       })
     }
@@ -92,15 +97,18 @@ export function RunView() {
   const remaining = active && progress > 0.04 && elapsed >= 3 ? `about ${clock((elapsed * (1 - progress)) / progress)} left` : active ? 'estimating…' : ''
 
   // The line in the booth right now: synthesize walks segments in order, skipping finished ones.
-  const current = active && run.stage === 'synthesize' ? project.segments.find((sg) => !isVoiced(sg)) ?? null : null
+  const current = active && run.stage === 'synthesize' ? project.segments.find((sg) => !keepsOriginal(project, sg) && !isVoiced(sg)) ?? null : null
   const currentSpeaker = current ? project.speakers.find((sp) => sp.id === current.speaker_id) : undefined
-  const voicedN = sorted.filter(isVoiced).length
+  const coverage = dubStatus(project)
+  const voicedN = coverage.voiced
+  const ready = hasCurrentRender(project)
+  const lipSyncOnly = run.stages.includes('lipsync') && run.stages.every((stage) => stage === 'lipsync' || stage === 'render')
 
-  const accent = done ? 'var(--ok)' : failed || cancelled ? 'var(--err)' : run.stage === 'synthesize' ? 'var(--ok)' : 'var(--accent)'
-  const kicker = done ? 'PIPELINE COMPLETE'
+  const accent = done ? ready ? 'var(--ok)' : 'var(--warn-text)' : failed || cancelled ? 'var(--err)' : run.stage === 'synthesize' ? 'var(--ok)' : 'var(--accent)'
+  const kicker = done ? 'SELECTED STAGES COMPLETE'
     : failed ? 'RUN FAILED' : cancelled ? 'RUN CANCELLED'
     : run.status === 'queued' ? 'QUEUED' : `PIPELINE RUNNING · STAGE ${stageIdx + 1} OF ${total}`
-  const headline = done ? "It's a wrap."
+  const headline = done ? !coverage.complete ? 'The dub needs attention.' : lipSyncOnly ? 'Lip-sync run finished.' : ready ? 'The render is ready to review.' : 'Selected stages finished.'
     : failed ? `The run stopped at ${run.stage ? STAGE_LABELS[run.stage] : 'start'}.`
     : cancelled ? 'Run cancelled.'
     : current && currentSpeaker ? `Giving ${currentSpeaker.name} a new voice`
@@ -149,12 +157,15 @@ export function RunView() {
           <div style={{ display: 'flex', gap: 8 }}>
             {active
               ? <Button variant="danger" onClick={() => void cancel()}>Cancel run</Button>
+              : failed && isFaceDetectionFailure(run.stage, run.error ?? '') ? <RenderWithoutLipSync />
               : <Button onClick={() => void runAgain()}>{done ? 'Run again' : 'Retry'}</Button>}
             <Button variant={active ? 'default' : 'primary'} onClick={() => setRunViewOpen(false)}>
               Open the editor
             </Button>
           </div>
         </div>
+        <DubCoverage project={project} />
+        {done && lipSyncOnly && <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>This run reused the existing mix. It did not translate dialogue or generate new voices.</div>}
         <div
           role="progressbar" aria-label="Overall pipeline progress"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(progress * 100)}
@@ -197,7 +208,7 @@ export function RunView() {
           />
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
             <span className="serif" style={{ fontSize: 22 }}>The script, as it lands</span>
-            <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>heard → translated → voiced</span>
+            <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>{project.script_source === 'english_srt' ? 'heard → imported English → voiced' : 'heard → translated → voiced'}</span>
           </div>
           <Feed project={project} segments={sorted} currentId={current?.id ?? null} />
         </section>
@@ -219,7 +230,7 @@ export function RunView() {
               height: 120, borderRadius: 12, border: '1.5px dashed var(--border-dashed)', fontSize: 13,
               display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)',
             }}>
-              Listening for distinct voices…
+              {active ? 'Listening for distinct voices…' : 'No speakers found in this project.'}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -234,8 +245,8 @@ export function RunView() {
             display: 'flex', flexDirection: 'column', gap: 10,
           }}>
             <div style={{ fontSize: 13 }}>
-              {done ? 'Every stage has finished. Review the dub, fix any line, and only that line re-runs.'
-                : voicedN > 0 ? `${voicedN} of ${sorted.length} lines already have their new voice. No need to wait for the rest — edits only re-run what they touch.`
+              {done ? coverage.guidance || 'The selected stages have finished. Review the script and voices in the editor.'
+                : voicedN > 0 ? `${voicedN} of ${coverage.total} lines already have their new voice. No need to wait for the rest — edits only re-run what they touch.`
                 : 'Finished lines can be reviewed and edited while the rest are still running.'}
             </div>
             <Button variant={voicedN > 0 ? 'ok' : 'default'} onClick={() => setRunViewOpen(false)} style={{ minHeight: 44 }}>
@@ -248,7 +259,7 @@ export function RunView() {
                 type="checkbox" checked={notify} onChange={(e) => void toggleNotify(e.target.checked)}
                 style={{ width: 18, height: 18, accentColor: 'var(--accent)' }}
               />
-              Tell me when the final cut is ready
+              Tell me when this run finishes
             </label>
           )}
         </section>
@@ -269,11 +280,12 @@ function StageRail({ project, run, active, stageFrac }: {
     }}>
       {STAGE_ORDER.map((key) => {
         const state = project.stages?.[key]
-        const status: StageStatus = state?.status ?? 'pending'
+        const off = key === 'translate' && project.script_source === 'english_srt'
+        const status: StageStatus = off ? 'skipped' : state?.status ?? 'pending'
         const isRun = active && run.stage === key && status === 'running'
         const inRun = run.stages.includes(key)
-        const detail = isRun ? (run.message || 'Working…')
-          : status === 'error' ? (state?.detail || 'Failed')
+        const detail = off ? 'Translation off — uploaded English SRT wording is preserved' : isRun ? (run.message || 'Working…')
+          : status === 'error' ? stageFailureSummary(key, state?.detail || 'Failed')
           : status === 'skipped' ? (state?.detail || 'Skipped')
           : status === 'done' ? (state?.detail || 'Done')
           : status === 'queued' ? 'Waiting its turn'
@@ -362,7 +374,7 @@ function NowCard({ run, active, accent, stageFrac, current, speaker, speakerTint
           animation: active ? 'od-pulse 1400ms ease-in-out infinite' : undefined,
         }} />
         <span className="timecode" style={{ letterSpacing: '0.06em', color: accent }}>
-          {run.status === 'done' ? 'FINAL CUT READY' : run.stage ? STAGE_LABELS[run.stage].toUpperCase() : run.status.toUpperCase()}
+          {run.status === 'done' ? 'SELECTED STAGES FINISHED' : run.stage ? STAGE_LABELS[run.stage].toUpperCase() : run.status.toUpperCase()}
         </span>
         {speaker && <span style={{ color: speakerTint, fontWeight: 500 }}>{speaker.name}</span>}
         <div style={{ flex: 1 }} />
@@ -373,10 +385,11 @@ function NowCard({ run, active, accent, stageFrac, current, speaker, speakerTint
           <div style={{ fontSize: 15, lineHeight: 1.4, color: 'var(--text-dim)' }}>{current.source_text}</div>
           <div className="serif" style={{ fontSize: 28, lineHeight: 1.15 }}>{current.translated_text || '…'}</div>
         </>
+      ) : run.status === 'error' ? (
+        <StageFailure stage={run.stage} detail={run.error || 'Something went wrong.'} />
       ) : (
         <div className="serif" style={{ fontSize: 28, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
-          {run.status === 'done' ? 'dubbed.mp4 is ready to watch.'
-            : run.status === 'error' ? (run.error || 'Something went wrong.')
+          {run.status === 'done' ? 'Review the script, voices, and preview in the editor.'
             : run.status === 'cancelled' ? 'Nothing was lost — finished lines are kept.'
             : run.message ? `${run.message.charAt(0).toUpperCase()}${run.message.slice(1)}…` : 'Waiting for a free worker…'}
         </div>
@@ -414,7 +427,7 @@ function Feed({ project, segments, currentId }: { project: Project; segments: Se
         display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
         padding: '0 64px', fontSize: 14, color: 'var(--text-dim)',
       }}>
-        Lines appear here the moment they are heard — then pick up their translation and their new voice, one by one.
+        {project.script_source === 'english_srt' ? 'Lines appear as they are heard, matched with your English SRT, then voiced. Review mapping warnings in the editor.' : 'Lines appear here the moment they are heard — then pick up their translation and their new voice, one by one.'}
       </div>
     )
   }
@@ -428,11 +441,12 @@ function Feed({ project, segments, currentId }: { project: Project; segments: Se
       {segments.map((sg, i) => {
         const speaker = project.speakers.find((sp) => sp.id === sg.speaker_id)
         const color = speakerColor(project, sg.speaker_id)
-        const translated = isTranslated(sg)
+        const translated = isTranslated(project, sg)
+        const scriptLabel = project.script_source === 'english_srt' ? 'English ready' : 'translated'
         const voiced = isVoiced(sg)
         const isCur = sg.id === currentId
         const take = sg.takes.find((t) => t.id === sg.active_take_id)
-        const status = isCur ? 'voicing…' : voiced ? 'ready to play' : translated ? 'translated' : 'heard'
+        const status = isCur ? 'voicing…' : voiced ? 'ready to play' : translated ? scriptLabel : project.script_source === 'english_srt' ? 'needs English' : 'heard'
         return (
           <div
             key={sg.id}
@@ -459,11 +473,11 @@ function Feed({ project, segments, currentId }: { project: Project; segments: Se
               )}
             </div>
             <div
-              aria-label={`heard, ${translated ? 'translated' : 'not translated'}, ${voiced ? 'voiced' : 'not voiced'}`}
+              aria-label={`heard, ${translated ? scriptLabel : 'English missing'}, ${voiced ? 'voiced' : 'not voiced'}`}
               style={{ display: 'flex', gap: 4, flexShrink: 0 }}
             >
               <span title="Heard" style={step(true, 'var(--accent)')} />
-              <span title="Translated" style={step(translated, 'var(--text)')} />
+              <span title={scriptLabel} style={step(translated, 'var(--text)')} />
               <span title="Voiced" style={step(voiced, 'var(--ok)')} />
             </div>
             <span style={{

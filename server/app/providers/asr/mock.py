@@ -120,9 +120,8 @@ class MockSegmenterASR(ASRProvider):
         kind="asr",
         name="Segmenter (mock)",
         description=(
-            "Zero-dependency stand-in for real ASR: detects speech-ish regions with ffmpeg "
-            "silencedetect and emits placeholder line text. Lets the whole pipeline run without "
-            "any ML models installed."
+            "Placeholder, not real transcription: finds speech by detecting silence and writes "
+            "dummy text such as \"[line 1]\". Lets the whole pipeline run with no models installed."
         ),
         runtime="local",
         fields=[],

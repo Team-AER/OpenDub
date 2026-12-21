@@ -1,12 +1,13 @@
 """OpenDub benchmark CLI.
 
-    python -m bench run [case ...]          # run pipeline + score, write results/<ts>.json
+    python -m bench run [case ...]          # run pipeline + score, write results/<ts>-<git>.json
     python -m bench report <run.json>       # render a run as a markdown table
     python -m bench compare <old.json> <new.json>
     python -m bench separate <case ...> --provider separation.sam_audio
+    python -m bench suite --help            # model-by-model suite (bench/suite/)
 
 Run from the server/ directory (so `app` and `bench` are importable) with the venv python:
-    .venv/bin/python -m bench run moshi
+    .venv/bin/python -m bench run heroine_tarumono_pv
 """
 from __future__ import annotations
 
@@ -75,7 +76,8 @@ def main() -> int:
     if sys.argv[1:2] == ["suite"]:
         from .suite.cli import main as suite_main
         return suite_main(sys.argv[2:])
-    p = argparse.ArgumentParser(prog="bench", description="OpenDub pipeline benchmarking")
+    p = argparse.ArgumentParser(prog="bench", description="OpenDub pipeline benchmarking. "
+                                "Model suite: python -m bench suite --help")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run", help="run the pipeline over cases and score them")

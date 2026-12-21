@@ -1,0 +1,12 @@
+# Overrides on the locked lip-sync media environment and shared CUDA torch layer.
+# Keep separate from LatentSync: its older diffusers/transformers API is incompatible.
+torchvision==0.28.0
+diffusers==0.36.0
+transformers==5.1.0
+huggingface-hub==1.4.1
+tokenizers==0.22.2
+sentencepiece==0.2.1
+modelscope==1.34.0
+ftfy==6.3.1
+einops==0.8.2
+anime-face-detector==0.1.0

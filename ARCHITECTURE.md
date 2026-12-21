@@ -1,167 +1,373 @@
 # OpenDub — Architecture
 
-OpenDub is a self-hosted web app that dubs video (anime first) into English while preserving each
-speaker's voice and emotional delivery. A fixed pipeline chains pluggable models — local OSS or
-cloud APIs — and a video-editor-style web UI lets you review and correct every step (transcript,
-translation, voice takes) with per-segment regeneration.
+OpenDub is a self-hosted web app that dubs video (anime first) into English while keeping each
+speaker's voice and delivery. A fixed pipeline chains pluggable models — local open-source models
+or cloud APIs — and an editor-style web UI lets you review and correct every step (transcript,
+translation, voice takes) and regenerate single lines.
+
+This document is a map for contributors: what the parts are, how they talk to each other, and the
+rules that keep them consistent. The code is the source of truth; paths are given so you can check.
+
+## Components and deployment
 
 ```
-anime-dub-v2/
-├── server/            # Python 3.12 FastAPI backend (uv-managed)
+Browser (React SPA)
+   │  REST + Server-Sent Events under /api
+   ▼
+FastAPI server ── job engine ── pipeline stages ── providers ──┬─ in-process models
+   │                                                           ├─ subprocess workers
+   ├─ data/projects/<id>/    manifest.json + all media         └─ cloud APIs (httpx)
+   └─ configs/settings.yaml  provider options + defaults
+```
+
+There is no database: each project is a directory holding its media and one `manifest.json`.
+
+- **Native (development).** `make dev` starts uvicorn on `:8000` (auto-reload) and Vite on `:5173`,
+  which proxies `/api` to `127.0.0.1:8000`. `make serve` builds the UI and lets FastAPI serve
+  everything on `:8000` (`server/app/main.py` mounts `web/dist` at `/`). All commands live in the
+  root `Makefile`.
+- **Docker Compose (project `opendub`).** `docker-compose.yml` runs two services by default: `opendub` (API
+  + built UI on `:8000`, published on `OPENDUB_BIND`, default `127.0.0.1`) and `indextts` (the IndexTTS-2.5 worker, reached at
+  `indextts:7000`; it loads its model on the first take). State lives in named volumes only.
+  The optional `local-llm` profile adds Ollama.
+  `docker-compose.dev.yml` adds a Vite `web` service and hot reload via `docker compose watch`.
+
+The app has no login, so only bind it to a network you trust.
+
+## Repository layout
+
+```
+OpenDub/
+├── server/                 # Python 3.12 FastAPI backend (uv-managed, venv in server/.venv)
 │   ├── app/
-│   │   ├── main.py            # app factory, route mounting, serves built web UI
-│   │   ├── config.py          # paths + settings persistence (configs/settings.yaml)
-│   │   ├── models.py          # pydantic domain models  ← CONTRACT
-│   │   ├── store.py           # project persistence: data/projects/<id>/manifest.json
-│   │   ├── jobs.py            # async job engine + event bus (SSE)
-│   │   ├── api/               # REST + SSE routes
-│   │   ├── pipeline/          # orchestrator.py (stage sequence), audio.py (fit/mix)
-│   │   ├── providers/         # base.py (ABCs + registry) ← CONTRACT ; one pkg per kind
-│   │   └── media/             # ffmpeg.py (probe/extract/mux), waveform.py (peaks JSON)
-│   └── tests/                 # pytest end-to-end over mock providers
-├── web/               # React 18 + TS + Vite + zustand. Custom minimal design system.
+│   │   ├── main.py         # app factory, lifespan, route mounting, serves the built web UI
+│   │   ├── config.py       # paths + settings persistence (configs/settings.yaml, env overrides)
+│   │   ├── models.py       # pydantic domain models                          ← CONTRACT
+│   │   ├── store.py        # project persistence: data/projects/<id>/manifest.json
+│   │   ├── jobs.py         # async job engine + event bus (feeds SSE)
+│   │   ├── subtitles.py    # SRT parsing and validation
+│   │   ├── api/            # REST + SSE routes: projects, segments, jobs, providers, media, events
+│   │   ├── pipeline/       # orchestrator.py (what runs when), stages.py (one function per stage),
+│   │   │                   # audio.py (fit/mix), prosody.py, glossary.py, subtitle_mapping.py
+│   │   ├── providers/      # base.py (ABCs + registry) ← CONTRACT; one package per provider kind
+│   │   └── media/          # ffmpeg.py (probe/extract/mux/...), waveform.py (peaks JSON)
+│   ├── bench/              # benchmark harness (`make bench`)
+│   └── tests/              # pytest; mock providers run the whole pipeline with no ML deps
+├── web/                    # React 18 + TypeScript (strict) + Vite + zustand
 │   ├── src/
-│   │   ├── types.ts           # mirrors models.py exactly (snake_case)  ← CONTRACT
-│   │   ├── api/client.ts      # typed REST client + SSE subscription   ← CONTRACT
-│   │   ├── state/store.ts     # zustand app store                      ← CONTRACT
-│   │   ├── theme.css          # design tokens
-│   │   ├── views/             # Library, Editor, Settings
-│   │   ├── editor/            # Player, Timeline (canvas), Inspector, TranscriptList, PipelineBar
-│   │   ├── components/        # primitives (Button, Select, Field, Modal, Toast…)
-│   │   └── **/*.test.ts(x)    # Vitest + Testing Library (headless jsdom)
-│   └── e2e/                   # Playwright real-browser tests (headless Chromium)
-├── configs/           # providers.example.yaml ; settings.yaml is runtime-generated (gitignored)
-└── data/projects/     # per-project media + manifest (gitignored)
+│   │   ├── types.ts        # mirrors models.py field for field (snake_case)    ← CONTRACT
+│   │   ├── api/client.ts   # typed REST client + SSE subscription              ← CONTRACT
+│   │   ├── state/store.ts  # the zustand app store
+│   │   ├── theme.css       # design tokens (dark + light)
+│   │   ├── views/          # Library, Editor, Settings
+│   │   ├── editor/         # Player, Timeline, Inspector, TranscriptList, PipelineBar, RunView, ...
+│   │   └── components/     # TopBar, primitives (Button, Select, Modal, ...), Toasts, StageFailure
+│   └── e2e/                # Playwright tests (headless Chromium)
+├── configs/                # providers.example.yaml; settings.yaml is generated at runtime
+├── docker/                 # image build helpers (version pins, model download, volume scripts)
+├── docs/                   # model evaluation notes and runbooks
+└── data/projects/          # per-project media + manifest (gitignored)
 ```
 
 ## Pipeline
 
-Fixed stage sequence. Each stage delegates to the provider chosen in the project's `pipeline`
-config:
+The stage order is fixed: `STAGE_ORDER` in `server/app/models.py`. `ingest`, `mix` and `render`
+are pure ffmpeg; every other stage delegates to the provider chosen in the project's `pipeline`
+config. Each stage is one `run_<stage>` function in `server/app/pipeline/stages.py`.
 
-| stage        | kind         | consumes                          | produces (paths relative to project dir)          |
-|--------------|--------------|-----------------------------------|---------------------------------------------------|
-| `ingest`     | —            | uploaded file                     | `source.<ext>`, `playback.mp4` (h264/aac), `audio/original.wav` (48k stereo), `media` info, `waveforms/original.json` |
-| `separate`   | `separation` | `audio/original.wav`              | `audio/vocals.wav`, `audio/background.wav`, `waveforms/vocals.json` |
-| `transcribe` | `asr` + `diarization` | `audio/vocals.wav`       | `segments[]` (start/end/source_text), `speakers[]`, per-speaker `speakers/<id>/reference.wav` (that speaker's clearest lines, ≤30 s) |
-| `translate`  | `translation`| segments' `source_text` + context | segments' `translated_text` (duration-aware; clears `translate_dirty`) |
-| `synthesize` | `tts`        | `translated_text` + speaker reference + **the segment's own source audio** as style reference | `audio/segments/<seg>/take_<n>.wav`, appended to `takes[]`, `active_take_id` set |
-| `mix`        | —            | active takes + `background.wav`   | takes time-fitted (ffmpeg atempo, clamped 0.6–1.6, `rate_factor` recorded), placed on the timeline → `audio/dub_vocals.wav`; + background → `audio/dub_mix.wav`, `waveforms/dub_mix.json` |
-| `lipsync`    | `lipsync`    | `playback.mp4` + `audio/dub_mix.wav` | `render/lipsync.mp4` (provider `lipsync.none` ⇒ status `skipped`) |
-| `render`     | —            | lipsync output or `playback.mp4` + `audio/dub_mix.wav` | `render/dubbed.mp4` |
+| stage        | provider kind         | reads                                | writes (paths relative to the project dir) |
+|--------------|-----------------------|--------------------------------------|--------------------------------------------|
+| `ingest`     | — (ffmpeg)            | uploaded `source.<ext>`              | `playback.mp4` (browser-playable), `audio/original.wav` (48 kHz stereo), `media` info, `waveforms/original.json` |
+| `separate`   | `separation`          | `audio/original.wav`                 | `audio/vocals.wav`, `audio/background.wav`, `waveforms/vocals.json`; records `separation_target` |
+| `transcribe` | `asr` + `diarization` | `audio/vocals.wav`                   | replaces `segments[]` and `speakers[]`; `speakers/<id>/reference.wav` (the speaker's longest spoken lines, up to ~30 s) |
+| `songs`      | `song_detection`      | both stems + segments                | `song_detected` / `song_score` per segment, automatic `song_regions` |
+| `translate`  | `translation`         | `source_text`, neighbouring lines, delivery hint, slot length, glossary | `translated_text`; builds the project `glossary` on the first run |
+| `synthesize` | `tts`                 | `translated_text`, speaker reference, the line's own source audio | `audio/segments/<seg>/take_<n>.wav`, appended to `takes[]`, `active_take_id` set |
+| `mix`        | — (ffmpeg)            | active takes, both stems             | `audio/dub_vocals.wav`, `audio/song_vocals.wav` (kept original vocals, if any), `audio/dub_mix.wav`, `audio/dub_mix.m4a` (editor preview), `waveforms/dub_mix.json` |
+| `lipsync`    | `lipsync`             | `playback.mp4` + `audio/dub_mix.wav` | `render/lipsync.mp4` |
+| `render`     | — (ffmpeg)            | lip-synced video if that stage is `done`, else `playback.mp4`; + `audio/dub_mix.wav` | `render/dubbed.mp4` |
 
-**Emotion preservation.** Every TTS call gets two reference clips: the speaker-level reference
-(voice identity) and the segment's own source audio (emotion/prosody style). A free-text
-`emotion` hint additionally conditions the translation prompt. Zero-shot cloning per segment
-carries each line's delivery into the dub.
+Three stages can end as `skipped` on purpose: `songs` (song mode is `dub`, or the separator already
+isolates dialogue), `translate` (an English script was imported) and `lipsync` (`lipsync.none`).
 
-**Dirty tracking.** Editing `source_text` ⇒ `translate_dirty=true, synth_dirty=true`. Editing
-`translated_text`/`speaker_id`/timing ⇒ `synth_dirty=true`. Any dirty segment ⇒ downstream stages
-(`mix`, `lipsync`, `render`) become `dirty`. Stage runs process only dirty/missing work.
-Per-segment regeneration runs translate and/or synthesize for that one segment, then marks
-`mix`+ dirty (it does not auto-run mix).
+**Voice and delivery.** Every TTS request carries two reference clips: the speaker reference (who
+is talking) and a clip of the line itself (how it was said; a very short line borrows adjacent
+lines of the same speaker). The text hint is `Segment.delivery()`: the user's `emotion` if set,
+otherwise `emotion_detected`, which `pipeline/prosody.py` measures from the source audio relative
+to that speaker's norm ("loud, animated"). The same hint goes into the translation prompt.
+
+**Glossary.** The first translate run asks the translation provider for one fixed rendering per
+recurring name or term (`Project.glossary`). After that the glossary belongs to the user. It is
+sent with every translation request, and an entry's `pronunciation` replaces the written name in
+the text sent to TTS (`pipeline/glossary.py`).
+
+**Mix.** Each active take is trimmed of edge silence and time-stretched to its slot, with the rate
+clamped to 0.8–1.25 (`pipeline/audio.py`; the applied factor is stored as `Take.rate_factor`). A
+take that is still too long may run on until just before the next line. The background keeps the
+level it had relative to the voice in the source. With `keep_untranscribed_vocals` on, original
+vocals that no segment covers (laughs, shouts, lines the ASR missed) are kept instead of going
+silent.
+
+### Songs
+
+`Project.song_mode` is `dub` (sung lines are dubbed like dialogue) or `keep_original` (sung
+passages keep their original vocals; only spoken lines are dubbed).
+
+- `Project.keeps_original(seg)` (TS: `keepsOriginal(p, s)`) is the **only** gate for "this line
+  plays the original audio". Translate, synthesize, mix, the orchestrator's run checks, segment
+  regeneration and the UI all go through it. It is true when `song_mode == "keep_original"`, the
+  stems are vocal stems (`separation_target == "vocals"`) and the segment is a song.
+- A segment is a song when `song_override` says so, otherwise when `song_detected` does. Only the
+  songs stage writes `song_detected` / `song_score`; only `PATCH /segments` writes `song_override`.
+  Keeping the two apart means re-detection never undoes a manual choice.
+- In the mix, `audio.song_keep_spans()` collects the kept spans, and `audio/song_vocals.wav` (the
+  original vocals, faded at the edges and ducked under dubbed lines) becomes a third mix input.
+- Separators that output dialogue only (`separation_target == "dialogue"`) leave singing in
+  `background.wav`. It survives without any song handling, so the `songs` stage is skipped.
+
+### Subtitle-script mode
+
+A project can take its English lines from an uploaded `.srt` instead of machine translation
+(`Project.script_source == "english_srt"`, chosen at upload or imported later).
+
+- `server/app/subtitles.py` validates the file (UTF-8, at most 2 MiB, numbered cues, no overlaps,
+  nothing past the end of the video) and the cues are stored in `subtitle_cues`.
+- Transcription and diarization still run, because voices and timing come from the source audio.
+  `pipeline/subtitle_mapping.py` then matches cues to transcribed segments by time overlap. Lines
+  of one speaker under the same cue are merged; anything it cannot place safely (several speakers
+  under one cue, a cue with no speech) is left for the user and listed in `subtitle_warnings`.
+- The `translate` stage is `skipped` and `translate_dirty` is never set. Synthesis refuses to
+  start while a dubbed line has no English text, no speaker, or overlaps its neighbour.
+
+### Dirty tracking / invalidation
+
+Editing never re-runs anything by itself; it marks what is out of date (`api/segments.py`,
+`api/projects.py`).
+
+| edit                                                       | effect                                    |
+|------------------------------------------------------------|-------------------------------------------|
+| segment `source_text`                                      | `translate_dirty` + `synth_dirty` (only `synth_dirty` in subtitle-script mode) |
+| segment `translated_text`, `speaker_id`, `emotion`, timing | `synth_dirty`                             |
+| segment `active_take_id`                                   | no segment flag; `mix` onwards is dirty   |
+| segment `song_override`                                    | the line joins or leaves the dub; flags are set as needed |
+| project provider choice                                    | that stage onwards is dirty; a new translation or TTS provider flags every segment |
+| project `song_mode`                                        | `songs` onwards is dirty                  |
+| project glossary                                           | renamed terms are rewritten in translations; affected lines get `synth_dirty` |
+
+When a segment becomes dirty, every later stage that was `done` or `error` turns `dirty`
+(`Project.mark_downstream_dirty`). `translate` and `synthesize` only process segments that are
+dirty or have no result yet, so re-running them is cheap.
+
+`POST .../pipeline/run` without a stage list starts at the first stage that still has work and
+runs everything after it; with a list it runs exactly those stages, in pipeline order.
+Regenerating one segment runs translate and/or synthesize for that line and marks `mix` onwards
+dirty — it does **not** re-run the mix.
+
+### Jobs
+
+`server/app/jobs.py` holds the job engine and the event bus. Job kinds are `ingest` (started
+automatically by an upload), `pipeline` and `segment`.
+
+- One job runs at a time per project; different projects run concurrently. Jobs live in memory
+  (the 50 most recent finished ones are kept) and do not survive a restart.
+- The orchestrator reloads the project before every stage and saves with `store.save_merged`,
+  which re-applies edits the user made while the stage was running.
+- If a stage fails or is cancelled the run stops, that stage is marked `error`, and stages that
+  never started return to their earlier status.
+- Cancelling kills subprocesses. In-process model inference runs in a thread and cannot be
+  interrupted; it finishes in the background and its output is discarded.
 
 ## Domain model (contract — mirrored in web/src/types.ts)
 
-See `server/app/models.py`. Key types: `Project`, `Segment` (start/end seconds, `speaker_id`,
-`source_text`, `translated_text`, `emotion`, `takes[]`, `active_take_id`, dirty flags), `Speaker`
-(id, name, color, `reference_path`), `PipelineConfig` (a `ProviderChoice {provider_id, options}`
-per kind), `StageState`, `Job`, `MediaInfo`. IDs are short random hex (`uuid4().hex[:8]`,
-prefixed `seg_` / `spk_` / `take_` / `job_`).
+`server/app/models.py` defines the data shapes and `web/src/types.ts` mirrors them field for field
+in snake_case. **Change both files together.**
+
+| type             | what it holds                                                                   |
+|------------------|---------------------------------------------------------------------------------|
+| `Project`        | name, languages, `media`, `pipeline`, `stages`, `speakers`, `segments`; song settings (`song_mode`, `song_regions`, `separation_target`, `keep_untranscribed_vocals`); `glossary`; subtitle fields (`script_source`, `subtitle_cues`, `subtitle_warnings`, ...) |
+| `Segment`        | one line: `start`/`end` (seconds), `speaker_id`, `source_text`, `translated_text`, `emotion`, `emotion_detected`, `notes`, `takes[]`, `active_take_id`, the two dirty flags, the song fields |
+| `Take`           | one synthesized attempt: `path`, `duration`, `provider_id`, `rate_factor`       |
+| `Speaker`        | `name`, `color`, `reference_path`                                               |
+| `PipelineConfig` | one `ProviderChoice {provider_id, options}` per provider kind; defaults are the zero-dependency providers |
+| `StageState`     | `status` (`pending`, `queued`, `running`, `done`, `dirty`, `error`, `skipped`), `detail`, `updated_at` |
+| `Job`            | `kind`, `stages`, `segment_id`, `status`, `progress` (0–1), current `stage`, `message`, `error` |
+
+IDs are `<prefix>_<8 hex chars>` (`uuid4().hex[:8]`) with the prefixes `prj_`, `seg_`, `spk_`,
+`take_`, `job_`. Times are float seconds. The types handed to providers (`TranslationRequest`,
+`TTSRequest`, `ASRSegment`, ...) sit at the bottom of `models.py` and are server-only.
 
 ## Provider system (contract)
 
-See `server/app/providers/base.py`. Six kinds: `separation`, `asr`, `diarization`, `translation`,
-`tts`, `lipsync`. Every provider subclasses its kind's ABC, declares `meta: ProviderMeta`
-(`id` = `"<kind>.<slug>"`, display name, `runtime: local|cloud`, `fields: [ConfigField]` that the
-Settings UI renders automatically), registers with `@register`, and implements
-`available() -> (bool, reason)` using **lazy imports** — the server must boot with zero optional
-ML deps installed. Heavy work runs via `asyncio.to_thread` or subprocesses; long calls report
-through a `progress(fraction, message)` callback.
+A provider is one model integration. `server/app/providers/base.py` defines seven kinds, each with
+an abstract base class: `separation`, `asr`, `diarization`, `song_detection`, `translation`, `tts`,
+`lipsync`.
 
-Included providers:
+To add one, create `server/app/providers/<kind>/<slug>.py`, subclass the kind's ABC and decorate
+the class with `@register`. `load_all()` imports every module in those packages at startup, so
+there is no list to maintain. A provider declares:
 
-| kind        | local (OSS)                                             | cloud (API key)                     | always-available |
-|-------------|---------------------------------------------------------|-------------------------------------|------------------|
-| separation  | `separation.demucs` (htdemucs)                          | `separation.lalalai` (LALAL.AI)     | `separation.passthrough` |
-| asr         | `asr.faster_whisper`                                    | `asr.openai_whisper`                | `asr.mock` (silence segmenter) |
-| diarization | `diarization.pyannote` (HF token)                       | `diarization.pyannote_api` (pyannoteAI) | `diarization.single_speaker` |
-| translation | `translation.openai_compatible` (Ollama, vLLM, LM Studio…: base_url+model) | `translation.anthropic`, `translation.openai`, `translation.deepl` | `translation.mock` |
-| tts         | `tts.f5_tts` (F5-TTS, zero-shot clone)                  | `tts.elevenlabs` (IVC clone)        | `tts.mock` (espeak-ng if present, else shaped beeps via ffmpeg) |
-| lipsync     | `lipsync.wav2lip`, `lipsync.latentsync` (point at your checkout + checkpoint) | `lipsync.replicate` (human faces only) | `lipsync.none`   |
+- `meta: ProviderMeta` — `id` (`"<kind>.<slug>"`), `kind`, `name`, `description`, `runtime` (`local`
+  or `cloud`) and `fields: [ConfigField]`. The Settings UI builds its forms from these fields, so a
+  new option needs no frontend work. Separation providers also set `separation_target`.
+- `available(deep=False) -> (ok, reason)` — a cheap check (is the package importable, is the key
+  set). `deep=True` is used by "Test connection" and may call the network.
+- the kind's async method (`separate`, `transcribe`, `diarize`, `detect`, `translate`,
+  `synthesize`, `sync`), which reports through a `progress(fraction, message)` callback.
+- Options are read with `self.opt()`, `self.opt_bool()` and `self.opt_float()`: values from YAML
+  or environment variables may arrive as strings, and these helpers convert them safely.
 
-Every stage has a cloud path (key-only, no local GPU). Cloud providers use `httpx` (a core dep),
-gate `available()` on their API key, and share upload/poll/download helpers in
-`providers/_http.py`; the job-based ones (LALAL.AI, pyannoteAI, Replicate) upload the media,
-poll the remote job, then download results.
+**The server must start with no ML packages installed.** Provider modules import heavy libraries
+inside methods, never at module level, and `available()` must not load a model. The same goes for
+helper modules (files starting with `_`), because `load_all()` imports them too. Heavy work runs in
+`asyncio.to_thread` or a subprocess so the event loop stays free.
 
-Settings persistence: `configs/settings.yaml` →
-`{providers: {<provider_id>: {<field_key>: value}}, defaults: {<kind>: provider_id}}`.
-Env override wins: `OPENDUB_<PROVIDER_ID upper, dots→underscores>_<FIELD upper>`
-(e.g. `OPENDUB_TRANSLATION_ANTHROPIC_API_KEY`). Secret fields are write-only via the API
-(returned masked as `"•••"`; sending the mask back means "unchanged").
+Current providers (ids are `<kind>.<name>`):
+
+| kind             | zero-dependency default | local                                         | cloud (API key)                  |
+|------------------|-------------------------|-----------------------------------------------|----------------------------------|
+| `separation`     | `passthrough`           | `demucs`, `bandit_v2` (dialogue), `sam_audio` (dialogue, experimental) | `lalalai`, `audioshake` (dialogue) |
+| `asr`            | `mock` (silence-based segmenter) | `faster_whisper`                     | `openai_whisper`                 |
+| `diarization`    | `single_speaker`        | `ecapa_cluster`, `pyannote` (needs a HF token) | `pyannote_api`                  |
+| `song_detection` | `heuristic`             | `ast` (AudioSet classifier)                   | —                                |
+| `translation`    | `mock`                  | `openai_compatible` (Ollama, vLLM, LM Studio, ...), `gemma4` (the same client with Gemma 4 proxy defaults) | `anthropic`, `openai`, `deepl` |
+| `tts`            | `mock` (espeak-ng if installed, else tones) | `f5_tts`, `chatterbox`, `indextts` | `elevenlabs`                    |
+| `lipsync`        | `none`                  | `wav2lip`, `latentsync`, `xdub` (experimental anime preview, clips up to 3 s) | `replicate` |
+
+A new project uses the zero-dependency column unless `settings.yaml` sets other defaults.
+
+**Providers that run outside the server process.** Some models cannot share the server's Python
+environment, so the provider only launches them and relays progress:
+
+- `separation.demucs` and `separation.bandit_v2` run as a subprocess of the server's own
+  interpreter (Bandit-v2 also needs a checkout: `repo_dir`, `checkpoint`).
+- `separation.sam_audio`, `lipsync.wav2lip`, `lipsync.latentsync` and `lipsync.xdub` run in the
+  model's own checkout with its own interpreter (`repo_dir`, `python_bin`).
+- `tts.indextts` talks to a long-lived worker (`tts/_indextts_runner.py`) that keeps the model
+  loaded. Locally it is a child process speaking JSON lines. With the `endpoint` option
+  (`host:port`) the same protocol goes over TCP — that is the Docker `indextts` service. Audio is
+  passed as file paths, so both sides must see the data directory at the same path.
+
+**Settings.** Provider options are stored in `configs/settings.yaml` (written by the Settings UI,
+gitignored, mode 600 because it may hold API keys):
+
+```yaml
+providers: { <provider_id>: { <field_key>: value } }
+defaults:  { <kind>: <provider_id>, song_mode: keep_original }   # seeds NEW projects only
+```
+
+- An environment variable overrides a stored value:
+  `OPENDUB_<PROVIDER_ID, dots as underscores, upper case>_<FIELD>`, for example
+  `OPENDUB_TRANSLATION_ANTHROPIC_API_KEY`. The Compose file uses this to point path options at
+  container paths. When a stage runs, the project's own `ProviderChoice.options` go on top.
+- Which provider a project uses is stored in the project (`Project.pipeline`). No API writes
+  `defaults:` — edit the YAML (see `configs/providers.example.yaml`).
+- Secret fields are write-only through the API: they come back masked as `"•••"`, and sending the
+  mask back means "leave unchanged".
+- `OPENDUB_DATA_DIR`, `OPENDUB_CONFIGS_DIR` and `OPENDUB_ROOT` relocate the directories.
+  `server/app/config.py` reads them once, at import time.
 
 ## HTTP API (contract — prefix `/api`)
 
-- `GET  /api/health` → `{ok, version}`
-- `GET  /api/projects` → `ProjectSummary[]`
-- `POST /api/projects` multipart `{file, name?, source_lang?, target_lang?}` → `Project` (ingest job auto-started)
-- `GET/DELETE /api/projects/{pid}` → `Project` / `{ok}`
-- `PATCH /api/projects/{pid}` partial `{name?, source_lang?, target_lang?, pipeline?}` → `Project`
-- `PATCH /api/projects/{pid}/segments/{sid}` partial `{source_text?, translated_text?, speaker_id?, start?, end?, emotion?, active_take_id?}` → `Segment` (applies dirty rules)
-- `POST /api/projects/{pid}/segments/{sid}/regenerate` `{stages: ("translate"|"synthesize")[]}` → `Job`
-- `PATCH /api/projects/{pid}/speakers/{spid}` `{name?, color?}` → `Speaker`
-- `POST /api/projects/{pid}/pipeline/run` `{stages?: StageKey[]}` → `Job` (default: everything not `done`, in order)
-- `POST /api/jobs/{job_id}/cancel` → `Job`
-- `GET  /api/jobs?project_id=` → `Job[]` (active + recent)
-- `GET  /api/projects/{pid}/events` → SSE: `job` (Job JSON), `project` (Project JSON), `ping`
-- `GET  /api/media/{pid}/{path...}` → file with Range support
-- `GET  /api/projects/{pid}/waveform/{asset}` → `{version, sample_rate, peaks}` (asset ∈ `original|vocals|dub_mix`; flattened min/max pairs, 50 pairs/s)
-- `GET  /api/providers` → `ProviderInfo[]` (`{meta, available, reason, configured_options}`, secrets masked)
-- `PUT  /api/settings/providers/{provider_id}` `{options}` → `ProviderInfo`
-- `POST /api/providers/{provider_id}/check` → `{available, reason}` (live check; pings the API where cheap)
+Routes live in `server/app/api/*.py`; the UI calls them only through `web/src/api/client.ts`.
+Errors are JSON `{detail}` with a matching status code.
 
-Errors: JSON `{detail}` with proper status codes.
+| method + path                                   | purpose                                             |
+|-------------------------------------------------|-----------------------------------------------------|
+| `GET /health`                                   | `{ok, version}`                                     |
+| `GET /projects`                                 | `ProjectSummary[]`, newest first                    |
+| `POST /projects`                                | multipart `{file, name?, source_lang?, target_lang?, script_source?, subtitle_file?}` → `Project`; an ingest job starts automatically |
+| `GET /projects/{pid}`                           | `Project`                                           |
+| `PATCH /projects/{pid}`                         | any of `{name, source_lang, target_lang, pipeline, song_mode, keep_untranscribed_vocals, glossary}` → `Project` |
+| `DELETE /projects/{pid}`                        | cancels the project's jobs, deletes it → `{ok}`     |
+| `PUT /projects/{pid}/subtitles`                 | multipart `{subtitle_file}`: import or replace the English SRT → `Project`; 409 while a job is active |
+| `PATCH /projects/{pid}/segments/{sid}`          | any of `{source_text, translated_text, speaker_id, start, end, emotion, notes, active_take_id, song_override}` → `Segment` (applies the dirty rules) |
+| `POST /projects/{pid}/segments/{sid}/regenerate`| `{stages: ("translate"\|"synthesize")[]}` → `Job`   |
+| `PATCH /projects/{pid}/speakers/{spid}`         | `{name?, color?}` → `Speaker`                       |
+| `POST /projects/{pid}/pipeline/run`             | `{stages?: StageKey[]}` → `Job`                     |
+| `GET /jobs?project_id=`                         | `Job[]`, active plus recent, newest first           |
+| `POST /jobs/{job_id}/cancel`                    | `Job`                                               |
+| `GET /projects/{pid}/events`                    | Server-Sent Events, see below                       |
+| `GET /media/{pid}/{path}`                       | a file from the project directory (checked against path traversal) |
+| `GET /projects/{pid}/waveform/{asset}`          | `{version, sample_rate, peaks}`; `asset` is `original`, `vocals` or `dub_mix`; `peaks` is flattened min/max pairs, 50 pairs per second |
+| `GET /providers`                                | `ProviderInfo[]` (`{meta, available, reason, configured_options}`, secrets masked) |
+| `PUT /settings/providers/{provider_id}`         | `{options}` → `ProviderInfo`                        |
+| `POST /providers/{provider_id}/check`           | `{available, reason}` (the deep check)              |
+
+**Events.** The stream carries `project` events (the full `Project` JSON) and `job` events (a
+`Job`). On connect it sends the current project and any active jobs, then live updates, with a
+keep-alive ping every 15 s. Progress events are throttled to about four per second.
 
 ## Web GUI
 
-Single-page app, three views switched in the zustand store (no router): **Library** (project
-cards + drag-drop upload), **Editor**, **Settings** (per-stage provider picker + config forms
-generated from `ConfigField[]`, availability badges, a "Test" button per provider).
+A single-page app with three views. There is no router: `view` in the zustand store
+(`web/src/state/store.ts`) decides which one renders.
 
-Editor layout:
+- **Library** — project cards and drag-and-drop upload. The upload dialog picks the source
+  language and whether the English script comes from translation or an SRT file.
+- **Editor** — the workspace below.
+- **Settings** — one page per provider kind: choose the provider for the open project, fill in its
+  options (forms generated from `ConfigField[]`), see availability and "Test connection". The song
+  mode and "keep untranscribed vocals" switches are on the song-detection page.
 
 ```
-┌────────────────────────────────────────────────┬──────────────┐
-│  Player (video, orig/dub audio toggle,         │  Inspector   │
-│  transport: ⏯ time  ⧗)                        │  (selected   │
-├────────────────────────────────────────────────┤   segment:   │
-│  PipelineBar: stage chips w/ status + Run      │   src text,  │
-├────────────────────────────────────────────────┤   editable   │
-│  Timeline (canvas): ruler ▸ waveform lane ▸    │   translation│
-│  one lane per speaker with segment blocks ▸    │   emotion,   │
-│  dub lane. Playhead, click-seek, wheel-zoom,   │   takes,     │
-│  drag-pan, segment click→select               │   ⟳ regen)   │
-└────────────────────────────────────────────────┴──────────────┘
+┌───────────────────────────────────────────────────────────────────────┐
+│ TopBar: project name · Run · Export dub · Glossary · Settings · theme │
+│ PipelineStepper: one chip per stage (status, details, failures)       │
+├─────────────────┬──────────────────────────────┬──────────────────────┤
+│ Script          │ Player                       │ Line inspector       │
+│ TranscriptList, │ video, original / dub audio, │ texts, speaker,      │
+│ SubtitleImport  │ playback rate                │ delivery, song       │
+│                 │                              │ toggle, takes, regen │
+├─────────────────┴──────────────────────────────┴──────────────────────┤
+│ Timeline (canvas): ruler ▸ original waveform ▸ one lane per speaker   │
+│ ▸ dub waveform. Click to seek, drag a segment edge to retime, wheel   │
+│ to pan, Ctrl/Cmd + wheel to zoom                                      │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
-- The store owns: `playhead` (written each rAF by Player), `seekRequest {t, nonce}` (Player
-  consumes), `playing`, `audioTrack: original|dub`, `zoom` (px/s, 2–500), `scrollX` (seconds at
-  left edge), `selection`, plus data + actions.
-- Dub preview: a hidden `<audio src=dub_mix.wav>` kept in sync with the muted video element.
-- Keyboard: Space play/pause, ←/→ ±1 s (Shift ±5 s), ↑/↓ prev/next segment, +/- zoom, `1`/`2`
-  audio track.
-- Design: dark-first minimal. Tokens in `theme.css` — bg `#0d0f13`, panels `#14171d`, 1px borders
-  `#232833`, text `#e8eaf0`/`#8b93a7`, accent `#e8604c`, 8-hue speaker palette. Inter/system font,
-  tabular numerals for timecodes. No gradients, everything keyboard-reachable, 150 ms ease-out.
+- `editor/RunView.tsx` replaces the workspace during a multi-stage run and shows live progress.
+  `editor/PipelineBar.tsx` holds the stepper, failure banners and Run controls;
+  `components/StageFailure.tsx` turns raw stage errors into readable messages.
+- The store holds the data (`projects`, `project`, `providers`, `jobs`, `waveforms`), the editor
+  state (`selection`, `playhead`, `playing`, `audioTrack`, `zoom` in px/s clamped to 2–500,
+  `scrollX`, `seekRequest`), toasts and the theme.
+- Opening a project subscribes to its event stream. Events sent while disconnected are lost, so
+  every (re)connect re-fetches the project and waveforms.
+- The Player writes `playhead` continuously and consumes `seekRequest`. For the dub it plays
+  `audio/dub_mix.m4a` in an `<audio>` element kept in sync with the muted video, and shows
+  `render/lipsync.mp4` once lip sync is done.
+- Keyboard (`editor/useKeyboard.ts`): Space play/pause, ←/→ ±1 s (Shift ±5 s), ↑/↓ previous/next
+  segment, `+`/`-` zoom, `1`/`2` original/dub audio, Esc clears the selection. Shortcuts are
+  ignored while typing in a field.
+
+**Design.** Tokens live in `web/src/theme.css` ("Neon Dusk": indigo backgrounds with pink, cyan
+and orange accents). Dark is the default; light applies through `data-theme="light"` on `<html>`,
+toggled in the top bar and remembered in `localStorage`. Fonts are Geist, Geist Mono (timecodes)
+and Instrument Serif (headings). Speaker colours come from the theme palette (`--spk-1` …
+`--spk-8`) by cast order, not from `Speaker.color`. Animations are off under
+`prefers-reduced-motion`.
 
 ## Conventions
 
-- Python: ruff-clean, type-hinted, pydantic v2, `pathlib`, async route handlers; blocking/CPU
-  work in `asyncio.to_thread` or subprocesses. No global mutable state outside the
-  `jobs.py`/`store.py` singletons.
-- All media paths are stored **relative to the project dir**; only `store.py` knows absolute paths.
-- ffmpeg is invoked with `-y -hide_banner -loglevel error` via `media/ffmpeg.py` only.
-- TS: strict mode, no `any` unless quarantined, named exports, function components + hooks.
-- Tests: `server/tests/` (pytest + httpx `ASGITransport`; mock providers make the full pipeline
-  runnable with no ML deps), `web/src/**/*.test.*` (Vitest/jsdom), `web/e2e/` (Playwright).
+- **Keep the contracts in sync.** `models.py` and `types.ts` change together; all API calls go
+  through `web/src/api/client.ts`.
+- **Media paths are relative to the project directory.** Only `server/app/store.py` resolves
+  absolute paths (and rejects path traversal), so a data directory can be moved or mounted
+  elsewhere.
+- **ffmpeg goes through `server/app/media/ffmpeg.py`**, which always passes
+  `-y -hide_banner -loglevel error` and raises with the tail of stderr on failure. Add a helper
+  there instead of shelling out elsewhere. (Two existing call sites run ffmpeg themselves:
+  `media/waveform.py` and `providers/asr/mock.py`.)
+- **No global mutable state** outside the `jobs.py` and `store.py` singletons.
+- **Never block the event loop.** Route handlers are async; blocking or CPU-heavy work goes to
+  `asyncio.to_thread` or a subprocess.
+- **Python:** type hints, pydantic v2, `pathlib`, ruff-clean, line length 100. No formatter is
+  configured, so do not reformat whole files.
+- **TypeScript:** strict mode, no `any`, named exports, function components and hooks, no
+  semicolons, single quotes.
+- **Time display:** `formatTime` in `web/src/types.ts` works in integer milliseconds to avoid
+  floating-point display errors. Keep it that way.
+- **Tests:** `server/tests/` (pytest; `conftest.py` points the data and config directories at a
+  temp location before `app` is imported), `web/src/**/*.test.*` (Vitest + jsdom) and `web/e2e/`
+  (Playwright, which starts its own backend and Vite). Run `make lint` and `make test` before
+  calling a change done, and `make e2e` when `web/` changed.

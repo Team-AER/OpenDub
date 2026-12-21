@@ -1,13 +1,45 @@
 # OpenDub local model benchmarking runbook
 
-Use this document as the task instructions for an OpenCode agent. Implemented commands are in
-`server/bench/suite/`; the editable model and dataset manifest is
-`data/benchmarks/suite.yaml`. Work from `~/projects/OpenDub` unless the checkout is elsewhere.
+Use this document as the task instructions for an OpenCode agent. It is also a step-by-step guide
+for a person running the same benchmarks by hand. Work from `~/projects/OpenDub` unless
+the checkout is elsewhere.
 
 Your objective is to produce reproducible category results for every eligible local candidate,
 plus a coverage ledger for candidates that cannot run. Your own OpenCode reasoning model may be
 hosted. **Models under evaluation and model-based evaluators must run locally or on an explicitly
 identified self-hosted machine. Never substitute a hosted inference API.**
+
+## How the pieces fit
+
+OpenDub has two benchmark tools. Both live in `server/bench/` and both run from `server/` with the
+project's own Python, `server/.venv/bin/python`.
+
+| Tool | Command | What it measures | Configured in |
+|---|---|---|---|
+| Model suite (this runbook) | `python -m bench suite ...` | One model at a time on one task (ASR, translation, TTS, ...), against prepared datasets with reference answers | `data/benchmarks/suite.yaml` |
+| Pipeline harness | `python -m bench run`, `report`, `compare`, `separate` (`make bench` runs `bench run`) | The whole dubbing pipeline, or separators only, on the video cases in `data/benchmarks/<case>/` | `data/benchmarks/cases.yaml` |
+
+`python -m bench --help` lists only the pipeline harness commands. The suite has its own help:
+`python -m bench suite --help`. Its code is in `server/bench/suite/`.
+
+Words used throughout this runbook:
+
+- **Manifest**: the YAML file that lists every category, model and dataset. The committed one is
+  `data/benchmarks/suite.yaml`. You work on a private copy (section 2).
+- **Category**: a group of models that are compared with each other, such as `asr` or `tts`. Each
+  category has one **task**, which fixes the input and output format, and a list of
+  **primary metrics**, the headline numbers a result needs before it counts as complete.
+- **Adapter**: the piece of code that loads a model and runs it. Section 5 lists them.
+- **Tier**: how much of each dataset a run uses: `smoke` (up to 10 examples), `pilot` (up to 200)
+  or `full` (everything).
+- **Run directory**: the folder given to `--out`. Every plan, prediction, log and score for one
+  run is kept there.
+- **Coverage ledger**: the list of every model and what happened to it, including the ones that
+  could not run and why.
+
+The suite runs on the host, not in the Docker Compose stack: the `server` image contains
+`server/app` but not `server/bench`. Model weights that exist only inside the `opendub_*` Docker
+volumes are therefore not visible to it. Download or copy what you need to a host path first.
 
 ## What is implemented
 
@@ -32,9 +64,13 @@ successful benchmarks, or results from a different model.
 
 ## 1. Preserve the workspace and check the machine
 
-Read `CLAUDE.md`, this document, the model shortlist, and any applicable `AGENTS.md`. Preserve all
-existing changes. Do not reset files, commit unrelated work, or edit application settings to run
-benchmarks. The suite workers use private application configuration and project directories.
+Read `CLAUDE.md`, this document, the model shortlist (`data/benchmarks/model-shortlist.md`), and
+an `AGENTS.md` if the checkout has one. Preserve all existing changes. Do not reset files, commit
+unrelated work, or edit application settings to run benchmarks. You do not need to: each suite
+worker gets its own private settings and project directories inside the run directory, and
+`OPENDUB_*` environment variables are not passed on to it.
+
+First check that the checkout is healthy and see how much memory is free:
 
 ```bash
 cd ~/projects/OpenDub
@@ -47,15 +83,27 @@ cd server
 nvidia-smi
 ```
 
-This machine is described in the shortlist as a GB10 APU with unified CPU/GPU memory. Treat
-`MemAvailable` as the main capacity signal; `nvidia-smi` may report unsupported memory values.
-Use `--min-available-gib 25` for real runs. The runner monitors the worker process group and
-available host memory; it terminates only its own worker group on low memory or timeout. The
-sampling guard reduces risk but cannot guarantee protection against an instantaneous allocation.
-Do not kill unrelated processes or run simultaneous GPU benchmark jobs. Unload models owned by
-this benchmark before starting another large model, including models served by Ollama.
+Every later command in this runbook is run from `server/`.
 
-If dependencies are missing, install the benchmark extras using the repository lock:
+This machine is described in the shortlist as a GB10 APU with unified CPU/GPU memory: the CPU and
+the GPU draw from one pool. Treat `MemAvailable` as the main capacity signal; `nvidia-smi` may
+report unsupported memory values. Use `--min-available-gib 25` for real runs (the default is 15).
+The runner monitors the worker process group and available host memory; it terminates only its
+own worker group on low memory or timeout. The sampling guard reduces risk but cannot guarantee
+protection against an instantaneous allocation. Do not kill unrelated processes or run
+simultaneous GPU benchmark jobs. Unload models owned by this benchmark before starting another
+large model, including models served by Ollama.
+
+If the OpenDub Docker Compose stack is running on the same machine, its models use the same
+memory pool. Its Ollama service unloads a model after `OLLAMA_KEEP_ALIVE` (5 minutes by default),
+and its IndexTTS worker holds about 8 GB from its first take until `docker compose stop indextts`.
+Those services belong to the application, not to this benchmark: ask the owner before stopping
+them. The suite also cannot use them as model servers, because Compose does not publish the
+Ollama or IndexTTS ports to the host.
+
+If dependencies are missing, install the benchmark extras from the repository lock. `bench` holds
+the metric libraries, `bench-data` adds Hugging Face dataset export (`prepare hf-asr`), and `dev`
+adds pytest and ruff:
 
 ```bash
 uv sync --locked --inexact --python 3.12 --extra dev --extra bench --extra bench-data
@@ -69,21 +117,58 @@ upstream packages that conflict with the application. Never install every resear
 
 ## 2. Create the working manifest and inventory
 
-Run the following from `server/`. Reuse an existing working manifest rather than overwriting it.
+Run the following from `server/`.
 
-```bash
-test -e ../data/benchmarks/suite.local.yaml || cp ../data/benchmarks/suite.yaml ../data/benchmarks/suite.local.yaml
-mkdir -p ../data/benchmark-runs
-.venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml inventory --json > ../data/benchmark-runs/inventory.json
-```
+1. Make a private working copy of the manifest, and a folder for run outputs. You edit the copy,
+   not the committed `suite.yaml`: `register` rewrites the whole manifest file, and your local
+   model paths do not belong in git. Reuse an existing working manifest rather than overwriting
+   it.
 
-To regenerate a catalog after providers or the research shortlist change, use a **new** filename:
+   ```bash
+   test -e ../data/benchmarks/suite.local.yaml || cp ../data/benchmarks/suite.yaml ../data/benchmarks/suite.local.yaml
+   mkdir -p ../data/benchmark-runs
+   ```
+
+2. Save an inventory. It lists every model with a readiness status and loads no weights.
+
+   ```bash
+   .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml inventory --json > ../data/benchmark-runs/inventory.json
+   ```
+
+   Leave out `--json` for a plain table. `--manifest` always goes before the subcommand. Without
+   it, the suite reads the committed `data/benchmarks/suite.yaml`.
+
+The inventory, `validate` and `run` use these statuses:
+
+| Status | Meaning |
+|---|---|
+| `ready` | Configured. The worker checks weights and runtime when it runs. |
+| `unconfigured` | Something is still missing in the manifest: an empty `command`, a recipe without `predict`, a blank translation model name, an unknown provider ID, or (with `--strict`) an unpinned revision. |
+| `unavailable` | The configuration is complete but cannot run here: a missing package, checkpoint or interpreter. |
+| `excluded_hosted` | A hosted model, or an option that points at a host other than loopback or `self_hosted_hosts`. Never executed. |
+| `missing_data` | No dataset is registered for the category, or the dataset could not be read. |
+| `unsupported_language` | None of the selected examples is in a language the model declares. |
+| `memory_guard`, `timeout` | The runner stopped or skipped the job to protect the machine. |
+| `ok`, `failed` | The job ran. `failed` includes a worker that skipped or failed any example. |
+
+To regenerate a catalog after providers or the research shortlist change, use a **new** filename
+(`init` refuses to overwrite an existing file):
 
 ```bash
 .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.next.yaml init
 ```
 
-Merge any newly discovered entries into the working manifest without losing pinned configurations.
+`init` writes the shortlist candidates plus one entry for every provider registered in the
+application. Merge any newly discovered entries into the working manifest without losing pinned
+configurations.
+
+> Status, Nov 2026: the committed `suite.yaml` is older than six local providers. `init` now also
+> emits `provider-diarization.ecapa_cluster`, `provider-lipsync.xdub`,
+> `provider-separation.bandit_v2`, `provider-translation.gemma4`, `provider-tts.chatterbox` and
+> `provider-tts.indextts`. Regenerate and merge before a coverage run. The committed file already
+> points its `tts.indextts-2.5` entry at the `tts.indextts` provider, so do not add a second
+> IndexTTS entry.
+
 The shortlist is `data/benchmarks/model-shortlist.md`. Expand checkpoint and quantization variants
 into separate IDs. Keep hosted entries excluded; do not change their runtime to make them runnable.
 Do not remove failed or unconfigured candidates merely to improve coverage statistics.
@@ -93,8 +178,10 @@ For each local model, resolve these fields before the full run:
 | Field | Required action |
 |---|---|
 | `id`, `category` | Keep a stable unique ID and the correct category. |
-| `adapter` | Choose a built-in adapter, `recipe`, or `command`. |
-| `revision` | Record the actual immutable checkpoint revision, local weight SHA-256, or server model digest. `main`, `latest`, and `unresolved` fail strict readiness. |
+| `adapter` | Choose a built-in adapter, `recipe`, or `command` (section 5). |
+| `provider` | For `adapter: provider` only: the OpenDub provider ID, such as `tts.f5_tts`. |
+| `runtime` | `local` or `hosted`. Hosted entries stay in the ledger and are never executed. |
+| `revision` | Record the actual immutable checkpoint revision, local weight SHA-256, or server model digest. `main`, `latest`, and `unresolved` fail strict readiness (`--strict`); entries marked `baseline: true` are exempt. |
 | `options` | Pin model path/name, precision, device, prompts, decoding settings, and any auxiliary models. |
 | `python` | For built-in/recipe adapters, optionally set the absolute Python path of an isolated environment. |
 | `command`, `cwd` | For command workers, specify argv and an absolute working directory. |
@@ -108,31 +195,55 @@ installed server model. HF/Qwen loaders can also receive revision-aware loading 
 
 Tokens belong in environment variables. Use complete-value placeholders such as
 `hf_token: '${HF_TOKEN}'`; do not put literal secrets in manifests, commands, notes, or logs.
-Benchmarks do not inherit provider choices or options from `configs/settings.yaml`.
+The placeholder must be the whole value: `${HF_TOKEN}` is expanded, `Bearer ${HF_TOKEN}` is not.
+Benchmarks do not inherit provider choices or options from `configs/settings.yaml`, or from
+`OPENDUB_*` environment variables. Every option a model needs must be written in its manifest
+entry.
 
-Local HTTP endpoints default to loopback. For a separate machine you own, add its exact hostname
-to `self_hosted_hosts`. This is an explicit declaration of self-hosting, not an invitation to add
-commercial inference hosts. Native URL checks do not sandbox arbitrary upstream Python code.
+Model servers must listen on loopback (`127.0.0.1` or `localhost`): any option whose name ends in
+`url` or `endpoint` is checked, and it must be an `http://` or `https://` address. For a separate
+machine you own, add its exact hostname to `self_hosted_hosts`. This is an explicit declaration of
+self-hosting, not an invitation to add commercial inference hosts. Native URL checks do not
+sandbox arbitrary upstream Python code.
 Inspect external commands/recipes and prefetch assets; use an offline environment where possible.
 
 ## 3. Verify the harness without loading a model
 
-```bash
-.venv/bin/python -m pytest tests/test_bench_suite.py -q
-.venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml prepare demo \
-  --id plumbing-asr --category asr --revision fixture-v1 --license CC0 \
-  --source synthetic-plumbing-only --out ../data/benchmark-datasets/plumbing-asr
-.venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml register \
-  ../data/benchmark-datasets/plumbing-asr/dataset.json
-.venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml run \
-  --models baseline-empty-transcript --tier smoke --out ../data/benchmark-runs/plumbing \
-  --min-available-gib 25
-.venv/bin/python -m bench suite score ../data/benchmark-runs/plumbing
-.venv/bin/python -m bench suite report ../data/benchmark-runs/plumbing
-```
+This section proves that the commands work end to end before any real model is involved. It uses
+a one-second silent clip and a baseline "model" that returns an empty transcript.
 
-The silent fixture is for plumbing only. WER/CER are undefined on its empty reference, so the
-report correctly returns exit code 2 for missing headline metrics. Inspect `silence_insertions`.
+1. Run the suite's own tests.
+
+   ```bash
+   .venv/bin/python -m pytest tests/test_bench_suite.py -q
+   ```
+
+2. Create the synthetic dataset, then register it in the working manifest. `prepare` writes the
+   dataset files; `register` adds them to the manifest so that runs can find them.
+
+   ```bash
+   .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml prepare demo \
+     --id plumbing-asr --category asr --revision fixture-v1 --license CC0 \
+     --source synthetic-plumbing-only --out ../data/benchmark-datasets/plumbing-asr
+   .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml register \
+     ../data/benchmark-datasets/plumbing-asr/dataset.json
+   ```
+
+3. Run the baseline, score it, and write the report. These are always three separate commands:
+   `run` produces predictions, `score` compares them with the references, and `report`
+   summarizes the scores.
+
+   ```bash
+   .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml run \
+     --models baseline-empty-transcript --tier smoke --out ../data/benchmark-runs/plumbing \
+     --min-available-gib 25
+   .venv/bin/python -m bench suite score ../data/benchmark-runs/plumbing
+   .venv/bin/python -m bench suite report ../data/benchmark-runs/plumbing
+   ```
+
+The silent fixture is for plumbing only. WER (word error rate) and CER (character error rate)
+are undefined on its empty reference, so the report correctly returns exit code 2 for missing
+headline metrics. Inspect `silence_insertions`, the number of words a model invents on silence.
 Remove this synthetic dataset entry from the working manifest before scientific runs. Prepared
 datasets are immutable: reuse the registered directory or choose a new version rather than
 rerunning preparation into the same destination.
@@ -157,7 +268,26 @@ cannot handle Japanese. Do not rank unsupported-language failures as quality sco
 
 ### Import commands
 
-All importers write `examples.jsonl` and `dataset.json`; register each `dataset.json` afterward.
+Each `prepare FORMAT` command converts one downloaded dataset into the suite's own layout: a
+folder holding `examples.jsonl` (one example per line) and `dataset.json` (its ID, category,
+revision, split, license and source). It then prints the `register` command to run next. A
+dataset is not used until it is registered.
+
+| Format | Reads | Typical category |
+|---|---|---|
+| `librispeech` | An extracted LibriSpeech split (`--input`) | `asr` |
+| `hf-asr` | A Hugging Face audio dataset (`--repo`, `--config`, `--split`); needs the `bench-data` extra | `asr` |
+| `parallel` | Two aligned text files, one sentence per line (`--input` source, `--target` reference) | `translation` |
+| `musdb` | A MUSDB18-HQ folder of tracks (`--input`) | `separation` |
+| `rttm` | A folder of WAV files (`--input`) and one RTTM speaker-turn file (`--target`) | `diarization` |
+| `mixtures` | A folder of clean speech (`--input`) and one of backgrounds (`--target`), mixed at each `--snr` | `separation` |
+| `jsonl` | A JSONL file you wrote yourself in the portable format below (`--input`) | any |
+| `demo` | Nothing; writes the silent plumbing fixture from section 3 | `asr` |
+
+Every format needs `--id`, `--category`, `--revision`, `--license`, `--source` and `--out`.
+`--split` defaults to `test`. Give `--source-lang` and `--target-lang` where the examples below
+show them; left out, the language is recorded as `und` (undetermined).
+
 Paths supplied below under `/datasets` are examples: replace them with the actual downloaded
 locations. Supply the real release/revision/checksum and license rather than copying placeholders.
 
@@ -171,7 +301,8 @@ LibriSpeech, after extracting the official `test-clean` or `test-other` archive:
   --out ../data/benchmark-datasets/librispeech-test-clean
 ```
 
-FLEURS exports use the pinned Hub revision and do not execute remote dataset scripts:
+FLEURS exports use the pinned Hub revision and do not execute remote dataset scripts. `--revision`
+must be an immutable commit, not `main` or `latest`:
 
 ```bash
 .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml prepare hf-asr \
@@ -217,9 +348,11 @@ Separation and diarization:
 ```
 
 The MUSDB importer expects uncompressed `track/mixture.wav` and `track/vocals.wav`. The RTTM
-importer expects `<recording-id>.wav`. Use official AMI test recordings, the same microphone
+importer expects one `<recording-id>.wav` in the `--input` folder for every recording named in
+the RTTM file. Use official AMI test recordings, the same microphone
 condition for every model, and a pinned conversion of the manual annotations to RTTM. For scored
-regions narrower than an entire recording, add `references.uem` intervals in the JSONL.
+regions narrower than an entire recording, add `references.uem` intervals in the JSONL (UEM is
+the list of time ranges that count toward the score).
 
 Controlled speech separation mixtures:
 
@@ -264,16 +397,18 @@ Import a JSONL prepared with the appropriate schema:
   ../data/benchmark-datasets/opendub-tts-en/dataset.json
 ```
 
-The following contracts cover every catalog category through its `task`:
+The following contracts cover every catalog category through its `task`. "Inputs" are what the
+model receives, "References" are the correct answers that only the scorer sees, and "Worker
+prediction" is what the model must return:
 
 | Task | Inputs | References | Worker prediction | Main metrics |
 |---|---|---|---|---|
 | `asr` | `audio`, optional `duration` | `text` | `text`, optional `words` | corpus WER/CER; silence insertions |
-| `translation` | `text`, optional `duration`, context | `text` | `text` | corpus chrF++, BLEU; optional COMET |
+| `translation` | `text`, optional `duration`, `context_before`, `context_after`, `emotion`, `speaker_name` | `text` | `text` | corpus chrF++, BLEU; optional COMET |
 | `text` | `text` | `text` in the same alphabet | `text` | WER/CER, usable for G2P |
-| `tts` | `text`, references/prompts, optional `target_duration` | optional clean `audio` | `audio` | degeneracy, clipping, timing; local ASR/ECAPA |
-| `separation`, `enhancement` | `audio` | clean `audio`, optional `background` | `audio`, optional `background` | SI-SDR, SI-SDR improvement |
-| `diarization` | `audio`, `duration` | `segments`, optional `uem` | `segments` | DER/JER with overlap and zero collar |
+| `tts` | `text`; optional `speaker_reference`, `segment_reference`, `segment_reference_text`, `reference_text`, `emotion`, `target_duration` | optional clean `audio` | `audio` | degeneracy, clipping, timing; local ASR/ECAPA |
+| `separation`, `enhancement` | `audio` | clean `audio`, optional `background`. Separation sets may give `dialogue` in place of `audio`, plus `singing`, `overlap` and `speech` | `audio`, optional `background` | SI-SDR, SI-SDR improvement; `overlap_*` dialogue scores when those references exist |
+| `diarization` | `audio`, optional `duration` | `segments`, optional `uem` | `segments` | DER/JER with overlap and zero collar |
 | `detection` | `audio`, `duration`; provider songs also needs `background` and optional `segments` | `spans` | `spans` | duration precision/recall/F1, IoU, event F1 |
 | `alignment` | `audio`, `text` | `words` | `words` | boundary error, word coverage, boundary recall |
 | `classification` | task-specific audio/video/image/text | `label` | `label` | accuracy, macro F1 |
@@ -283,7 +418,20 @@ The following contracts cover every catalog category through its `task`:
 | `boundary` | audio/video/text | numeric `boundaries` list | numeric `boundaries` list | one-to-one F1 at 0.1 tolerance |
 | `watermark` | `audio`, intended payload if needed | binary list `bits` | recovered binary list `bits` | bit error rate |
 | `lipsync`, `video` | `video`; lip sync also `audio` | task-specific annotations | `video` | independently configured local evaluator |
-| `pipeline` | `video` | task-specific annotations | produced internally by pipeline adapter | existing pipeline proxies plus independent evaluation |
+| `pipeline` | `video` | task-specific annotations | `metrics`, produced internally by the pipeline adapter | existing pipeline proxies plus independent evaluation |
+
+Notes on the table:
+
+- A separation set that gives only `dialogue` is accepted, but `si_sdr` and `si_sdri` are computed
+  only against a clean `audio` reference. Without one, the `separation` category stays incomplete.
+- Diarization `duration` is needed by the `baseline-single-speaker` entry and for the real-time
+  factor. The `rttm` importer fills it in.
+- The TTS input names are the ones the adapters read: OpenDub providers take `speaker_reference`,
+  `segment_reference` and `segment_reference_text`; the `qwen_tts` adapter takes
+  `speaker_reference` and `reference_text`.
+- Abbreviations: SI-SDR is scale-invariant signal-to-distortion ratio (dB, higher is better). DER
+  and JER are diarization and Jaccard error rates (lower is better). EER is equal error rate. chrF++
+  and BLEU are translation overlap scores (0–100, higher is better).
 
 Intervals use seconds: `{"start":0.2,"end":1.4}`. Speaker segments add `speaker`; words add `text`.
 For text segmentation, boundary positions may be integer token offsets; 0.1 tolerance then means
@@ -301,6 +449,33 @@ from generic audio or video proxies. Configure independent local evaluators usin
 otherwise the report marks the category incomplete.
 
 ## 5. Configure local execution
+
+Each model entry names one adapter. Pick the first row that fits:
+
+| `adapter` | Use it for | Main `options` |
+|---|---|---|
+| `provider` | A local provider that OpenDub already ships. Set `provider: KIND.SLUG`. Runs ASR, translation, TTS, separation, song detection, lip sync, and speaker labelling of supplied segments. | The provider's own settings fields |
+| `faster_whisper` | Whisper checkpoints through Faster-Whisper | `model`, `device`, `compute_type`, `vad`, `beam_size` |
+| `hf_asr` | Any Transformers speech-recognition pipeline | `model`, `device`, `load_kwargs`, `inference_kwargs` |
+| `whisperx` | WhisperX with word alignment | `model`, `device`, `compute_type`, `batch_size` |
+| `qwen_asr`, `qwen_aligner`, `qwen_tts` | Qwen3-ASR, Qwen3 forced alignment, Qwen3-TTS | `model`, `device`, `dtype`, `load_kwargs`; for TTS also `mode` (`clone` or `custom_voice`) and `speaker` |
+| `pyannote` | A pyannote pipeline scored on its full speaker-turn output | `model`, `hf_token`, `device`, `load_kwargs` |
+| `baseline` | Trivial reference points, such as an empty transcript or "one speaker" | none |
+| `pipeline` | The complete dubbing pipeline on a video (section 8) | `settings`, `song_mode`, `timeout` |
+| `recipe` | An upstream Python API, described in YAML with no wrapper script | `setup`, `predict`, `output` |
+| `command` | Anything else: your own worker script that follows the protocol below | none; set `command` and `cwd` |
+
+The packages behind `whisperx` and the `qwen_*` adapters are not declared in
+`server/pyproject.toml`. Give those entries their own environment through `python` (see "Isolated
+environments"). `pyannote` needs the opt-in `diarization` extra, or its own environment.
+
+To see which provider IDs exist and which are local, run this from `server/`:
+
+```bash
+.venv/bin/python -c "from app.providers.base import load_all, REGISTRY; load_all(); [print(k, v.meta.runtime) for k, v in sorted(REGISTRY.items())]"
+```
+
+Providers marked `cloud` are hosted and are never executed by the suite.
 
 ### Built-in adapters
 
@@ -329,10 +504,25 @@ Translation uses `translation.openai_compatible`, with an installed local model 
 URL. Blank model names are rejected to prevent accidentally benchmarking the provider's default
 under another candidate's label. Record the server model digest, template, quantization, and
 generation settings. If comparing translation-specific upstream prompts with OpenDub dubbing
-prompts, make those separate configurations.
+prompts, make those separate configurations. The catalog's translation entries point at
+`http://127.0.0.1:11434/v1`, so they need an OpenAI-compatible server (for example Ollama)
+listening on the host's loopback address.
+
+Some providers need extra care in a manifest:
+
+- `translation.gemma4` requires an explicit proxy URL. Only add a proxy to
+  `self_hosted_hosts` if you control the host and it runs inference locally.
+- `tts.indextts` cannot use its `endpoint` option here. The provider expects `host:port`, and the
+  suite accepts only `http://` or `https://` addresses in that field. Leave `endpoint` empty and
+  set `repo_dir`, `python_bin` and `model_dir` so that the provider starts its own local worker.
+- `separation.bandit_v2`, `separation.sam_audio`, `lipsync.wav2lip`, `lipsync.latentsync` and
+  `lipsync.xdub` run code from an external checkout. Set `repo_dir` and their checkpoint, model
+  directory or interpreter fields to host paths. The paths in `docker-compose.yml` (`/opt/...`,
+  `/models/...`) exist only inside the containers.
 
 The `pyannote` adapter scores complete speaker-turn output. The generic diarization provider
-adapter instead assigns labels to supplied input segments; its scores must not be presented as
+adapter instead assigns labels to supplied input segments (`inputs.segments`, each with `start`,
+`end` and `text`); its scores must not be presented as
 unconstrained full diarization. Never supply reference speaker turns as those input segments.
 
 ### Isolated environments
@@ -392,8 +582,10 @@ options:
 ```
 
 The above is a schema example, not a claimed API for every TTS model. Read the pinned upstream
-implementation before configuring it. The bridge also provides `project_rows` for converting
-upstream word/turn objects and `cosine` for speaker embeddings. Test each recipe on one development
+implementation before configuring it. Besides `write_audio`, `bench.suite.recipe` provides
+`project_rows` for converting upstream word/turn objects and `cosine` for speaker embeddings.
+`bench.suite.reference_tools` adds `atempo` (ffmpeg timing fit), `loudness` and
+`resample_reference_pool`. Test each recipe on one development
 example before a smoke run. Resolve runtime tokens through `${ENV_NAME}` placeholders.
 
 ### Command worker protocol
@@ -411,7 +603,9 @@ cwd: /absolute/path/to/upstream-repo
 ```
 
 Only whole argv tokens `{request}`, `{output}`, and `{workdir}` are substituted; no shell expansion
-occurs. The request JSON includes `version`, `model`, `task`, `seed`, `workdir`, and `examples`.
+occurs. `{request}` is the path of a JSON file to read and `{output}` is the path of the JSONL
+file to write. Without `cwd`, the command starts in `server/`. The request JSON includes
+`version`, `model`, `task`, `seed`, `workdir`, `self_hosted_hosts`, and `examples`.
 Each example includes ID, languages, group/tags, and inputs. No ground truth is passed.
 
 The worker must load exactly the configured checkpoint, seed the model, and write **one JSONL
@@ -430,7 +624,22 @@ failures. Store generated media under `{workdir}`. Keep environment/package lock
 ## 6. Configure independent local scoring
 
 Scoring is a separate monitored process, so the candidate model's process has already exited.
-Create a YAML scoring configuration using pinned local evaluator artifacts:
+Plain `score` computes only the reference metrics (WER, chrF++, SI-SDR, DER and so on). Scores
+that need a second model, called a judge or evaluator here, are configured in a YAML file:
+
+- `asr` and `speaker` judge TTS output: an ASR model transcribes each generated clip
+  (`round_trip_wer`, `round_trip_cer`) and a speaker encoder compares it with the speaker
+  reference (`speaker_similarity`). `comet` adds a COMET score to translation. These three run
+  only when `score` is given `--ml`.
+- `external` runs your own evaluator command for one category. It runs whenever it is configured,
+  with or without `--ml`.
+
+Pass the file with `--scoring-config`. Without that flag, `score` uses the `scoring:` block of the
+manifest that was frozen into the run (empty in the committed manifest). The judges in the example
+below need faster-whisper and speechbrain; the `bench-ml` extra installs both (that sync can
+replace a custom CUDA CTranslate2 wheel; see section 1). COMET (`unbabel-comet`) is in no extra.
+
+Create the scoring configuration using pinned local evaluator artifacts:
 
 ```yaml
 asr:
@@ -454,13 +663,18 @@ speaker:
 #   gpus: 0
 ```
 
+Save it outside git, for example as `data/benchmarks/scoring.local.yaml`, the path that section 7
+passes to `--scoring-config`.
+
 Use the same evaluator checkpoints for all models in a comparison. TTS output is transcribed in
 the target language. CER is the headline for Japanese and other scripts without whitespace word
 boundaries; the reported whitespace-tokenized WER is diagnostic only for those languages. The
 ASR judge's own mistakes limit interpretation. Human review is needed for naturalness, identity,
 and expressive delivery. Naturalness predictor scores are not human MOS.
 
-For lip sync and specialized metrics, configure `external.CATEGORY` with a local command:
+For lip sync and specialized metrics, configure `external.CATEGORY` with a local command, where
+`CATEGORY` is the category name from the manifest (`lipsync` below). `timeout` is in seconds per
+example and defaults to 600:
 
 ```yaml
 external:
@@ -475,13 +689,15 @@ external:
     format: syncnet
 ```
 
-This parser accepts official `Confidence`/`Min dist` or `LSE-C`/`LSE-D` labels, plus optional AV
+With `format: syncnet`, the suite reads the command's printed output. The parser accepts official
+`Confidence`/`Min dist` or `LSE-C`/`LSE-D` labels, plus optional AV
 offset frames. Point the command at a working evaluator including its required face detection
 and preprocessing. Confirm it degrades on deliberately shifted audio. Human-face SyncNet scores
 are not automatically valid for anime. Treat unsupported/no-face clips as unscored.
 
-For `format: json`, use `{request}` and `{output}`. The request contains the example, references,
-and prediction; write a JSON metric map:
+For `format: json` (the default), use `{request}` and `{output}`. The request file contains the
+example, its references, and the prediction. Write a JSON metric map to the output file; `value`
+and `higher_is_better` are required for every metric:
 
 ```json
 {"visual_quality":{"value":3.7,"higher_is_better":true,"unit":"score","note":"Pinned independent evaluator, revision ..."}}
@@ -498,6 +714,15 @@ Do development tuning before freezing the full manifest. `smoke` selects up to 1
 dataset; `pilot` up to 200; `full` uses every prepared example. Selection is deterministic across
 languages/tags and independent of the candidate model. Unsupported languages are recorded.
 
+A matrix is every selected model paired with every dataset of its category. Models run one after
+another, each in its own process. `--timeout` is the limit in seconds for one such job, not for
+the whole run.
+
+**Step 1: validate, then smoke.** `validate` loads no model. It prints every job that is not ready
+and why, and exits with code 2 if there is one. `--strict` also rejects unpinned revisions and
+training or development splits. The smoke run then checks that each adapter produces usable
+output on a few examples.
+
 ```bash
 .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml validate \
   --categories asr translation separation tts diarization song_detection lipsync --strict
@@ -507,10 +732,16 @@ languages/tags and independent of the candidate model. Unsupported languages are
 .venv/bin/python -m bench suite report ../data/benchmark-runs/smoke-v1
 ```
 
+To preview a run without executing anything, add `--dry-run` to the `run` command. It prints the
+planned jobs and the run fingerprint.
+
 Investigate failures on development examples. Verify output media manually for a sample of each
 adapter: nonempty speech, correct requested language/text, no prompt leakage, full audio duration,
 usable stem semantics, correct speaker-turn timestamps, and lip-sync output with the supplied
 audio. Synthetic fixture scores must never enter quality leaderboards.
+
+**Step 2: pilot.** A larger sample, scored with the judges from section 6. `--bootstrap` is the
+number of resampling rounds used for the confidence intervals in the report.
 
 ```bash
 .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml run \
@@ -524,6 +755,8 @@ Use pilot timings to estimate full runtime. The planned number of jobs is model 
 dataset × repeat. Heavy candidates may need a separate manifest/run with a longer timeout and
 all benchmark-owned serving models unloaded. Choose fixed quality and reliability criteria before
 examining final test scores. Keep language/dataset-specific requirements in the run notes.
+
+**Step 3: full.** Every example, three repeats with different seeds, strict readiness.
 
 ```bash
 .venv/bin/python -m bench suite --manifest ../data/benchmarks/suite.local.yaml run \
@@ -573,10 +806,16 @@ workloads; null GPU memory is expected on unsupported unified-memory devices.
 
 For pipeline evaluation, register a `pipeline` JSONL dataset with source video, explicit source
 and target languages, and condition tags. Add `adapter: pipeline` configurations with
-`options.settings.defaults` and `options.settings.providers`, following
-`configs/providers.example.yaml`. These settings are written only inside that run's private
-worker directory. Set `options.song_mode: keep_original` for song preservation cases. The default
-`pipeline-mock` is a plumbing baseline only.
+`options.settings.defaults` (which provider handles each stage) and `options.settings.providers`
+(each provider's options), following the layout of `configs/providers.example.yaml`. Only local
+providers are accepted in `defaults`. These settings are written only inside that run's private
+worker directory, so the application's own `configs/settings.yaml` and projects are not touched.
+Set `options.song_mode: keep_original` for song preservation cases, and `options.timeout` (seconds
+per video, default 1800) for long sources. The default `pipeline-mock` is a plumbing baseline only.
+
+This differs from the pipeline harness (`python -m bench run <case>`, `make bench`), which uses
+the providers configured in the application's real settings and creates its `bench:<case>`
+projects in the real data directory.
 
 Run a fixed baseline, then substitute one shortlisted category winner at a time, then test the
 promising combinations. Use the same held-out videos. Add independent translation, timing, song
@@ -584,6 +823,10 @@ preservation, and human-quality evaluation; the legacy pipeline metrics alone do
 end-to-end quality. Keep external serving processes within the same memory budget.
 
 ## 9. Human review
+
+Some qualities cannot be measured automatically. `review` exports a blinded packet for human
+raters: copies of the generated media under neutral names, plus a `ratings.csv` form. The output
+folder must be new or empty.
 
 ```bash
 .venv/bin/python -m bench suite review ../data/benchmark-runs/full-v1 \
@@ -594,9 +837,13 @@ end-to-end quality. Keep external serving processes within the same memory budge
 media, reference media, and `ratings.csv`. Keep `private-key.json` from raters. The CSV rows are
 randomized, artifact filenames are blinded, and the source/speaker-reference media are included
 when available. Use qualified bilingual listeners for adequacy and suitable listeners for voice
-identity and timing. Scores are 1–5; leave inapplicable dimensions blank and document the rubric.
+identity and timing. The form has four rating columns: `adequacy`, `naturalness`,
+`speaker_similarity` and `synchronization`. Scores are 1–5; leave inapplicable dimensions blank
+and document the rubric.
 
-After collecting ratings from at least three distinct people per applicable sample/dimension:
+After collecting ratings from at least three distinct people per applicable sample/dimension,
+score the completed form. The command reads `ratings.csv` and `private-key.json` from the review
+folder and writes `human-scores.json` there:
 
 ```bash
 .venv/bin/python -m bench suite ratings ../data/benchmark-runs/full-v1-review --min-raters 3
@@ -613,7 +860,8 @@ Keep the following under the run directory:
 - `environment.json`: Python/packages, hardware, repository revision and dirty-state record.
 - `index.json`: every scheduled job and its outcome, including exclusions and blockers.
 - `jobs/*/request.json`, `predictions.jsonl`, `worker.log`, `result.json`, generated artifacts.
-- `scores.json`, `summary.json`, `summary.csv`, `report.md`, and paired comparison JSON files.
+- `scores.json` and `scoring.log` (written by `score`); `summary.json`, `summary.csv` and
+  `report.md` (written by `report`); `comparison-*.json` (one per `compare` call).
 - Scoring configuration, upstream environment locks, exact downloaded checkpoint identities,
   dataset license/provenance records, human-review forms/results, and representative failures.
 

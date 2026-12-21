@@ -50,6 +50,7 @@ from ..providers.base import (
 from . import audio as audio_utils
 from . import glossary as glossary_utils
 from . import prosody
+from .subtitle_mapping import apply_subtitles, skip_translation, validate_subtitle_duration
 
 StageRunner = Callable[[Project, Job, ProgressFn], Awaitable[str]]
 
@@ -83,6 +84,8 @@ class StageSkipped(Exception):
 def resolve_provider(project: Project, kind: ProviderKind) -> Provider:
     """Instantiate the provider chosen for `kind`: stored settings (with env overrides) overlaid
     with the project's per-choice options. Raises StageError with the reason when unusable."""
+    if kind == "translation" and project.script_source == "english_srt":
+        raise StageError("English SRT mode skips translation; edit the English text directly")
     choice = project.pipeline.choice(kind)
     try:
         cls = get_provider_class(choice.provider_id)
@@ -178,6 +181,10 @@ async def run_ingest(project: Project, job: Job, progress: ProgressFn) -> str:
         raise StageError(f"'{project.source_filename}' has no audio track; nothing to dub")
     if info.duration <= 0:
         raise StageError(f"could not determine the duration of '{project.source_filename}'")
+    try:
+        validate_subtitle_duration(project)
+    except ValueError as exc:
+        raise StageError(str(exc)) from exc
 
     progress(0.05, "encoding playback video")
     await ffmpeg.make_playback(source, _out(project, "playback.mp4"))
@@ -223,6 +230,10 @@ async def run_separate(project: Project, job: Job, progress: ProgressFn) -> str:
 
 
 async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> str:
+    try:
+        validate_subtitle_duration(project)
+    except ValueError as exc:
+        raise StageError(str(exc)) from exc
     asr = _typed_provider(project, "asr", ASRProvider)
     vocals = _require(project, "audio/vocals.wav", "run separate first")
 
@@ -237,8 +248,10 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
         raise StageError(f"ASR ({asr.meta.id}) produced no usable segments")
 
     labels: list[str] = []
+    diarization_detail = "no dialogue to diarize"
     if cleaned:
         diarizer = _typed_provider(project, "diarization", DiarizationProvider)
+        diarization_detail = f"diarization: {diarizer.meta.id}"
         progress(0.55, f"diarizing with {diarizer.meta.id}")
         labels = await diarizer.diarize(vocals, cleaned, _sub(progress, 0.55, 0.75))
         if len(labels) != len(cleaned):
@@ -280,7 +293,11 @@ async def run_transcribe(project: Project, job: Job, progress: ProgressFn) -> st
         progress(0.75 + 0.25 * (i + 1) / len(speakers), f"reference for {speaker.name}")
 
     project.mark_downstream_dirty("transcribe")
-    return f"{len(segments)} segments, {len(speakers)} speaker(s)"
+    # Build speaker references from the original diarized ASR lines first. Imported
+    # cues may consolidate lines, but the references remain tied to the real speaker.
+    if project.script_source == "english_srt":
+        apply_subtitles(project, transcribed=True)
+    return f"{len(segments)} segments, {len(speakers)} speaker(s); {diarization_detail}"
 
 
 async def _build_speaker_reference(project: Project, speaker: Speaker, vocals: Path) -> None:
@@ -354,6 +371,8 @@ async def ensure_glossary(
     is never rebuilt here: clear it to get a fresh pass. A failed pass is reported through
     ``progress`` and translation goes on without a glossary - an inconsistent name is better than
     no dub. Returns whether the project now has entries."""
+    if project.script_source == "english_srt":
+        return False
     if project.glossary:
         return True
     ordered = sorted(
@@ -377,6 +396,9 @@ async def ensure_glossary(
 
 
 async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str:
+    if project.script_source == "english_srt":
+        skip_translation(project)
+        raise StageSkipped("English SRT script supplied; translation is skipped")
     # Kept song lines are never translated (their dirty flags are left as is: harmless while
     # kept, and un-keeping re-translates them automatically); they also stay out of the context
     # window so lyrics don't bleed into neighbouring dialogue.
@@ -394,12 +416,7 @@ async def run_translate(project: Project, job: Job, progress: ProgressFn) -> str
 
     # How each line was delivered (relative to its speaker) rides along as the `emotion` hint
     # unless the user typed one. Measured over every dubbed line, so the speaker norm is stable.
-    vocals = store.resolve(project, "audio/vocals.wav")
-    if vocals.exists() and any(not s.emotion_detected for s in targets):
-        progress(0.01, "reading delivery from the source audio")
-        hints = await prosody.detect_delivery(vocals, ordered)
-        for s in ordered:
-            s.emotion_detected = hints.get(s.id, "")
+    await detect_delivery(project, ordered, targets, progress)
 
     await ensure_glossary(project, provider, _sub(progress, 0.02, 0.1))
     requests = [_translation_request(project, ordered, pos, s) for s in targets]
@@ -436,6 +453,8 @@ async def translate_one(
     project: Project, provider: Provider, segment: Segment, progress: ProgressFn
 ) -> None:
     """Force-translate a single segment (per-segment regeneration)."""
+    if project.script_source == "english_srt":
+        raise StageError("English SRT mode skips translation; edit the English text directly")
     if not isinstance(provider, TranslationProvider):
         raise StageError(f"provider '{provider.meta.id}' is not a translation provider")
     if project.keeps_original(segment):
@@ -466,6 +485,60 @@ async def translate_one(
 
 
 # ---- synthesize ----------------------------------------------------------------------------
+
+
+async def detect_delivery(
+    project: Project, ordered: list[Segment], targets: list[Segment], progress: ProgressFn
+) -> None:
+    """Fill `emotion_detected` from the source audio when a target line has none yet. Called by
+    translate and synthesize, so subtitle-script projects (no translate stage) get hints too."""
+    vocals = store.resolve(project, "audio/vocals.wav")
+    if vocals.exists() and any(not s.emotion_detected for s in targets):
+        progress(0.01, "reading delivery from the source audio")
+        hints = await prosody.detect_delivery(vocals, ordered)
+        for s in ordered:
+            s.emotion_detected = hints.get(s.id, "")
+
+
+def require_english_text(project: Project, segments: list[Segment]) -> None:
+    """Subtitle-script mode only: refuse to synthesize while a dubbed line in `segments` has no
+    English text or no speaker, or any two dubbed lines of the project overlap."""
+    if project.script_source != "english_srt":
+        return
+    missing = [s for s in segments if not project.keeps_original(s)
+               and not s.translated_text.strip()]
+    if missing:
+        first = missing[0]
+        raise StageError(
+            f"Enter English text for {len(missing)} segment(s) before synthesis "
+            f"(first: {first.id}, {first.start:.3f}–{first.end:.3f}s). "
+            "Review the subtitle warnings and fill the blank English text in the editor."
+        )
+    unassigned = [s for s in segments if not project.keeps_original(s)
+                  and project.speaker(s.speaker_id) is None]
+    if unassigned:
+        first = unassigned[0]
+        if not project.speakers:
+            raise StageError(
+                "No source speakers were detected for the English script; "
+                "rerun Transcribe and check the diarization provider before synthesis. "
+                "Then assign a detected speaker to each unmatched English segment."
+            )
+        raise StageError(
+            f"Choose a speaker for {len(unassigned)} English segment(s) before synthesis "
+            f"(first: {first.id}, {first.start:.3f}–{first.end:.3f}s). "
+            "Review the subtitle warnings and assign the correct source speaker in the editor."
+        )
+    # Check the complete placement, including during a single-line regeneration:
+    # overlapping English slots would otherwise be serialized/truncated by mixing.
+    ordered = sorted((s for s in project.segments if not project.keeps_original(s)),
+                     key=lambda s: (s.start, s.end))
+    for left, right in zip(ordered, ordered[1:]):
+        if left.end > right.start + 0.001:
+            raise StageError(
+                f"English segments {left.id} and {right.id} overlap at {right.start:.3f}s; "
+                "adjust their start and end times in the editor before synthesis."
+            )
 
 
 def _next_take_number(seg_dir: Path) -> int:
@@ -506,13 +579,18 @@ def style_reference_span(project: Project, seg: Segment) -> tuple[float, float, 
             hi += 1
         else:
             break
-    text = " ".join(s.source_text.strip() for s in same[lo : hi + 1] if s.source_text.strip())
+    span = same[lo : hi + 1]
+    # A partial transcript does not describe the reference clip. Leave it unknown
+    # so providers can transcribe it, especially for an SRT cue the ASR missed.
+    text = (" ".join(s.source_text.strip() for s in span)
+            if all(s.source_text.strip() for s in span) else "")
     return same[lo].start, same[hi].end, text
 
 
 async def _synthesize_segment(
     project: Project, provider: TTSProvider, seg: Segment, vocals: Path, progress: ProgressFn
 ) -> Take:
+    require_english_text(project, [seg])
     if not seg.translated_text.strip():
         raise StageError("segment has no translated text; run translate first")
     if seg.duration <= _MIN_SLOT:
@@ -560,6 +638,7 @@ async def _synthesize_segment(
 
 
 async def run_synthesize(project: Project, job: Job, progress: ProgressFn) -> str:
+    require_english_text(project, project.segments)
     targets = [
         s
         for s in project.segments
@@ -570,6 +649,9 @@ async def run_synthesize(project: Project, job: Job, progress: ProgressFn) -> st
 
     provider = _typed_provider(project, "tts", TTSProvider)
     vocals = _require(project, "audio/vocals.wav", "run separate first")
+    ordered = sorted((s for s in project.segments if not project.keeps_original(s)),
+                     key=lambda s: (s.start, s.end))
+    await detect_delivery(project, ordered, targets, progress)
     total = len(targets)
     errors: list[str] = []
     done = 0
@@ -600,11 +682,15 @@ async def synthesize_one(
     project: Project, provider: Provider, segment: Segment, progress: ProgressFn
 ) -> Take:
     """Force-synthesize a single segment (per-segment regeneration)."""
+    require_english_text(project, [segment])
     if not isinstance(provider, TTSProvider):
         raise StageError(f"provider '{provider.meta.id}' is not a TTS provider")
     if project.keeps_original(segment):
         raise StageError("segment keeps its original audio (song); nothing to synthesize")
     vocals = _require(project, "audio/vocals.wav", "run separate first")
+    ordered = sorted((s for s in project.segments if not project.keeps_original(s)),
+                     key=lambda s: (s.start, s.end))
+    await detect_delivery(project, ordered, [segment], progress)
     return await _synthesize_segment(project, provider, segment, vocals, progress)
 
 
@@ -831,10 +917,10 @@ async def run_lipsync(project: Project, job: Job, progress: ProgressFn) -> str:
     out_video = _out(project, "render/lipsync.mp4")
 
     progress(0.0, f"lip-syncing with {provider.meta.id}")
-    await provider.sync(playback, dub_mix, out_video, _sub(progress, 0.0, 1.0))
+    summary = await provider.sync(playback, dub_mix, out_video, _sub(progress, 0.0, 1.0))
     if not out_video.exists():
         raise StageError(f"lipsync provider '{provider.meta.id}' produced no output file")
-    return f"lip-synced with {provider.meta.id}"
+    return summary or f"lip-synced with {provider.meta.id}"
 
 
 # ---- render --------------------------------------------------------------------------------

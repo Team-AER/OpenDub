@@ -1,11 +1,21 @@
-// Header pipeline controls: the stage stepper (click a stage to run just that one) and the
-// Run / running-status control.
+// Stage inspection is read-only; execution always requires the labelled Run action.
+import { useState } from 'react'
 import { api } from '../api/client'
 import { Button } from '../components/primitives'
 import { Icon } from '../components/Icon'
 import { useActiveJob, useProject, useStore } from '../state/store'
-import { STAGE_LABELS, STAGE_ORDER, keepsOriginal } from '../types'
-import type { StageKey, StageStatus } from '../types'
+import { STAGE_LABELS, STAGE_ORDER, needsDub } from '../types'
+import type { Project, StageKey, StageStatus } from '../types'
+import { LipSyncControls, RenderWithoutLipSync } from './LipSyncControls'
+import { isFaceDetectionFailure, StageFailure } from '../components/StageFailure'
+import { dubStatus } from './dubStatus'
+
+export function hasCurrentRender(project: Project) {
+  return project.stages.render?.status === 'done'
+    && dubStatus(project).complete
+    && !Object.entries(project.stages).some(([key, stage]) => !(key === 'translate' && project.script_source === 'english_srt') && ['dirty', 'queued', 'running', 'error'].includes(stage.status))
+    && !project.segments.some((segment) => needsDub(project, segment))
+}
 
 export function stageDot(status: StageStatus): { fill: string; ring: string; color: string; pulse?: boolean } {
   switch (status) {
@@ -20,55 +30,73 @@ export function stageDot(status: StageStatus): { fill: string; ring: string; col
 
 export function PipelineStepper() {
   const project = useProject()
+  const [inspected, setInspected] = useState<StageKey | null>(null)
+  if (!project) return null
+  return <div className="pipeline-strip">
+    <nav aria-label="Pipeline stages" className="pipeline-stages">
+      {STAGE_ORDER.map((key) => {
+        const off = key === 'translate' && project.script_source === 'english_srt'
+        const status = off ? 'skipped' : project.stages[key]?.status ?? 'pending'
+        const dot = stageDot(status)
+        return <button key={key} type="button" aria-expanded={inspected === key} aria-controls="pipeline-stage-detail" onClick={() => setInspected(inspected === key ? null : key)} title={`${STAGE_LABELS[key]}: ${off ? 'off — uploaded English SRT' : status} — inspect stage`}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', background: dot.fill, border: `1.5px solid ${dot.ring}`, animation: dot.pulse ? 'od-pulse 1000ms ease-in-out infinite' : undefined }} />
+          {STAGE_LABELS[key]}<span className="pipeline-status">{off ? 'off' : status}</span>
+        </button>
+      })}
+    </nav>
+    <LipSyncControls />
+    {inspected && <div id="pipeline-stage-detail" className="pipeline-detail">
+      <div><strong>{STAGE_LABELS[inspected]} · {inspected === 'translate' && project.script_source === 'english_srt' ? 'off' : project.stages[inspected]?.status ?? 'pending'}</strong>{project.stages[inspected]?.status === 'error' && !(inspected === 'translate' && project.script_source === 'english_srt')
+        ? <StageFailure stage={inspected} detail={project.stages[inspected]?.detail ?? ''} />
+        : <p>{inspected === 'translate' && project.script_source === 'english_srt' ? 'Translation is off. Uploaded English wording is preserved; edit English lines in the inspector.' : project.stages[inspected]?.detail || 'Run this stage using the current project settings.'}</p>}</div>
+      <StageRun stage={inspected} />
+      <Button variant="ghost" onClick={() => setInspected(null)}>Close details</Button>
+    </div>}
+  </div>
+}
+
+function StageRun({ stage }: { stage: StageKey }) {
+  const project = useProject()
+  const activeJob = useActiveJob()
   const toast = useStore((s) => s.toast)
+  const applyJob = useStore((s) => s.applyJob)
+  const [starting, setStarting] = useState(false)
   if (!project) return null
   const pid = project.id
-
-  async function runStage(key: StageKey) {
+  const off = stage === 'translate' && project.script_source === 'english_srt'
+  const needsMix = stage === 'lipsync' && project.stages.mix?.status !== 'done'
+  const previewTooLong = stage === 'lipsync' && project.pipeline.lipsync.provider_id === 'lipsync.xdub' && (project.media?.duration ?? 0) > 3
+  async function runStage() {
+    if (starting || activeJob || off || needsMix || previewTooLong) return
+    setStarting(true)
     try {
-      await api.runPipeline(pid, [key])
+      applyJob(await api.runPipeline(pid, stage === 'lipsync' ? ['lipsync', 'render'] : [stage]))
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : `Failed to run ${STAGE_LABELS[key]}`)
+      toast('error', e instanceof Error ? e.message : `Failed to run ${STAGE_LABELS[stage]}`)
+    } finally {
+      setStarting(false)
     }
   }
+  const status = project.stages[stage]?.status
+  return <Button disabled={off || starting || !!activeJob || !project.media || needsMix || previewTooLong}
+    title={needsMix ? 'Run Mix before lip sync.' : previewTooLong ? 'X-Dub preview requires a clip of up to 3 seconds.' : undefined}
+    onClick={() => void runStage()}>{off ? 'Translation off' : starting ? 'Starting…' : `${status === 'error' ? 'Retry' : status === 'done' ? 'Re-run' : 'Run'} ${STAGE_LABELS[stage]}${stage === 'lipsync' ? ' & render' : ''}`}</Button>
+}
 
-  return (
-    <nav
-      aria-label="Pipeline stages"
-      style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none' }}
-    >
-      <div style={{ flex: 1 }} />
-      {STAGE_ORDER.map((key, i) => {
-        const stage = project.stages?.[key]
-        const status: StageStatus = stage?.status ?? 'pending'
-        const dot = stageDot(status)
-        return (
-          <div key={key} style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
-            {i > 0 && <div style={{ width: 6, height: 1, background: 'var(--border-strong)' }} />}
-            <button
-              type="button"
-              onClick={() => void runStage(key)}
-              title={`${STAGE_LABELS[key]}: ${status}${stage?.detail ? ` — ${stage.detail}` : ''}\nClick to run this stage`}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 5, height: 32, padding: '0 4px',
-                border: 'none', borderRadius: 'var(--r-md)', background: 'transparent', cursor: 'pointer',
-                fontSize: 12, color: dot.color,
-                textDecoration: status === 'skipped' ? 'line-through' : 'none',
-              }}
-            >
-              <span style={{
-                width: 8, height: 8, borderRadius: '50%', background: dot.fill,
-                border: `1.5px solid ${dot.ring}`,
-                animation: dot.pulse ? 'od-pulse 1000ms ease-in-out infinite' : undefined,
-              }} />
-              {STAGE_LABELS[key]}
-            </button>
-          </div>
-        )
-      })}
-      <div style={{ flex: 1 }} />
-    </nav>
-  )
+export function PipelineFailures() {
+  const project = useProject()
+  const setView = useStore((s) => s.setView)
+  const setSettingsKind = useStore((s) => s.setSettingsKind)
+  if (!project) return null
+  const failed = STAGE_ORDER.filter((key) => !(key === 'translate' && project.script_source === 'english_srt') && project.stages[key]?.status === 'error')
+  if (!failed.length) return null
+  return <section className="pipeline-failures" aria-label="Pipeline failures">
+    {failed.map((key) => <div className="pipeline-failure" key={key}>
+      <div role="status"><strong>{STAGE_LABELS[key]} failed</strong><StageFailure stage={key} detail={project.stages[key]?.detail ?? ''} /></div>
+      <Button onClick={() => { if (key === 'lipsync') setSettingsKind('lipsync'); setView('settings') }}>Check settings</Button>
+      {isFaceDetectionFailure(key, project.stages[key]?.detail ?? '') ? <RenderWithoutLipSync /> : <StageRun stage={key} />}
+    </div>)}
+  </section>
 }
 
 export function RunControls() {
@@ -124,10 +152,10 @@ export function RunControls() {
 
   // kept song lines are skipped by translate/synthesize, so their dirty flags don't count
   const changed = project.segments.filter(
-    (s) => !keepsOriginal(project, s) && (s.translate_dirty || s.synth_dirty),
+    (s) => needsDub(project, s),
   ).length
   return (
-    <Button variant="primary" onClick={() => void runAll()} disabled={!project.media}>
+    <Button variant={hasCurrentRender(project) ? 'default' : 'primary'} onClick={() => void runAll()} disabled={!project.media}>
       <Icon name="play" size={12} />
       {changed > 0 ? `Run ${changed} changed ${changed === 1 ? 'line' : 'lines'}` : 'Run pipeline'}
     </Button>

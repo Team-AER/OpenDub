@@ -58,11 +58,11 @@ class HeuristicSongDetection(SongDetectionProvider):
     meta = ProviderMeta(
         id="song_detection.heuristic",
         kind="song_detection",
-        name="Heuristic (transcript + bed loudness)",
+        name="Heuristic (transcript + background loudness)",
         description=(
-            "Flags a line as sung when the transcript carries a music tag (♪, [music]) or when it "
-            "has a low character rate over a loud background bed. Zero dependencies, always "
-            "available; does not find sung passages outside the transcript."
+            "Marks a line as sung when its transcript has a music tag (♪, [music]) or when it "
+            "is slow speech over a loud background. No dependencies, always available; it "
+            "cannot find singing that was not transcribed."
         ),
         runtime="local",
         fields=[
@@ -89,7 +89,7 @@ class HeuristicSongDetection(SongDetectionProvider):
             ),
             ConfigField(
                 key="bed_lufs",
-                label="Min bed loudness (LUFS)",
+                label="Min background loudness (LUFS)",
                 type="number",
                 default=_BED_LUFS,
                 help="A candidate is confirmed only if the background under it is at least this loud.",

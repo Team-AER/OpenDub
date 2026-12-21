@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { Button, Field, Modal, ProgressBar, Select, TextInput } from './primitives'
 
@@ -58,6 +59,54 @@ describe('ProgressBar', () => {
 })
 
 describe('Modal', () => {
+  it('contains keyboard focus, makes the background inert, and restores the trigger after closing', async () => {
+    const user = userEvent.setup()
+    function Example() {
+      const [open, setOpen] = useState(false)
+      return <>
+        <button onClick={() => setOpen(true)}>Open deletion</button>
+        <button>Another project</button>
+        {open && <Modal title="Delete project" onClose={() => setOpen(false)}>
+          <Button autoFocus onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="danger">Delete</Button>
+        </Modal>}
+      </>
+    }
+    const { container } = render(<Example />)
+    const trigger = screen.getByRole('button', { name: 'Open deletion' })
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Delete project' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(container).toHaveAttribute('inert')
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.tab()
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveFocus()
+    await user.tab()
+    expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(container).not.toHaveAttribute('inert')
+    expect(trigger).toHaveFocus()
+  })
+
+  it('keeps input focus when the form rerenders', async () => {
+    const user = userEvent.setup()
+    function Example() {
+      const [value, setValue] = useState('')
+      return <Modal title="Edit name" onClose={() => {}}>
+        <Field label="Name"><TextInput value={value} onChange={setValue} /></Field>
+      </Modal>
+    }
+    render(<Example />)
+    const input = screen.getByRole('textbox', { name: 'Name' })
+    expect(input).toHaveFocus()
+    await user.type(input, 'A longer title')
+    expect(input).toHaveValue('A longer title')
+    expect(input).toHaveFocus()
+  })
+
   it('shows its title and closes on Escape', async () => {
     const onClose = vi.fn()
     render(<Modal title="Delete project" onClose={onClose}>body</Modal>)

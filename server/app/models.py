@@ -27,6 +27,7 @@ ProviderKind = Literal[
 # "keep_original": keep the source vocals in song spans and dub only the spoken lines.
 # Reserved for later: "sing" (dub the song too).
 SongMode = Literal["dub", "keep_original"]
+ScriptSource = Literal["translation", "english_srt"]
 SeparationTarget = Literal["vocals", "dialogue"]
 
 StageStatus = Literal["pending", "queued", "running", "done", "dirty", "error", "skipped"]
@@ -68,8 +69,8 @@ class Segment(BaseModel):
     source_text: str = ""
     translated_text: str = ""
     emotion: str = ""  # free-text style hint, e.g. "angry, shouting"
-    # Delivery read from the source audio ("loud, animated"; see pipeline/prosody.py), written
-    # only by the translate stage. A manual `emotion` wins — see `delivery()`.
+    # Delivery read from the source audio ("loud, animated"; see pipeline/prosody.py) before
+    # translation or synthesis. A manual `emotion` wins — see `delivery()`.
     emotion_detected: str = ""
     notes: str = ""
     takes: list[Take] = Field(default_factory=list)
@@ -112,8 +113,8 @@ class Speaker(BaseModel):
     reference_path: str | None = None  # speakers/<id>/reference.wav
 
 
-# NOTE: deliberately avoids the UI accent (#e8604c) so speaker colors never collide with the
-# selection highlight.
+# Stored on each new speaker. The web UI ignores it and colours speakers from its theme palette
+# (--spk-1 … --spk-8 in web/src/theme.css) by cast order.
 SPEAKER_PALETTE = [
     "#4c9be8", "#50c878", "#e8b84c", "#b47ce8",
     "#4ccfe8", "#e87cb0", "#a3e84c", "#e89a4c",
@@ -175,6 +176,13 @@ class GlossaryEntry(BaseModel):
     notes: str = ""
 
 
+class SubtitleCue(BaseModel):
+    index: int
+    start: float
+    end: float
+    text: str
+
+
 class Project(BaseModel):
     # Snapshot of the on-disk state when this instance was loaded with store.load(track=True)
     # (and refreshed on every store.save_merged). Lets job checkpoints re-apply user edits that
@@ -187,6 +195,13 @@ class Project(BaseModel):
     source_filename: str = ""
     source_lang: str = "ja"
     target_lang: str = "en"
+    script_source: ScriptSource = "translation"
+    subtitle_filename: str = ""
+    subtitle_cues: list[SubtitleCue] = Field(default_factory=list)
+    subtitle_warnings: list[str] = Field(default_factory=list)
+    # Original diarized ASR lines retained independently of consolidated English segments.
+    # Source fields only (no English or takes); replacement SRTs remap against these boundaries.
+    subtitle_source_segments: list[Segment] = Field(default_factory=list)
     media: MediaInfo | None = None
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     stages: dict[str, StageState] = Field(default_factory=dict)
@@ -226,9 +241,15 @@ class Project(BaseModel):
         return next((s for s in self.speakers if s.id == spid), None)
 
     def mark_downstream_dirty(self, after: StageKey) -> None:
-        """Mark every stage after `after` dirty (if it had completed)."""
+        """Mark every later stage that is `done` or `error` as dirty. In subtitle-script mode
+        translate is set to `skipped` instead."""
         for key in STAGE_ORDER[STAGE_ORDER.index(after) + 1 :]:
             st = self.stage(key)
+            if key == "translate" and self.script_source == "english_srt":
+                st.status = "skipped"
+                st.detail = "English script supplied by SRT subtitles"
+                st.updated_at = now()
+                continue
             if st.status in ("done", "error"):
                 st.status = "dirty"
                 st.updated_at = now()

@@ -24,10 +24,9 @@ class MockTTSProvider(TTSProvider):
         kind="tts",
         name="Beep voice (mock)",
         description=(
-            "Always-available placeholder. Uses espeak-ng for intelligible (robotic) English "
-            "speech if it is installed on the host; otherwise synthesizes a speech-shaped tone "
-            "sized to roughly match the expected duration, so the full pipeline can run without "
-            "any TTS model or API configured."
+            "Always-available placeholder, not a cloned voice. Speaks robotic English with "
+            "espeak-ng if it is installed; otherwise plays a tone about as long as the line. "
+            "Lets the full pipeline run without any TTS model or API configured."
         ),
         runtime="local",
         fields=[],

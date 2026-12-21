@@ -7,9 +7,10 @@ distance). Lines too short for a reliable embedding do not shape the clusters: t
 nearest cluster centroid afterwards, or take the label of the nearest labelled line when they
 cannot be embedded at all (silent or shorter than the encoder can handle).
 
-Average linkage leaves a long tail of tiny clusters — shouted, whispered or music-bled lines of
-the main voices that sit far from everything — so, like pyannote's pipeline, clusters with fewer
-than ``min_lines`` lines are dissolved and their lines re-assigned to the closest remaining voice.
+Average linkage can leave small clusters from changes in delivery. ``min_lines`` enables a
+conservative cleanup: a small cluster joins a well-supported voice only when all of its lines
+are within the voice-distance threshold of that voice's centroid. Distinct brief appearances
+are retained, including when no speaker has enough lines to be well supported.
 
 Optional dependencies (`diarization-local` extra: speechbrain, torch, torchaudio, soundfile,
 scipy); all imported lazily so the server boots without them.
@@ -42,9 +43,9 @@ class EcapaClusterDiarization(DiarizationProvider):
         kind="diarization",
         name="ECAPA clustering",
         description=(
-            "Local speaker diarization without a HuggingFace token: embeds each transcribed "
-            "line with speechbrain's ECAPA-TDNN speaker encoder and clusters the lines by "
-            "voice. Needs the diarization-local extra."
+            "Works out who speaks each line by grouping lines that sound like the same voice. "
+            "Runs locally with speechbrain's ECAPA-TDNN speaker model; no HuggingFace token. "
+            "Needs the diarization-local extra."
         ),
         runtime="local",
         fields=[
@@ -54,7 +55,7 @@ class EcapaClusterDiarization(DiarizationProvider):
                 type="number",
                 default=0.55,
                 help=(
-                    "Cosine distance (average linkage) above which two groups of lines count "
+                    "How different two groups of lines must sound (cosine distance) to count "
                     "as different voices. Lower = more speakers. Ignored when the speaker "
                     "count is fixed."
                 ),
@@ -68,14 +69,14 @@ class EcapaClusterDiarization(DiarizationProvider):
             ),
             ConfigField(
                 key="min_lines",
-                label="Minimum lines per voice",
+                label="Small-cluster size",
                 type="number",
                 default=4,
                 help=(
-                    "A voice needs at least this many lines to count as a speaker; smaller "
-                    "clusters (typically shouted or whispered lines) are merged into the "
-                    "closest voice. 0 keeps every cluster. Ignored when the speaker count is "
-                    "fixed."
+                    "A group with fewer lines than this joins a larger voice, but only when "
+                    "all its lines are within the threshold above of that voice. Clearly "
+                    "different brief voices are kept. 0 turns this off. Ignored when the "
+                    "speaker count is fixed."
                 ),
             ),
             ConfigField(
@@ -231,11 +232,11 @@ def assign_speaker_labels(
     """One label per line — 'S0', 'S1', ... numbered by first appearance.
 
     Lines at least `min_cluster_seconds` long that have an embedding define the clusters. Unless
-    the speaker count is fixed, clusters with fewer than `min_lines` lines are dissolved (if no
-    cluster is that big, the largest one survives). Every other line with an embedding — shorter
-    lines and the dissolved clusters' members — joins the nearest surviving centroid. Lines
-    without an embedding take the label of the nearest labelled line (by position, earlier on
-    a tie)."""
+    the speaker count is fixed, clusters with fewer than `min_lines` lines can join a supported
+    cluster only when every member is within `threshold` of its centroid. If there is no
+    supported cluster or no close match, the small cluster keeps its identity. Shorter lines
+    with an embedding join the nearest retained centroid. Lines without an embedding take the
+    label of the nearest labelled line (by position, earlier on a tie)."""
     import numpy as np
 
     n = len(embeddings)
@@ -255,15 +256,27 @@ def assign_speaker_labels(
         members: dict[int, list[int]] = {}
         for row, cid in enumerate(ids):
             members.setdefault(cid, []).append(row)
+        supported = sorted(cid for cid in members if len(members[cid]) >= min_lines)
+        if num_speakers <= 0 and min_lines > 1 and supported:
+            # Keep these centroids fixed during cleanup: a sequence of weak merges must
+            # not drag a voice toward unrelated speakers and absorb them in turn.
+            centers = _unit(np.stack([x[members[cid]].mean(axis=0) for cid in supported]))
+            for cid, rows in members.items():
+                if cid in supported:
+                    continue
+                distances = np.clip(1.0 - x[rows] @ centers.T, 0.0, 2.0)
+                close = np.flatnonzero(np.all(distances <= threshold, axis=0))
+                if close.size:
+                    nearest = int(close[np.argmin(distances[:, close].mean(axis=0))])
+                    for row in rows:
+                        ids[row] = supported[nearest]
+            members = {}
+            for row, cid in enumerate(ids):
+                members.setdefault(cid, []).append(row)
         kept = sorted(members)
-        if num_speakers <= 0 and min_lines > 0:
-            kept = [cid for cid in kept if len(members[cid]) >= min_lines]
-            if not kept:
-                kept = [max(members, key=lambda cid: (len(members[cid]), -cid))]
         centroids = _unit(np.stack([x[members[cid]].mean(axis=0) for cid in kept]))
         for row, i in enumerate(core):
-            if ids[row] in kept:
-                cluster_of[i] = ids[row]
+            cluster_of[i] = ids[row]
         for i, e in enumerate(embeddings):
             if e is None or i in cluster_of:
                 continue

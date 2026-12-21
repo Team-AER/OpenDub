@@ -1,8 +1,6 @@
 """OpenAI-compatible chat-completions translation provider.
 
-Works with any server implementing the ``/v1/chat/completions`` API: Ollama, vLLM, LM Studio,
-text-generation-webui, etc. Runs fully local/self-hosted (a base_url pointing at a cloud-hosted
-OpenAI-compatible endpoint is also possible, but the common case - and the default - is local).
+Works with any configured server implementing the ``/v1/chat/completions`` API.
 """
 from __future__ import annotations
 
@@ -21,19 +19,16 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
     meta = ProviderMeta(
         id="translation.openai_compatible",
         kind="translation",
-        name="OpenAI-compatible / Ollama",
-        description=(
-            "Talks to any OpenAI-compatible chat-completions server: Ollama, vLLM, LM Studio, "
-            "text-generation-webui, etc. Fully self-hosted/local."
-        ),
+        name="OpenAI-compatible",
+        description="Use a configured proxy or self-hosted chat-completions endpoint.",
         runtime="local",
         fields=[
             ConfigField(
                 key="base_url",
                 label="Base URL",
                 type="string",
-                default="http://localhost:11434/v1",
-                placeholder="http://localhost:11434/v1",
+                default="",
+                placeholder="https://proxy.example.com/v1",
                 help=(
                     "OpenAI-compatible API base URL. Ollama: http://localhost:11434/v1 - "
                     "vLLM/LM Studio: whatever host:port they serve on, with /v1 appended."
@@ -43,8 +38,8 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
                 key="model",
                 label="Model",
                 type="string",
-                default="qwen2.5:14b",
-                placeholder="qwen2.5:14b",
+                default="",
+                placeholder="mistral-5-nano",
                 help="Model name as known to the server (e.g. an Ollama tag).",
             ),
             ConfigField(
@@ -86,8 +81,10 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
     @contextlib.asynccontextmanager
     async def _completer(self) -> AsyncIterator[CompleteFn]:
         """An ``async complete(messages) -> str`` bound to this provider's server and model."""
-        base_url = str(self.opt("base_url", "http://localhost:11434/v1")).rstrip("/")
-        model = self.opt("model", "qwen2.5:14b")
+        base_url = str(self.opt("base_url", "")).rstrip("/")
+        model = self.opt("model")
+        if not base_url or not model:
+            raise RuntimeError("Configure a translation endpoint and model before translating")
         # opt_float (not `or 0.3`): an explicitly configured temperature of 0 must be honored.
         temperature = self.opt_float("temperature", 0.3)
         headers = _auth_headers(self.opt("api_key"))

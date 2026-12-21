@@ -54,7 +54,7 @@ class BanditV2SeparationProvider(SeparationProvider):
                 "evaluation; 2 or 4 run roughly 2x or 4x faster with fewer overlapping estimates."
             )),
             ConfigField(key="batch_size", label="Batch size", type="number", default=4, help=(
-                "Chunk positions per forward pass (each channel is a separate item). Batch 4 "
+                "Chunks processed at once, 1–64 (each channel counts separately). Batch 4 "
                 "peaked near 7.5 GiB of GPU memory on stereo audio."
             )),
         ],

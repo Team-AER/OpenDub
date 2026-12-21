@@ -36,7 +36,7 @@ class BenchCase:
     """One benchmark input: a source video plus whatever ground truth exists for it."""
 
     name: str
-    source: Path  # absolute path to source.mp4
+    source: Path  # absolute path to source.mp4 (or source.wav)
     source_lang: str = "auto"
     target_lang: str = "en"
     song_mode: str = "dub"  # Project.song_mode to PATCH before the run ("dub" | "keep_original")
@@ -64,7 +64,7 @@ class MetricContext:
     project: Project
     project_dir: Path  # absolute data/projects/<id>/
     case: BenchCase
-    # Per-stage timing + peak VRAM captured by the runner, keyed by StageKey.
+    # Per-stage wall time + peak memory captured by the runner, keyed by StageKey.
     stage_timing: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def path(self, rel: str) -> Path:

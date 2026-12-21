@@ -172,7 +172,7 @@ class TranslationProvider(Provider):
         glossary: Sequence[GlossaryEntry] = (),
     ) -> list[str]:
         """Return one translation per request, same order. Respect req.duration: translations are
-        spoken dubs and should fit the slot (roughly ≤ duration * 15 chars/sec for English).
+        spoken dubs and should fit the slot (roughly ≤ duration * 18 chars/sec for English).
         ``glossary`` holds the project's fixed renderings (see GlossaryEntry); use them verbatim."""
         ...
 
@@ -186,7 +186,11 @@ class TTSProvider(Provider):
 
 class LipSyncProvider(Provider):
     @abstractmethod
-    async def sync(self, video: Path, audio: Path, out_video: Path, progress: ProgressFn) -> None: ...
+    async def sync(
+        self, video: Path, audio: Path, out_video: Path, progress: ProgressFn
+    ) -> str | None:
+        """Write the video; optionally return a user-facing summary of partial processing."""
+        ...
 
 
 REGISTRY: dict[str, type[Provider]] = {}

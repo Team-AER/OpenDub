@@ -20,7 +20,16 @@ export const PROVIDER_KINDS: ProviderKind[] = [
   'separation', 'asr', 'diarization', 'song_detection', 'translation', 'tts', 'lipsync',
 ]
 
-// How sung passages are handled. 'dub' = treat them like dialogue (legacy);
+export type ScriptSource = 'translation' | 'english_srt'
+
+export interface SubtitleCue {
+  index: number
+  start: number
+  end: number
+  text: string
+}
+
+// How sung passages are handled. 'dub' = treat them like dialogue (the default);
 // 'keep_original' = keep the source vocals in song spans, dub only spoken lines.
 export type SongMode = 'dub' | 'keep_original'
 export type SeparationTarget = 'vocals' | 'dialogue'
@@ -119,6 +128,11 @@ export interface Project {
   source_filename: string
   source_lang: string
   target_lang: string
+  script_source: ScriptSource
+  subtitle_filename: string
+  subtitle_cues: SubtitleCue[]
+  subtitle_warnings: string[]
+  subtitle_source_segments: Segment[]
   media: MediaInfo | null
   pipeline: PipelineConfig
   stages: Partial<Record<StageKey, StageState>>
@@ -130,6 +144,15 @@ export interface Project {
   keep_untranscribed_vocals: boolean
   untranscribed_vocal_spans: [number, number][]
   glossary: GlossaryEntry[]
+}
+
+/** Imported English wording is never sent back through a translation provider. */
+export function needsTranslation(p: Project, s: Segment): boolean {
+  return p.script_source !== 'english_srt' && s.translate_dirty
+}
+
+export function needsDub(p: Project, s: Segment): boolean {
+  return !keepsOriginal(p, s) && (needsTranslation(p, s) || s.synth_dirty)
 }
 
 /** Manual override wins over detection. */

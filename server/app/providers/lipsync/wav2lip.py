@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import shutil
 from pathlib import Path
 
 from ..base import ConfigField, LipSyncProvider, ProgressFn, ProviderMeta, register
@@ -77,8 +78,8 @@ class Wav2LipProvider(LipSyncProvider):
         kind="lipsync",
         name="Wav2Lip",
         description=(
-            "Rudrabha/Wav2Lip mouth-sync, driven as a subprocess against a separately cloned repo "
-            "+ checkpoint (typically its own venv, given Wav2Lip's old pinned deps)."
+            "Lip sync for human faces (Rudrabha/Wav2Lip). Runs from its own code checkout, "
+            "checkpoint and Python environment."
         ),
         runtime="local",
         fields=[
@@ -86,7 +87,8 @@ class Wav2LipProvider(LipSyncProvider):
                 key="repo_dir",
                 label="Repo directory",
                 type="string",
-                help="Path to a cloned Wav2Lip repo (https://github.com/Rudrabha/Wav2Lip).",
+                help="Path to a cloned Wav2Lip repo (https://github.com/Rudrabha/Wav2Lip). It "
+                     "must also hold the face detector at face_detection/detection/sfd/s3fd.pth.",
             ),
             ConfigField(
                 key="checkpoint",
@@ -106,7 +108,7 @@ class Wav2LipProvider(LipSyncProvider):
                 label="Resize factor",
                 type="number",
                 default=1,
-                help="Downsample the input video by this factor before inference.",
+                help="Shrink the video by this whole-number factor first (1 = original size).",
             ),
             ConfigField(
                 key="nosmooth",
@@ -129,6 +131,10 @@ class Wav2LipProvider(LipSyncProvider):
             return False, f"inference.py not found in {repo_dir}"
         if not Path(checkpoint).exists():
             return False, f"checkpoint not found at {checkpoint}"
+        if not (Path(repo_dir) / "face_detection/detection/sfd/s3fd.pth").is_file():
+            return False, "Face detector s3fd.pth not in repo_dir/face_detection/detection/sfd"
+        if not shutil.which(str(self.opt("python_bin", "python3"))):
+            return False, "Python interpreter not found; configure python_bin"
         return True, "ready"
 
     async def sync(

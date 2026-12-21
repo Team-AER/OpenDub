@@ -3,7 +3,7 @@
 // redraws from a single requestAnimationFrame loop and stay at 60fps.
 
 import type { Project, Segment, Speaker, Waveform } from '../types'
-import { formatTime, keepsOriginal } from '../types'
+import { formatTime, keepsOriginal, needsDub } from '../types'
 
 // ---------------------------------------------------------------- layout ----
 
@@ -462,14 +462,14 @@ function drawSegments(
       continue
     }
     drawSegmentBlock(
-      rc, seg, colorById.get(seg.speaker_id) ?? rc.theme.textDim, start, end, lane, false, keepsOriginal(p, seg),
+      rc, seg, colorById.get(seg.speaker_id) ?? rc.theme.textDim, start, end, lane, false, keepsOriginal(p, seg), needsDub(p, seg),
     )
   }
   if (selected) {
     drawSegmentBlock(
       rc, selected.seg,
       colorById.get(selected.seg.speaker_id) ?? rc.theme.textDim,
-      selected.start, selected.end, selected.lane, true, keepsOriginal(p, selected.seg),
+      selected.start, selected.end, selected.lane, true, keepsOriginal(p, selected.seg), needsDub(p, selected.seg),
     )
   }
 }
@@ -483,12 +483,12 @@ function drawSegmentBlock(
   lane: SpeakerLane,
   selected: boolean,
   kept: boolean,
+  dirty: boolean,
 ): void {
   const { ctx, theme, dpr } = rc
   const x0 = (start - rc.scrollX) * rc.zoom
   const x1 = (end - rc.scrollX) * rc.zoom
   const hollow = seg.takes.length === 0
-  const dirty = !kept && (seg.translate_dirty || seg.synth_dirty)
   const bw = Math.max(2, x1 - x0)
   const by = lane.top + 3
   const bh = lane.height - 6
@@ -581,7 +581,7 @@ function drawEmptyHint(rc: RC, noDialogue: boolean): void {
   ctx.fillStyle = theme.textDim
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const text = noDialogue ? 'No spoken dialogue detected' : 'Run the pipeline to transcribe segments'
+  const text = noDialogue ? 'No spoken dialogue detected' : 'Run the pipeline to transcribe the lines'
   ctx.fillText(text, rc.w / 2, RULER_H + Math.max(24, (rc.h - RULER_H) / 2))
 }
 

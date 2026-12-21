@@ -55,9 +55,9 @@ class ElevenLabsProvider(TTSProvider):
         kind="tts",
         name="ElevenLabs",
         description=(
-            "Cloud instant voice cloning. Clones the speaker's identity from speaker_reference "
-            "(cached per speaker for reuse across takes). No dedicated emotion/style-reference "
-            "input — expressive delivery comes from the model's interpretation of the text itself."
+            "Cloud voice cloning (ElevenLabs). Clones each speaker once from the speaker's "
+            "reference clip and reuses that voice for later takes. It takes no delivery hint or "
+            "style clip, so expression comes from the text alone. Needs an API key."
         ),
         runtime="cloud",
         fields=[

@@ -1,0 +1,54 @@
+.settings-view { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.settings-layout { flex: 1; min-height: 0; display: flex; }
+.settings-sidebar { width: 320px; flex-shrink: 0; border-right: 1px solid var(--border-strong); padding: 36px 24px 24px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.settings-stage-list { display: flex; flex-direction: column; gap: 6px; }
+.settings-stage-picker { display: none; }
+.settings-content { flex: 1; min-width: 0; overflow-y: auto; padding: 32px clamp(20px, 3vw, 48px); }
+.settings-scope { margin: 0 0 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+.settings-scope strong { color: var(--text); font-weight: 500; }
+.provider-card { background: var(--bg-raised); border-radius: var(--r-lg); border: 1px solid var(--border-strong); margin-bottom: 16px; overflow: hidden; overflow-wrap: anywhere; }
+.provider-card.is-selected { border-color: var(--accent); }
+.provider-overview { padding: 18px 20px 12px; transition: background 280ms ease; }
+.is-selected .provider-overview { background: var(--accent-dim); box-shadow: inset 3px 0 var(--accent); }
+.provider-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.provider-heading > * { min-width: 0; }
+.provider-description { font-size: 13px; color: var(--text-dim); margin-top: 10px; line-height: 1.6; }
+.provider-details { font-size: 12px; color: var(--text-dim); margin-top: 10px; }
+.provider-details summary { cursor: pointer; width: fit-content; }
+.provider-details p { margin: 8px 0 12px; line-height: 1.6; }
+.provider-configure { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px; margin-top: 6px; border: 0; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; }
+.provider-configure svg { transition: transform 280ms cubic-bezier(.2,.8,.2,1); }
+.provider-disclosure { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 280ms cubic-bezier(.2,.8,.2,1), visibility 0s 280ms; }
+.provider-disclosure.is-expanded { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+.provider-disclosure-clip { min-height: 0; overflow: hidden; }
+.provider-configuration { margin: 0 12px 12px; padding: 20px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); opacity: 0; transform: translateY(-8px); transition: opacity 200ms ease, transform 280ms cubic-bezier(.2,.8,.2,1); }
+.is-expanded .provider-configuration { opacity: 1; transform: translateY(0); }
+.provider-config-scope { margin: 0 0 22px; font-size: 12px; color: var(--text-dim); }
+.provider-field-group { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.provider-field-group legend { width: 100%; margin-bottom: 14px; padding: 0 0 8px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 500; }
+.provider-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.provider-fields > * { min-width: 0; }
+.provider-fields input, .provider-fields select { min-width: 0; max-width: 100%; }
+.provider-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 1100px) {
+  .settings-sidebar { width: 250px; padding: 28px 16px 24px; }
+  .provider-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 800px) {
+  .settings-layout { display: block; overflow-y: auto; }
+  .settings-sidebar { width: auto; padding: 24px 20px 16px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--border-strong); }
+  .settings-sidebar h1 { font-size: 32px !important; }
+  .settings-stage-list { display: none; }
+  .settings-stage-picker { display: flex; flex-direction: column; gap: 6px; }
+  .settings-content { overflow: visible; padding: 20px; }
+  .settings-scope { margin-bottom: 20px; }
+}
+@media (max-width: 480px) {
+  .settings-content { padding: 20px 12px; }
+  .provider-overview { padding: 16px 14px 8px; }
+  .provider-configuration { margin: 0 8px 8px; padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .provider-disclosure, .provider-configuration, .provider-configure svg, .provider-overview { transition: none; }
+  .provider-configuration { transform: none; }
+}

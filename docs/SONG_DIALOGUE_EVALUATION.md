@@ -10,6 +10,25 @@ It is the strongest candidate from this evaluation for keeping songs while repla
 This result supports further Bandit integration and listening review; it does not establish
 quality across Japanese anime or justify silently replacing the project's separator.
 
+> **Update (Nov 2026).** This is a record of the 13 Oct 2026 evaluation. Its numbers have not been
+> re-measured. What has changed since:
+>
+> - Bandit-v2 is now a selectable local provider, `separation.bandit_v2`
+>   (`server/app/providers/separation/bandit_v2.py`). It uses the same repository revision and
+>   checkpoint as this evaluation, with the unpatched official code, and its defaults match the
+>   settings used here (8 s chunks, 1 s hops, batch 4). The Docker image includes the checkout.
+>   It is chosen per project in Settings.
+> - "Current provider" and "the project's separator" in this report mean `separation.demucs`.
+> - SAM Audio and AudioShake, which were excluded here, also exist as dialogue-separation
+>   providers (`separation.sam_audio`, local; `separation.audioshake`, hosted). MRX has not been
+>   integrated.
+> - `python -m bench separate` (run from `server/`) compares separation providers on registered
+>   benchmark cases with the same overlap scorer, `bench.metrics.dialogue`.
+> - A follow-up on a full episode is in `data/evals/bandit_v2_prj_e5bac7ca_20261021/REPORT.md`
+>   (local only, not committed). It reports that on that episode, with quieter background music,
+>   Bandit-v2 left less of the original speech in the background than Demucs. That is the
+>   opposite direction from the leakage result below, which used speech mixed against loud singing.
+
 [Local listening report](../data/evals/song_dialogue_20261013/listening.html) ·
 [Full scores](../data/evals/song_dialogue_20261013/scores.json) ·
 [Input provenance](../data/evals/song_dialogue_20261013/inputs/manifest.json) ·
@@ -187,8 +206,9 @@ server/.venv/bin/python data/evals/song_dialogue_20261013/build_listening_report
 The [input preparation script](../data/evals/song_dialogue_20261013/prepare_inputs.py) records
 exact extraction/mixing steps. Run manifests and WAV outputs retain the originals; the listening
 page uses PCM16 WAV previews without additional gain or loudness matching. All preview inputs
-peak below 1, so conversion does not clip. Bandit and MRX currently
-run through evaluation scripts, not selectable OpenDub production providers.
+peak below 1, so conversion does not clip. At the time of this evaluation, Bandit and MRX ran
+only through these evaluation scripts, not as selectable OpenDub providers. Bandit-v2 has since
+become one (see the update at the top).
 
 The JSON files remain the original measured run records, including their absolute paths and
 original runner hashes. Subsequent script edits add portable path resolution, the local Demucs

@@ -15,13 +15,13 @@ audio fixtures when no source.mp4 exists) plus any ground-truth files next to it
         ref_overlap.jsonl       # {"start":..,"end":..}, speech and singing overlap
         ref_speech.jsonl        # {"start":..,"end":..,"text":".."}, speech only, no lyrics
 
-The registry itself is ``data/benchmarks/cases.yaml`` (``song_mode`` is optional, default "dub"):
+The registry itself is ``data/benchmarks/cases.yaml``. Only ``name`` is required; the defaults
+are ``source_lang: auto``, ``target_lang: en`` and ``song_mode: dub``:
 
     cases:
-      - name: moshi
+      - name: heroine_tarumono_pv
         source_lang: ja
         target_lang: en
-      - name: some_pv
         song_mode: keep_original
 """
 from __future__ import annotations

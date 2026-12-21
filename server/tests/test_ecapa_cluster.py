@@ -100,7 +100,7 @@ def _odd_line(seed: int) -> np.ndarray:
     return 0.3 * _voice(1) + 0.95 * _voice(2) + 0.05 * rng.normal(size=DIM)
 
 
-def test_small_clusters_fold_into_the_closest_surviving_voice():
+def test_distinct_small_clusters_survive_cleanup():
     embs = [_line(0, 1), _line(0, 2), _line(1, 3), _odd_line(4), _line(1, 5), _odd_line(6),
             _line(0, 7), _line(1, 8)]
     durations = [2.0] * len(embs)
@@ -108,14 +108,48 @@ def test_small_clusters_fold_into_the_closest_surviving_voice():
     unfolded = ["S0", "S0", "S1", "S2", "S1", "S2", "S0", "S1"]
     assert assign_speaker_labels(embs, durations, 0.55) == unfolded
     assert assign_speaker_labels(embs, durations, 0.55, min_lines=0) == unfolded
-    # ...that a minimum size dissolves: its lines join voice 1, the nearest centroid.
-    assert assign_speaker_labels(embs, durations, 0.55, min_lines=3) == [
-        "S0", "S0", "S1", "S1", "S1", "S1", "S0", "S1",
-    ]
+    # Being the nearest voice is not evidence that these are the same voice.
+    assert assign_speaker_labels(embs, durations, 0.55, min_lines=3) == unfolded
     # A fixed speaker count disables the fold-in.
     assert assign_speaker_labels(embs, durations, 0.55, num_speakers=3, min_lines=3) == unfolded
-    # If no cluster is big enough, the largest one survives and takes everything.
-    assert assign_speaker_labels(embs, durations, 0.55, min_lines=10) == ["S0"] * 8
+    # With no well-supported voice, there is no evidence for discarding any cluster.
+    assert assign_speaker_labels(embs, durations, 0.55, min_lines=10) == unfolded
+
+
+def test_short_trailer_preserves_speakers_who_each_have_one_line():
+    # Regression: the former min_lines=4 cleanup arbitrarily picked one of these five
+    # distinct voices and assigned the entire trailer to it, irrespective of distance.
+    embs = [_voice(i) for i in range(5)]
+    assert assign_speaker_labels(embs, [2.0] * 5, 0.55, min_lines=4) == [
+        "S0", "S1", "S2", "S3", "S4",
+    ]
+
+
+def test_single_appearance_survives_beside_a_frequent_speaker():
+    embs = [_voice(0)] * 4 + [_voice(1)] + [_voice(0)] * 4
+    labels = assign_speaker_labels(embs, [2.0] * len(embs), 0.55, min_lines=4)
+    assert labels == ["S0"] * 4 + ["S1"] + ["S0"] * 4
+
+
+def test_small_cluster_merges_only_with_acoustically_close_supported_voice():
+    # A moderately variable established voice: the outlier is outside the average-link
+    # cluster, but within threshold of its centroid. An unrelated singleton stays separate.
+    angle = np.deg2rad(20)
+    left, right = _voice(0) * np.cos(angle), _voice(0) * np.cos(angle)
+    left[1], right[1] = np.sin(angle), -np.sin(angle)
+    outlier = _voice(0) * np.cos(np.deg2rad(62)) + _voice(2) * np.sin(np.deg2rad(62))
+    embs = [left, right, left, right, outlier, _voice(3)]
+    assert assign_speaker_labels(embs, [2.0] * 6, 0.55, min_lines=0) == [
+        "S0", "S0", "S0", "S0", "S1", "S2",
+    ]
+    assert assign_speaker_labels(embs, [2.0] * 6, 0.55, min_lines=4) == [
+        "S0", "S0", "S0", "S0", "S0", "S1",
+    ]
+
+
+def test_genuine_single_speaker_is_not_artificially_split():
+    embs = [_line(0, seed=i, noise=0.02) for i in range(3)]
+    assert assign_speaker_labels(embs, [2.0] * 3, 0.55, min_lines=4) == ["S0"] * 3
 
 
 def test_degenerate_inputs():
