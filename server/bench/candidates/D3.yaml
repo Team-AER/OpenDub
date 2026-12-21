@@ -342,7 +342,7 @@ candidates:
   verified: {license: false, languages: false, vram: false, runs: false}
   notes: 'Non-isoelastic phoneme-level time-scale modification: a DSP method that belongs to E1 (timing
     fit) — ranked there.'
-  url: https://github.com/NidhiBharani/OpenDub/blob/main/docs/plans/model-ranking.md
+  url: https://github.com/Team-AER/OpenDub/blob/main/docs/plans/model-ranking.md
 - id: ps-tts
   worker: d_unwired
   env: server

@@ -7,7 +7,7 @@ candidates:
     env: server
     kind: method
     params: {model: htdemucs, frame_s: 0.1, speech_db: 25, music_db: 20, min_dur: 0.3}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: MIT (Demucs)
     ship_ok: true

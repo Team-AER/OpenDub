@@ -7,7 +7,7 @@ candidates:
     env: server
     kind: method
     params: {}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a
     ship_ok: true
@@ -260,7 +260,7 @@ candidates:
     env: server
     kind: method
     params: {}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a
     ship_ok: true

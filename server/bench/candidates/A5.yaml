@@ -22,7 +22,7 @@ candidates:
     env: server
     kind: method
     params: {floor_db: 30}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a
     ship_ok: true
@@ -164,7 +164,7 @@ candidates:
     env: a5_mfa
     kind: method
     params: {}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: [en, ja]
     license: mixed
     ship_ok: null

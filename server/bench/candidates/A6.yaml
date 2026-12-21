@@ -21,7 +21,7 @@ candidates:
     env: server
     kind: method
     params: {floor_db: 35, min_gap: 0.3}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a
     ship_ok: true

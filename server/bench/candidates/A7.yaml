@@ -272,7 +272,7 @@ candidates:
     env: a7_redimnet
     kind: method
     params: {}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: mixed
     ship_ok: true

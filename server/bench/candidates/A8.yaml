@@ -7,7 +7,7 @@ candidates:
     env: server
     kind: method
     params: {high_arousal_db: 8.0, low_energy_db: -35.0}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a (own code)
     ship_ok: true
@@ -240,7 +240,7 @@ candidates:
     env: a8_qwen_omni
     kind: method
     params: {}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: mixed
     ship_ok: null

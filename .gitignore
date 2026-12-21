@@ -30,3 +30,18 @@ web/e2e/screenshots/
 
 # bench run outputs
 server/bench/results/
+
+# Local settings, credentials and private notes
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+**/.netrc
+configs/settings*.yaml
+configs/settings*.yml
+!configs/settings.example.yaml
+configs/*.local.*
+.env
+CLAUDE.local.md

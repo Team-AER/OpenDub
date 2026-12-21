@@ -38,7 +38,7 @@ candidates:
     env: server
     kind: method
     params: {mode: passthrough}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a
     ship_ok: true
@@ -51,7 +51,7 @@ candidates:
     env: server
     kind: method
     params: {mode: centre, centre_channel: 2, bed_by_subtraction: false}
-    url: https://github.com/NidhiBharani/OpenDub
+    url: https://github.com/Team-AER/OpenDub
     languages: "*"
     license: n/a
     ship_ok: true

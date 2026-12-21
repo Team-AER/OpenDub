@@ -104,11 +104,11 @@ How to read the columns:
 | **htdemucs-ft** | local | 0.168 B | MIT | all (✓ en hi ja) | 4 GB VRAM | ✓ | ✓ | not run | [adefossez/HTDemucs-ft](https://huggingface.co/adefossez/HTDemucs-ft) | `server` |
 | **melband-roformer-kim-vocals** | local | — | MIT | all (✓ en hi ja) | 5 GB VRAM | ✓ | ✓ | not run | [KimberleyJSN/melbandroformer](https://huggingface.co/KimberleyJSN/melbandroformer) | `a1_msst` |
 | **audioshake-dialogue** | api | — | proprietary API | all (✓ en hi ja) | key AUDIOSHAKE | ✓ | ✓ | not run | [developer.audioshake.ai/models](https://developer.audioshake.ai/models) | `server` |
-| **centre-channel** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **centre-channel** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | **lalal-voice** | api | — | proprietary API | all (✓ en hi ja) | key LALAL | ✓ | ✓ | not run | [lalal.ai/api/v1/openapi.json](https://www.lalal.ai/api/v1/openapi.json) | `server` |
 | **mvsep-bandit-v2** | api | — | proprietary API (hosts CC-BY-SA BandIt v2) | all (✓ en hi ja) | key MVSEP_API_TOKEN | ✓ | ✓ | not run | [mvsep.com/full_api](https://mvsep.com/full_api) | `server` |
 | **mvsep-dnr-v3-ensemble** | api | — | proprietary API | all (✓ en hi ja) | key MVSEP_API_TOKEN | ✓ | ✓ | not run | [mvsep.com/full_api](https://mvsep.com/full_api) | `server` |
-| **passthrough** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **passthrough** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | ~~auk~~ (disabled) | local | 1.5 B | MIT | all (✓ en hi ja) | 26 GB VRAM | — | — | not run | [tencent/AuK](https://huggingface.co/tencent/AuK) | `a1_auk` |
 | ~~av-cass~~ (disabled) | local | — | MIT code (weights terms not stated) | all (✓ en hi ja) | 16 GB VRAM, x86_64 | — | — | not run | [github.com/pantheon5100/AVCASS](https://github.com/pantheon5100/AVCASS) | `a1_msst` |
 | ~~banquet~~ (disabled) | local | 0.025 B | MIT code; CC-BY-NC-SA-4.0 weights · NC | all (✓ en hi ja) | 4 GB VRAM | — | — | not run | [github.com/kwatcharasupat/query-bandit](https://github.com/kwatcharasupat/query-bandit) | `a1_msst` |
@@ -156,7 +156,7 @@ How to read the columns:
 | **resemble-enhance** | local | — | MIT | all (✓ en hi ja) | 4 GB VRAM, x86_64 | ✓ | ✗ | not run | [github.com/resemble-ai/resemble-enhance](https://github.com/resemble-ai/resemble-enhance) | `a2_resemble` |
 | **unipase-16k** | local | 0.55 B | MIT code; Apache-2.0 weights (HF card) | all (✓ en hi ja) | 4 GB VRAM | ✓ | ✓ | not run | [github.com/xiaobin-rong/unipase](https://github.com/xiaobin-rong/unipase) | `a2_unipase` |
 | **unipase-48k** | local | 0.55 B | MIT code; Apache-2.0 weights (HF card) | all (✓ en hi ja) | 4 GB VRAM | ✓ | ✓ | not run | [Xiaobin-Rong/unipase](https://huggingface.co/Xiaobin-Rong/unipase) | `a2_unipase` |
-| **identity** (baseline) | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **identity** (baseline) | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | **audioshake-speech-denoise** | api | — | proprietary API | all (✓ en hi ja) | key AUDIOSHAKE | ✓ | ✓ | not run | [developer.audioshake.ai/models](https://developer.audioshake.ai/models) | `server` |
 | **audioshake-speech-dereverb** | api | — | proprietary API | all (✓ en hi ja) | key AUDIOSHAKE | ✓ | ✓ | not run | [developer.audioshake.ai/models](https://developer.audioshake.ai/models) | `server` |
 | **mvsep-denoise** | api | — | proprietary API | all (✓ en hi ja) | key MVSEP_API_TOKEN | ✓ | ✓ | not run | [mvsep.com/full_api](https://mvsep.com/full_api) | `server` |
@@ -164,7 +164,7 @@ How to read the columns:
 | ~~anyenhance~~ (disabled) | local | 0.36 B | CC-BY-NC-ND-4.0 · NC | all (✓ en hi ja) | 4 GB VRAM | — | — | not run | [arxiv.org/abs/2501.15417](https://arxiv.org/abs/2501.15417) | `a2_unipase` |
 | ~~miipher-2~~ (disabled) | local | — | unreleased (Google); unofficial port CC-BY-NC-4.0 · NC | all (✓ en hi ja) | 4 GB VRAM | — | — | not run | [Atotti/miipher-2-HuBERT-HiFi-GAN-v0.1](https://huggingface.co/Atotti/miipher-2-HuBERT-HiFi-GAN-v0.1) | `a2_unipase` |
 | ~~usemamba~~ (disabled) | local | — | CC BY 4.0 (paper) | all (✓ en hi ja) | GPU | — | — | not run | [arxiv.org/abs/2505.21198](https://arxiv.org/abs/2505.21198) | `a2_unipase` |
-| ~~best-of-n-rerank~~ (disabled) | method | — | n/a | all (✓ en hi ja) | CPU | — | — | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| ~~best-of-n-rerank~~ (disabled) | method | — | n/a | all (✓ en hi ja) | CPU | — | — | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 
 <details><summary>Notes</summary>
 
@@ -203,7 +203,7 @@ How to read the columns:
 | **inaspeechsegmenter-smn** | local | — | MIT | all (✓ en hi ja) | x86_64 | ✓ | ✗ | not run | [github.com/ina-foss/inaSpeechSegmenter](https://github.com/ina-foss/inaSpeechSegmenter) | `a3_ina` |
 | **qwen3-omni-30b-a3b-regions** | local | 30 B | Apache-2.0 | all (✓ en hi ja) | 80 GB VRAM | ✗ | ✓ | not run | [Qwen/Qwen3-Omni-30B-A3B-Instruct](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct) | `a8_qwen_omni` |
 | **whisper-at-large-v1** | local | 1.55 B | BSD (code); MIT (Whisper weights) | all (✓ en hi ja) | 6 GB VRAM | ✓ | ✓ | not run | [github.com/YuanGongND/whisper-at](https://github.com/YuanGongND/whisper-at) | `a3_whisperat` |
-| **stem-energy** (baseline) | method | — | MIT (Demucs) | all (✓ en hi ja) | 3 GB VRAM | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **stem-energy** (baseline) | method | — | MIT (Demucs) | all (✓ en hi ja) | 3 GB VRAM | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | **gemini-3.8-flash-regions** | api | — | proprietary API | all (✓ en hi ja) | key GEMINI | ✓ | ✓ | not run | [ai.google.dev/gemini-api/docs/audio](https://ai.google.dev/gemini-api/docs/audio) | `server` |
 | **qwen3.5-omni-plus-regions** | api | — | proprietary API | all (✓ en hi ja) | key DASHSCOPE | ✓ | ✓ | not run | [alibabacloud.com/help/en/model-studio/qwen-omni](https://www.alibabacloud.com/help/en/model-studio/qwen-omni) | `server` |
 | **scribe-v2-events** | api | — | proprietary API | all (✓ en hi ja) | key ELEVENLABS | ✓ | ✓ | not run | [elevenlabs.io/docs/api-reference/speech-to-te…](https://elevenlabs.io/docs/api-reference/speech-to-text/convert) | `server` |
@@ -293,7 +293,7 @@ How to read the columns:
 | ~~indicconformer-600m~~ (disabled) | local | 0.6 B | MIT | hi | 3 GB VRAM, key HF_TOKEN | — | — | not run | [ai4bharat/indic-conformer-600m-multilingual](https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual) | `indicconformer` |
 | ~~aws-transcribe~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key AWS_ACCESS_ID | — | — | not run | [aws.amazon.com/transcribe/](https://aws.amazon.com/transcribe/) | `server` |
 | ~~muse-voice-transcribe~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | CPU | — | — | not run | [dev.meta.ai/models/muse-voice-transcribe](https://dev.meta.ai/models/muse-voice-transcribe) | `server` |
-| ~~rover-fusion~~ (disabled) | method | — | mixed | en ja | GPU | — | — | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `qwen3asr` |
+| ~~rover-fusion~~ (disabled) | method | — | mixed | en ja | GPU | — | — | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `qwen3asr` |
 | ~~stepaudio-3-asr-max~~ (disabled) | api | — | proprietary API | en ja +4 | CPU | — | — | not run | [platform.stepfun.ai/docs/en/guides/models/ste…](https://platform.stepfun.ai/docs/en/guides/models/stepaudio-3-asr) | `server` |
 
 <details><summary>Notes</summary>
@@ -364,14 +364,14 @@ How to read the columns:
 | **whisperx-wav2vec2-align** | local | — | BSD-2 (code); align models per checkpoint | en hi ja +8 | 2 GB VRAM, x86_64 | ✓ | ✗ | not run | [github.com/m-bain/whisperX](https://github.com/m-bain/whisperX) | `a4_whisperx` |
 | **asr-words-fw-turbo** (baseline) | method | 0.81 B | MIT | all (✓ en hi ja) | 2.5 GB VRAM | ✓ | ✓ | not run | [github.com/SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) | `server` |
 | **elevenlabs-forced-alignment** | api | — | proprietary API | all (✓ en hi ja) | key ELEVENLABS | ✓ | ✓ | not run | [elevenlabs.io/docs/api-reference/forced-align…](https://elevenlabs.io/docs/api-reference/forced-alignment/create) | `server` |
-| **proportional** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **proportional** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | ~~bfa~~ (disabled) | local | — | CC-BY-NC-SA-4.0 · NC | all (✓ en hi ja) | CPU | — | — | not run | [arxiv.org/search/?query=Bournemouth+Forced+Al…](https://arxiv.org/search/?query=Bournemouth+Forced+Aligner) | `a5_ctc` |
 | ~~charsiu~~ (disabled) | local | 0.095 B | unknown | en +1 | 1 GB VRAM | — | — | not run | [github.com/lingjzhu/charsiu](https://github.com/lingjzhu/charsiu) | `a5_ctc` |
 | ~~mwa~~ (disabled) | local | — | CC BY 4.0 (paper) | all (✓ en hi ja) | GPU | — | — | not run | [arxiv.org/search/?query=Multilingual+Word+Ali…](https://arxiv.org/search/?query=Multilingual+Word+Aligner+Keshet) | `a5_ctc` |
 | ~~gemini-3.5-transcribe-words~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key GEMINI | — | — | not run | [ai.google.dev/gemini-api/docs/transcribe](https://ai.google.dev/gemini-api/docs/transcribe) | `server` |
 | ~~gradient-saliency-align~~ (disabled) | method | — | CC BY-SA 4.0 (paper) | all (✓ en hi ja) | GPU | — | — | not run | [arxiv.org/search/?query=Zeyer+Schl%C3%BCter+N…](https://arxiv.org/search/?query=Zeyer+Schl%C3%BCter+Ney+saliency+alignment) | `server` |
 | ~~scribe-v2-words~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key ELEVENLABS | — | — | not run | [elevenlabs.io/docs/api-reference/speech-to-te…](https://elevenlabs.io/docs/api-reference/speech-to-text/convert) | `server` |
-| ~~three-way-ensemble~~ (disabled) | method | — | mixed | en ja | CPU | — | — | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `a5_mfa` |
+| ~~three-way-ensemble~~ (disabled) | method | — | mixed | en ja | CPU | — | — | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `a5_mfa` |
 
 <details><summary>Notes</summary>
 
@@ -418,7 +418,7 @@ How to read the columns:
 | **pyannoteai-precision-2** | api | — | proprietary API | all (✓ en hi ja) | key PYANNOTEAI | ✓ | ✓ | not run | [docs.pyannote.ai/api-reference/diarize](https://docs.pyannote.ai/api-reference/diarize) | `server` |
 | **pyannoteai-precision-3** | api | — | proprietary API | all (✓ en hi ja) | key PYANNOTEAI | ✓ | ✓ | not run | [docs.pyannote.ai/api-reference/diarize](https://docs.pyannote.ai/api-reference/diarize) | `server` |
 | **scribe-v2-diarize** | api | — | proprietary API | all (✓ en hi ja) | key ELEVENLABS | ✓ | ✓ | not run | [elevenlabs.io/docs/api-reference/speech-to-te…](https://elevenlabs.io/docs/api-reference/speech-to-text/convert) | `server` |
-| **single-speaker** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **single-speaker** | method | — | n/a | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | **speechmatics-enhanced-diarize** | api | — | proprietary API | all (✓ en hi ja) | key SPEECHMATICS | ✓ | ✓ | not run | [docs.speechmatics.com/speech-to-text/features…](https://docs.speechmatics.com/speech-to-text/features/diarization) | `server` |
 | ~~dicow~~ (disabled) | local | 1 B | Apache-2.0 (SE-DiCoW) | all (✓ en hi ja) | 6 GB VRAM | — | — | not run | [BUT-FIT/SE-DiCoW](https://huggingface.co/BUT-FIT/SE-DiCoW) | `a4_transformers` |
 | ~~aws-transcribe-diarize~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key AWS_ACCESS_ID | — | — | not run | [aws.amazon.com/transcribe/pricing/](https://aws.amazon.com/transcribe/pricing/) | `server` |
@@ -480,7 +480,7 @@ How to read the columns:
 | ~~redimnet-mrl~~ (disabled) | local | — | unknown | all (✓ en hi ja) | 1 GB VRAM | — | — | not run | [sappho192/redimnet-mrl](https://huggingface.co/sappho192/redimnet-mrl) | `a7_redimnet` |
 | ~~azure-speaker-recognition~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key AZURE_SPEECH | — | — | not run | [learn.microsoft.com/azure/ai-services/speech-…](https://learn.microsoft.com/azure/ai-services/speech-service/speaker-recognition-overview) | `server` |
 | ~~pyannoteai-voiceprint~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key PYANNOTEAI | — | — | not run | [docs.pyannote.ai/api-reference/voiceprint](https://docs.pyannote.ai/api-reference/voiceprint) | `server` |
-| ~~score-fusion-qmf~~ (disabled) | method | — | mixed | all (✓ en hi ja) | GPU | — | — | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `a7_redimnet` |
+| ~~score-fusion-qmf~~ (disabled) | method | — | mixed | all (✓ en hi ja) | GPU | — | — | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `a7_redimnet` |
 
 <details><summary>Notes</summary>
 
@@ -515,7 +515,7 @@ How to read the columns:
 | **emotion2vec-plus-large** | local | 0.3 B | MIT code; model-license (read the card) | all (✓ en hi ja) | 2 GB VRAM | ✓ | ✓ | not run | [emotion2vec/emotion2vec_plus_large](https://huggingface.co/emotion2vec/emotion2vec_plus_large) | `a4_funasr` |
 | **hubert-large-superb-er** | local | 0.316 B | Apache-2.0 | en | 2 GB VRAM | ✓ | ✓ | not run | [superb/hubert-large-superb-er](https://huggingface.co/superb/hubert-large-superb-er) | `a4_transformers` |
 | **qwen3-omni-30b-a3b-delivery** | local | 30 B | Apache-2.0 | all (✓ en hi ja) | 80 GB VRAM | ✗ | ✓ | not run | [Qwen/Qwen3-Omni-30B-A3B-Instruct](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct) | `a8_qwen_omni` |
-| **prosody-dsp** (baseline) | method | — | n/a (own code) | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `server` |
+| **prosody-dsp** (baseline) | method | — | n/a (own code) | all (✓ en hi ja) | CPU | ✓ | ✓ | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `server` |
 | **gemini-2.5-pro-delivery** | api | — | proprietary API | all (✓ en hi ja) | key GEMINI | ✓ | ✓ | not run | [ai.google.dev/gemini-api/docs/audio](https://ai.google.dev/gemini-api/docs/audio) | `server` |
 | **gemini-3.1-pro-delivery** | api | — | proprietary API | all (✓ en hi ja) | key GEMINI | ✓ | ✓ | not run | [ai.google.dev/gemini-api/docs/models](https://ai.google.dev/gemini-api/docs/models) | `server` |
 | **gpt-audio-1.5-delivery** | api | — | proprietary API | all (✓ en hi ja) | key OPENAI | ✓ | ✓ | not run | [developers.openai.com/api/docs/models/gpt-aud…](https://developers.openai.com/api/docs/models/gpt-audio-1.5) | `server` |
@@ -524,7 +524,7 @@ How to read the columns:
 | ~~voc2vec~~ (disabled) | local | 0.095 B | Apache-2.0 | all (✓ en hi ja) | 1 GB VRAM | — | — | not run | [alkiskoudounas/voc2vec](https://huggingface.co/alkiskoudounas/voc2vec) | `a4_transformers` |
 | ~~gemini-3.8-live-delivery~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key GEMINI | — | — | not run | [ai.google.dev/gemini-api/docs/live](https://ai.google.dev/gemini-api/docs/live) | `server` |
 | ~~gpt-live-1~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | key OPENAI | — | — | not run | [developers.openai.com/api/docs/models](https://developers.openai.com/api/docs/models) | `server` |
-| ~~specialist-prior-llm~~ (disabled) | method | — | mixed | all (✓ en hi ja) | GPU | — | — | not run | [github.com/NidhiBharani/OpenDub](https://github.com/NidhiBharani/OpenDub) | `a8_qwen_omni` |
+| ~~specialist-prior-llm~~ (disabled) | method | — | mixed | all (✓ en hi ja) | GPU | — | — | not run | [github.com/Team-AER/OpenDub](https://github.com/Team-AER/OpenDub) | `a8_qwen_omni` |
 | ~~wavlm-text-fusion~~ (disabled) | method | — | per recipe | all (✓ en hi ja) | GPU | — | — | not run | [arxiv.org/search/?query=Interspeech+2025+natu…](https://arxiv.org/search/?query=Interspeech+2025+naturalistic+speech+emotion+recognition+challenge) | `a4_transformers` |
 
 <details><summary>Notes</summary>
@@ -1200,7 +1200,7 @@ How to read the columns:
 | ~~ps-tts~~ (disabled) | local | — | unknown · NC | all (✓ en hi ja) | CPU | — | — | not run | [arxiv.org/](https://arxiv.org/) | `server` |
 | ~~voicestar~~ (disabled) | local | — | unknown · NC | en | CPU | — | — | not run | [github.com/jasonppy/VoiceStar](https://github.com/jasonppy/VoiceStar) | `server` |
 | ~~elevenlabs-dubbing-control~~ (disabled) | api | — | proprietary API | all (✓ en hi ja) | CPU | — | — | not run | [elevenlabs.io/docs/api-reference/dubbing/create](https://elevenlabs.io/docs/api-reference/dubbing/create) | `server` |
-| ~~phoneme-tsm~~ (disabled) | method | — | n/a | all (✓ en hi ja) | CPU | — | — | not run | [github.com/NidhiBharani/OpenDub/blob/main/doc…](https://github.com/NidhiBharani/OpenDub/blob/main/docs/plans/model-ranking.md) | `server` |
+| ~~phoneme-tsm~~ (disabled) | method | — | n/a | all (✓ en hi ja) | CPU | — | — | not run | [github.com/Team-AER/OpenDub/blob/main/doc…](https://github.com/Team-AER/OpenDub/blob/main/docs/plans/model-ranking.md) | `server` |
 | ~~ted-tts~~ (disabled) | method | — | unknown · NC | all (✓ en hi ja) | CPU | — | — | not run | [arxiv.org/](https://arxiv.org/) | `server` |
 
 <details><summary>Notes</summary>
@@ -1421,7 +1421,7 @@ How to read the columns:
 | ~~seamless-expressive~~ (disabled) | local | — | Seamless research licence (NC) · NC | all (✓ en hi ja) | CPU | — | — | not run | [facebook/seamless-expressive](https://huggingface.co/facebook/seamless-expressive) | `server` |
 | ~~transvip~~ (disabled) | local | — | unknown · NC | all (✓ en hi ja) | CPU | — | — | not run | [arxiv.org/abs/2405.17809](https://arxiv.org/abs/2405.17809) | `server` |
 | ~~uniss~~ (disabled) | local | 1.86 B | CC-BY-4.0 | en +1 | 10 GB VRAM | — | — | not run | [cmots/UniSS](https://huggingface.co/cmots/UniSS) | `d8_uniss` |
-| ~~cascade-opendub~~ (disabled) | method | — | n/a | all (✓ en hi ja) | CPU | — | — | not run | [github.com/NidhiBharani/OpenDub/blob/main/doc…](https://github.com/NidhiBharani/OpenDub/blob/main/docs/plans/model-ranking.md) | `server` |
+| ~~cascade-opendub~~ (disabled) | method | — | n/a | all (✓ en hi ja) | CPU | — | — | not run | [github.com/Team-AER/OpenDub/blob/main/doc…](https://github.com/Team-AER/OpenDub/blob/main/docs/plans/model-ranking.md) | `server` |
 | ~~seed-liveinterpret-2~~ (disabled) | api | — | proprietary · NC | all (✓ en hi ja) | CPU | — | — | not run | [seed.bytedance.com](https://seed.bytedance.com) | `server` |
 
 <details><summary>Notes</summary>

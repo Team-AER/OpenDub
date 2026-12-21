@@ -109,6 +109,8 @@ def _esc(s: str) -> str:
 
 
 def _gated_section(rows: list[dict[str, Any]]) -> list[str]:
+    from .hfaccess import LICENCES, SKIPPED
+
     gated = [r for r in rows if r.get("gated")]
     if not gated:
         return [("No gated repos recorded. Run `python -m bench arena hf-access` (needs "
@@ -117,25 +119,36 @@ def _gated_section(rows: list[dict[str, Any]]) -> list[str]:
     def fits(r: dict[str, Any], machine: str) -> bool:
         return any(c.get(machine) for c in r["candidates"])
 
-    gated.sort(key=lambda r: (r["access"] != "needs-agree", not fits(r, "Thalassa"), r["repo"]))
-    need = sum(r["access"] == "needs-agree" for r in gated)
+    def skipped(r: dict[str, Any]) -> bool:
+        return r["access"] == "needs-agree" and r["repo"] in SKIPPED
+
+    gated.sort(key=lambda r: (r["access"] != "needs-agree", skipped(r),
+                              not fits(r, "Thalassa"), r["repo"]))
+    need = sum(r["access"] == "needs-agree" and not skipped(r) for r in gated)
+    held = sum(skipped(r) for r in gated)
     out = [(f"{len(gated)} gated Hugging Face repos are used by enabled candidates; "
            f"**{need} still need you to click “Agree”** on the repo page while logged in as "
-           "the token's account (a one-time licence acceptance; there is no API for it). "
+           "the token's account (a one-time licence acceptance; there is no API for it)"
+           + (f", and {held} are skipped for now because their access form asks for an "
+              "organisation and website" if held else "") + ". "
            "Log in once with `server/.venv/bin/hf auth login`; every worker env reads the "
            "saved token. Re-check with `python -m bench arena hf-access`, then regenerate "
            "these docs."), "",
-           "| ☐ | Repo | Your access | Needed by | Thalassa | Spark | Gate |",
-           "|---|---|---|---|---|---|---|"]
+           "| ☐ | Repo | Your access | Licence | Needed by | Thalassa | Spark | Gate |",
+           "|---|---|---|---|---|---|---|---|"]
     for r in gated:
         users = sorted({f"{c['capability']} {c['candidate']}" for c in r["candidates"]})
         shown = ", ".join(users[:4]) + (f" +{len(users) - 4}" if len(users) > 4 else "")
         access = {"ok": "✓ granted", "needs-agree": "**click Agree**"}.get(r["access"],
                                                                          r["access"])
+        if skipped(r):
+            access = f"⏸ skipped for now: {SKIPPED[r['repo']]}"
+        licence = LICENCES.get(r["repo"]) or r.get("licence") or "not stated"
         box = "☑" if r["access"] == "ok" else "☐"
         url = f"https://huggingface.co/{'datasets/' if r.get('type') == 'dataset' else ''}" \
               f"{r['repo']}"
-        out.append(f"| {box} | [{r['repo']}]({url}) | {access} | {_esc(shown)} | "
+        out.append(f"| {box} | [{r['repo']}]({url}) | {_esc(access)} | {_esc(licence)} | "
+                   f"{_esc(shown)} | "
                    f"{'✓' if fits(r, 'Thalassa') else '—'} | "
                    f"{'✓' if fits(r, 'DGX Spark') else '—'} | {r['gated']} |")
     missing = [r for r in rows if r.get("type") is None]

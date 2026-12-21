@@ -25,6 +25,44 @@ RUNTIME_DEPS = {
                                                  "pyannote/embedding"],
 }
 
+# What each gated repo's licence requires, from the model cards (checked 2026-09-29). Repos not
+# listed fall back to the licence id on the card.
+LICENCES = {
+    "pyannote/speaker-diarization-3.1": "MIT: commercial use OK",
+    "pyannote/speaker-diarization-community-1": "CC-BY-4.0 weights, MIT code: commercial use OK "
+                                                "with attribution",
+    "pyannote/segmentation-3.0": "MIT: commercial use OK",
+    "pyannote/embedding": "MIT: commercial use OK",
+    "Unbabel/wmt22-cometkiwi-da": "CC-BY-NC-SA-4.0: non-commercial, share-alike (eval only)",
+    "Unbabel/wmt23-cometkiwi-da-xl": "CC-BY-NC-SA-4.0: non-commercial, share-alike (eval only)",
+    "Unbabel/wmt23-cometkiwi-da-xxl": "CC-BY-NC-SA-4.0: non-commercial, share-alike (eval only)",
+    "Unbabel/XCOMET-XL": "CC-BY-NC-SA-4.0: non-commercial, share-alike (eval only)",
+    "Unbabel/XCOMET-XXL": "CC-BY-NC-SA-4.0: non-commercial, share-alike (eval only)",
+    "ai4bharat/IndicF5": "MIT: commercial use OK",
+    "CohereLabs/cohere-transcribe-03-2026": "Apache-2.0: commercial use OK",
+    "Lightricks/LTX-2.3-22b-IC-LoRA-DubIt": "LTX-2 Community License: free below $10M annual "
+                                            "revenue, paid licence above; not open source",
+    "black-forest-labs/FLUX.2-dev": "FLUX Non-Commercial License: non-commercial only",
+    "black-forest-labs/FLUX.2-klein-9B": "FLUX Non-Commercial License: non-commercial only",
+    "google/translategemma-4b-it": "Gemma Terms of Use: commercial use OK within Google's "
+                                   "prohibited-use policy",
+    "google/translategemma-12b-it": "Gemma Terms of Use: commercial use OK within Google's "
+                                    "prohibited-use policy",
+    "google/translategemma-27b-it": "Gemma Terms of Use: commercial use OK within Google's "
+                                    "prohibited-use policy",
+    "google/gemma-3-12b-it-qat-q4_0-unquantized": "Gemma Terms of Use: commercial use OK within "
+                                                  "Google's prohibited-use policy",
+}
+
+# Gated repos deliberately left un-agreed for now, with why (decided 2026-09-29: their access
+# forms want an organisation and website, and no company name is to be given).
+SKIPPED = {
+    "pyannote/speaker-diarization-3.1": "form requires company/university + website",
+    "pyannote/speaker-diarization-community-1": "form requires company/university + use case",
+    "pyannote/segmentation-3.0": "form requires company/university + website",
+    "pyannote/embedding": "form requires company/university + website + intended use",
+}
+
 _REPO = re.compile(r"^(?:hf://)?([A-Za-z0-9][\w.-]*/[\w.-]+)")
 _URL = re.compile(r"https://huggingface\.co/(?:datasets/)?([\w.-]+/[\w.-]+)")
 
@@ -86,7 +124,10 @@ def scan(log=print) -> list[dict[str, Any]]:
             except HfHubHTTPError as e:
                 rec["access"] = f"http-{getattr(e.response, 'status_code', '?')}"
                 break
-            rec.update(type=rtype, gated=getattr(info, "gated", False) or False)
+            card = getattr(info, "card_data", None) or {}
+            lic = card.get("license")
+            rec.update(type=rtype, gated=getattr(info, "gated", False) or False,
+                       licence=card.get("license_name") if lic == "other" else lic)
             try:
                 api.auth_check(repo, repo_type=rtype)
                 rec["access"] = "ok"

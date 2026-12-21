@@ -83,7 +83,7 @@ candidates:
   verified: {license: false, languages: false, vram: false, runs: false}
   notes: Control condition = the OpenDub cascade itself (A4→C2→D1), measured through the ladder/cascade
     view on the same clips, not as a D8 worker.
-  url: https://github.com/NidhiBharani/OpenDub/blob/main/docs/plans/model-ranking.md
+  url: https://github.com/Team-AER/OpenDub/blob/main/docs/plans/model-ranking.md
 - id: hibiki-2b
   worker: d8_hibiki
   env: d8_hibiki
