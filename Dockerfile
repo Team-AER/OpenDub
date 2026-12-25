@@ -105,8 +105,8 @@ ENV LANG=C.UTF-8 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
 # torchcodec's FFmpeg 6 ops link against libpython, which Ubuntu ships separately.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3.12 git build-essential pkg-config \
         libpython3.12t64 ffmpeg libjpeg-dev zlib1g-dev libfreetype6-dev liblcms2-dev \
-        libwebp-dev libtiff-dev libopenjp2-7-dev libtiff6 libjpeg62-turbo \
-        libfreetype6 liblcms2-2 libwebp7 libopenjp2-7 libgl1 libglib2.0-0 \
+        libwebp-dev libtiff-dev libopenjp2-7-dev \
+        libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/python3.12 /usr/local/bin/python \
     && useradd --uid "$OPENDUB_UID" --user-group --home-dir /app --no-create-home \
