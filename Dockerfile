@@ -103,8 +103,10 @@ ENV LANG=C.UTF-8 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     HF_HOME=/cache/huggingface TORCH_HOME=/cache/torch
 # FFmpeg's shared libraries also let torchaudio (via torchcodec) load and save audio natively;
 # torchcodec's FFmpeg 6 ops link against libpython, which Ubuntu ships separately.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3.12 \
-        libpython3.12t64 ffmpeg \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3.12 git build-essential pkg-config \
+        libpython3.12t64 ffmpeg libjpeg-dev zlib1g-dev libfreetype6-dev liblcms2-dev \
+        libwebp-dev libtiff-dev libopenjp2-7-dev \
+        libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/python3.12 /usr/local/bin/python \
     && useradd --uid "$OPENDUB_UID" --user-group --home-dir /app --no-create-home \
@@ -195,7 +197,7 @@ FROM runtime-base AS indextts
 RUN --mount=type=bind,source=docker/indextts-requirements.txt,target=/tmp/requirements.txt \
     --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=cache,id=opendub-uv,target=/root/.cache/uv \
-    uv pip install -r /tmp/requirements.txt
+    uv pip install --no-deps -r /tmp/requirements.txt
 COPY --link --from=indextts-src /indextts /opt/index-tts/indextts
 COPY --link --from=indextts-src /LICENSE /opt/index-tts/LICENSE
 COPY --link server/app/providers/tts/_indextts_runner.py server/app/providers/tts/_takes.py /opt/opendub/

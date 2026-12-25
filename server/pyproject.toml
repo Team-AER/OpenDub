@@ -6,6 +6,8 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["../LICENSE"]
 dependencies = [
+    # Pinned upstream commit containing the GHSA-rr9w-vmjp-9cg9 fix.
+    "pillow==13.1.0.dev0",
     "fastapi>=0.111",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
@@ -79,3 +81,16 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+
+[tool.uv.sources]
+pillow = { git = "https://github.com/python-pillow/Pillow.git", rev = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }
+
+[tool.uv]
+# Scoped overrides for upstream metadata that predates the security fixes.
+# They replace only the filelock/huggingface-hub edges, leaving all other
+# cached-path and tokenizers dependencies unchanged.
+override-dependencies = [
+    { package = { name = "cached-path", version = "1.8.10" }, dependencies = ["filelock>=3.4", "huggingface-hub>=0.8.1"] },
+    { package = { name = "tokenizers", version = "0.23.2" }, dependencies = ["huggingface-hub>=0.16.4"] },
+]

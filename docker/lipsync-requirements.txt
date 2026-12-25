@@ -2,10 +2,10 @@
 # The upstream training/UI dependencies are intentionally not installed.
 torchvision==0.28.0
 numpy==1.26.4
-diffusers==0.32.2
-transformers==4.48.0
-huggingface-hub==0.30.2
-accelerate==0.26.1
+diffusers==0.42.0
+transformers==5.25.0
+huggingface-hub==2.4.0
+accelerate==1.15.0
 einops==0.7.0
 omegaconf==2.3.0
 opencv-python==4.11.0.86
@@ -20,3 +20,8 @@ albumentations==1.4.3
 onnxruntime==1.27.0
 matplotlib==3.10.8
 ffmpeg-python==0.2.0
+
+tokenizers==0.23.2
+safetensors==0.8.0
+kernels==0.19.3
+pillow @ git+https://github.com/python-pillow/Pillow.git@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08

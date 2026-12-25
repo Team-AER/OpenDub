@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm run test
+        working-directory: web
+      - run: npm run typecheck
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Pillow build and runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git build-essential pkg-config \
+            libjpeg-dev zlib1g-dev libfreetype6-dev liblcms2-dev \
+            libwebp-dev libtiff-dev libopenjp2-7-dev \
+            libgl1 libglib2.0-0
+      - run: python -m pip install uv
+      - run: uv sync --locked --inexact --python 3.12 --extra dev --extra bench
+        working-directory: server
+      - run: uv lock --check
+        working-directory: server
+      - run: uv export --frozen --no-dev --extra tts --extra songs -o /tmp/opendub-all-extras.txt
+        working-directory: server
+      - run: .venv/bin/python -m pytest tests/test_docker.py -q
+        working-directory: server
+      - name: Verify the pinned Pillow security fix
+        working-directory: server
+        run: |
+          .venv/bin/python - <<'PY'
+          from PIL import Image, ImageMath
+          import PIL
+          assert PIL.__version__ == "13.1.0.dev0", PIL.__version__
+          minimum = Image.new("I", (1, 1), -(2**31))
+          minus_one = Image.new("I", (1, 1), -1)
+          ImageMath.lambda_eval(lambda args: args["minimum"] % args["minus_one"], minimum=minimum, minus_one=minus_one)
+          PY

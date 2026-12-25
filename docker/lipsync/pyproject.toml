@@ -1,0 +1,38 @@
+# Metadata-aware companion to ../lipsync-requirements.txt.
+# The scoped override is required for transformers 5.25 + huggingface-hub 2.x.
+[project]
+name = "opendub-lipsync"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "torchvision==0.28.0",
+    "numpy==1.26.4",
+    "diffusers==0.42.0",
+    "transformers==5.25.0",
+    "huggingface-hub==2.4.0",
+    "accelerate==1.15.0",
+    "einops==0.7.0",
+    "omegaconf==2.3.0",
+    "opencv-python==4.11.0.86",
+    "opencv-python-headless==4.11.0.86",
+    "librosa==0.10.2.post1",
+    "imageio==2.37.0",
+    "imageio-ffmpeg==0.6.0",
+    "kornia==0.8.0",
+    "DeepCache==0.1.1",
+    "insightface==0.7.3",
+    "albumentations==1.4.3",
+    "onnxruntime==1.27.0",
+    "matplotlib==3.10.8",
+    "ffmpeg-python==0.2.0",
+    "tokenizers==0.23.2",
+    "safetensors==0.8.0",
+    "kernels==0.19.3",
+    # Upstream commit containing the GHSA-rr9w-vmjp-9cg9 security fix.
+    "pillow @ git+https://github.com/python-pillow/Pillow.git@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08",
+]
+
+[tool.uv]
+override-dependencies = [
+    { package = { name = "tokenizers", version = "0.23.2" }, dependencies = ["huggingface-hub>=0.16.4"] },
+]
