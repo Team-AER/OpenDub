@@ -21,32 +21,39 @@ candidates:
     worker: judge_emotion
     env: judge_emotion
     kind: local
-    params: {model: emotion2vec, avd: false}
+    params: {model: emotion2vec, avd: false, hub: hf, e2v_model: emotion2vec/emotion2vec_plus_large,
+             e2v_revision: 6c303ba987b86b93193de93e34bb2b077a6bedc4}
     languages: "*"
     license: emotion2vec model licence (see card)
     ship_ok: null
     requires: {gpu: true, vram_gb: 2}
     url: https://huggingface.co/emotion2vec/emotion2vec_plus_large
-    params_b: 0.3
+    params_b: 0.162
     sources: [research:G4:2, compute-tiers:G4:spark]
     verified: {license: false, languages: false, vram: false, runs: false}
     notes: >-
       Utterance-embedding cosine. The 2026 "False Resonance" audit found this near chance across
-      a content/language change; ranked here to confirm on our data.
+      a content/language change; ranked here to confirm on our data. Weights from the HF mirror
+      (1.9 GB model.pt incl. optimizer state; 162M params counted from it, the card says ~300M):
+      FunASR's default ModelScope hub timed out in the test environment in the 2026-09-28 smoke.
   - id: emotion2vec-plus-large-posterior
     worker: judge_emotion
     env: judge_emotion
     kind: local
-    params: {model: emotion2vec, avd: false, score: emo_post_sim_emotion2vec}
+    params: {model: emotion2vec, avd: false, score: emo_post_sim_emotion2vec, hub: hf,
+             e2v_model: emotion2vec/emotion2vec_plus_large,
+             e2v_revision: 6c303ba987b86b93193de93e34bb2b077a6bedc4}
     languages: "*"
     license: emotion2vec model licence (see card)
     ship_ok: null
     requires: {gpu: true, vram_gb: 2}
     url: https://huggingface.co/emotion2vec/emotion2vec_plus_large
-    params_b: 0.3
+    params_b: 0.162
     sources: [research:G4:2, compute-tiers:G4:spark]
     verified: {license: false, languages: false, vram: false, runs: false}
-    notes: The categorical second opinion (9-class posterior cosine) rather than the embedding.
+    notes: >-
+      The categorical second opinion (9-class posterior cosine) rather than the embedding; same
+      HF-mirror weights as emotion2vec-plus-large.
   - id: odyssey-wavlm-avd
     worker: judge_emotion
     env: judge_emotion

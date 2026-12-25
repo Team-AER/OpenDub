@@ -76,14 +76,23 @@ def audit_items(lang: str, capabilities: list[str]) -> tuple[list[dict], list[di
 
 @builder("arena_audit", capabilities=["G1", "G3"], langs=["en", "hi", "ja"],
          license="user's own marks on arena outputs (private)")
-def arena_audit(lang: str, n: int | None = None, capabilities: str | list[str] | None = None
-                ) -> list[Path]:
-    """Merge the user's ok/bad audit marks on voice outputs into the G1 and G3 packs."""
+def arena_audit(lang: str, n: int | None = None, capabilities: str | list[str] | None = None,
+                capability: str | None = None) -> list[Path]:
+    """Merge the user's ok/bad audit marks on voice outputs into the G1 and G3 packs.
+
+    ``capabilities``: the voice capabilities whose marked outputs are read (default all voice
+    capabilities); ``capability``: write only the ``G1`` or the ``G3`` pack (default both)."""
+    if capability not in (None, "G1", "G3"):
+        raise ValueError(f"arena_audit writes G1 and G3, not {capability}")
     caps = capabilities.split(",") if isinstance(capabilities, str) else (capabilities or
                                                                           VOICE_CAPS)
     g1, g3 = audit_items(lang, caps)
     if n:
         g1, g3 = g1[:n], g3[:n]
+    if capability == "G1":
+        g3 = []
+    elif capability == "G3":
+        g1 = []
     if not g1 and not g3:
         raise RuntimeError(f"no ok/bad audit marks on {', '.join(caps)} outputs in {lang} yet "
                            "(mark takes in `bench arena serve` first)")
@@ -92,6 +101,7 @@ def arena_audit(lang: str, n: int | None = None, capabilities: str | list[str] |
     if g1:
         out.append(merge_pack("G1", lang, g1, "arena_audit",
                               LICENSE.format(cap="G1", lang=lang, sources=src, n=len(g1))))
-    out.append(merge_pack("G3", lang, g3, "arena_audit",
-                          LICENSE.format(cap="G3", lang=lang, sources=src, n=len(g3))))
+    if g3 or capability != "G1":
+        out.append(merge_pack("G3", lang, g3, "arena_audit",
+                              LICENSE.format(cap="G3", lang=lang, sources=src, n=len(g3))))
     return out

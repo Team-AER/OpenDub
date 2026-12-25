@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import random
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -79,14 +80,16 @@ def archive_video_url(identifier: str) -> str:
         mp4 = str(f["name"]).lower().endswith(".mp4")
         size = int(f.get("size") or 0)
         return (not mp4, size < 5_000_000, size)
-    return f"https://archive.org/download/{identifier}/{min(files, key=rank)['name']}"
+    # names may hold spaces / non-ASCII ("Kumo to chûrippu (1943).mp4"): urllib needs them quoted
+    name = urllib.parse.quote(min(files, key=rank)["name"])
+    return f"https://archive.org/download/{urllib.parse.quote(identifier)}/{name}"
 
 
 def fetch_title(t: dict, src: Path) -> Path:
     if t.get("path"):
         return Path(t["path"]).expanduser()
     url = t.get("url") or archive_video_url(t["archive_id"])
-    dst = download(url, src / t["id"] / Path(url.split("?")[0]).name)
+    dst = download(url, src / t["id"] / urllib.parse.unquote(Path(url.split("?")[0]).name))
     if dst.suffix == ".zip":
         with zipfile.ZipFile(dst) as zf:
             names = [n for n in zf.namelist() if n.lower().endswith(VIDEO_EXT)]
@@ -154,7 +157,11 @@ def b4_titles(lang: str, n: int | None = None, *, titles_file: str | None = None
                      "refs": {"label": t["label"]},
                      "meta": {"title": t["id"], "duration_s": round(info["duration_s"], 3),
                               "orig_lang": t.get("lang", "*"),
-                              "source": t.get("url") or t.get("archive_id") or "local"}})
+                              "source": t.get("url") or t.get("archive_id") or "local",
+                              "evidence": "human_label"}})  # label assigned by people, per title
+    # titles_file entries may carry their own terms ("license"), e.g. private official clips
+    terms = sorted({str(t["license"]) for t in titles if t.get("license")})
+    extra = "".join(f"\n- {x}" for x in terms)
     return write_pack(capability, lang, rows, """# Content-type titles → B4
 
 Blender open movies: CC BY (Blender Foundation, https://studio.blender.org/films/), downloaded
@@ -162,4 +169,4 @@ from download.blender.org. archive.org titles: public domain per their item page
 from titles_file: see that file for sources and terms. Labels: live_action / 2d / 3d / mixed,
 assigned by title (Tears of Steel = mixed: live action with CG). Groups: title; ~30% of each pure
 class is the dev split used to fit trained heads.
-""")
+""" + (f"\nTerms of titles_file entries:{extra}\n" if extra else ""), source="b4_titles")

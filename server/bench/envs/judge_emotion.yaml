@@ -1,16 +1,32 @@
 name: judge_emotion
 python: ~/.opendub/envs/judge_emotion/bin/python
 description: >-
-  Emotion judges (workers/judge_emotion.py): emotion2vec+ large through FunASR (ModelScope
-  iic/emotion2vec_plus_large) and the Odyssey-2024 WavLM A/V/D model
-  (3loi/SER-Odyssey-Baseline-WavLM-Multi-Attributes, transformers remote code).
+  Emotion judges (workers/judge_emotion.py): emotion2vec+ large through FunASR, weights from the
+  Hugging Face mirror emotion2vec/emotion2vec_plus_large at a pinned revision (ModelScope, FunASR's
+  default hub, is unreachable from some hosts), the Odyssey-2024 WavLM A/V/D model
+  (3loi/SER-Odyssey-Baseline-WavLM-Multi-Attributes, transformers remote code) and transformers
+  SER classifiers (superb/hubert-large-superb-er). funasr 1.4.16 is pure Python (same wheel on
+  both arches); modelscope is only its declared dependency here. funasr's emotion2vec module
+  imports distutils, which Python 3.12 provides only through setuptools' shim (torch requires
+  setuptools<82); the check imports that module, since `import funasr` swallows such failures.
 setup:
   x86_64:
     - uv venv {prefix} --python 3.12
     - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-    - uv pip install --python {python} "funasr>=1.2" "modelscope>=1.20" "transformers>=4.46,<5" soundfile numpy librosa huggingface_hub
+    - uv pip install --python {python} funasr==1.4.16 modelscope==1.40.1 transformers==4.57.6 huggingface_hub==0.36.2 soundfile numpy librosa
   aarch64:
     - uv venv {prefix} --python 3.12
     - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-    - uv pip install --python {python} "funasr>=1.2" "modelscope>=1.20" "transformers>=4.46,<5" soundfile numpy librosa huggingface_hub
-check: "import torch, funasr, transformers, soundfile; assert torch.cuda.is_available()"
+    - uv pip install --python {python} funasr==1.4.16 modelscope==1.40.1 transformers==4.57.6 huggingface_hub==0.36.2 soundfile numpy librosa
+check: >-
+  import numpy, soundfile, torch, torchaudio.functional, transformers, funasr;
+  from huggingface_hub import snapshot_download;
+  from funasr import AutoModel;
+  from funasr.register import tables;
+  from funasr.models.emotion2vec.model import Emotion2vec;
+  from funasr.tokenizer.char_tokenizer import CharTokenizer;
+  from transformers import AutoFeatureExtractor, AutoModelForAudioClassification;
+  assert tables.model_classes.get("Emotion2vec") is Emotion2vec;
+  assert tables.tokenizer_classes.get("CharTokenizer") is CharTokenizer;
+  assert funasr.__version__ == "1.4.16", funasr.__version__;
+  assert torch.cuda.is_available()

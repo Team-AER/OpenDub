@@ -373,14 +373,23 @@ def test_e2_sim_builder_from_local_dir(data, tmp_path):
             sf.write(corpus / spk / f"{spk}_{u}.wav",
                      np.random.default_rng(u).normal(0, 0.1, 48000), 48000)
     (corpus / "transcripts.tsv").write_text("s1_0\thello\ns2_1\tworld\n")
-    e2_vctk_sim("hi", n=2, rates=(16000,), local_dir=str(corpus))
+    # the spoken language of a local corpus must be declared and match the pack language
+    with pytest.raises(ValueError, match="corpus_lang"):
+        e2_vctk_sim("hi", n=2, rates=(16000,), local_dir=str(corpus))
+    with pytest.raises(ValueError, match="cannot"):
+        e2_vctk_sim("hi", n=2, rates=(16000,), local_dir=str(corpus), corpus_lang="en")
+    (corpus / "s3").mkdir()                               # a 24 kHz speaker: no 48 kHz gold
+    sf.write(corpus / "s3" / "s3_0.wav", np.zeros(24000), 24000)
+    e2_vctk_sim("hi", n=3, rates=(16000,), local_dir=str(corpus), corpus_lang="hi")
     items = load_pack("E2", "hi")
-    assert len(items) == 2
+    assert len(items) == 2 and all(i.meta["speaker"] != "s3" for i in items)
     it = items[0]
     assert sf.info(it.inputs["audio"]).samplerate == 16000
     assert sf.info(it.refs["clean"]).samplerate == 48000
     assert Path(it.refs["ref_audio"]).exists() and it.meta["cutoff_hz"] == 8000
-    with pytest.raises(ValueError):
+    assert it.meta["lang"] == "hi" and it.meta["native_sr"] == 48000
+    assert it.meta["evidence"] == "source_reference"
+    with pytest.raises(ValueError, match="VCTK is English"):
         e2_vctk_sim("ja", n=1)
 
 

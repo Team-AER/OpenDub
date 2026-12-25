@@ -128,10 +128,14 @@ def pack_root(capability: str, lang: str) -> Path:
     return paths.eval_dir() / capability / lang
 
 
-def finish(capability: str, lang: str, rows: list[dict[str, Any]], license_md: str) -> Path:
+def finish(capability: str, lang: str, rows: list[dict[str, Any]], license_md: str, *,
+           source: str) -> Path:
+    """Write the D pack, merged per ``source`` (the builder name): D1 is fed by several
+    builders (fleurs_voice, seedtts_eval, cv3_eval, …), and rebuilding one replaces only its
+    own rows (see ``packs.write_pack``)."""
     if not rows:
         raise RuntimeError(f"{capability}/{lang}: the builder produced no items")
-    return write_pack(capability, lang, rows, license_md)
+    return write_pack(capability, lang, rows, license_md, source=source)
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

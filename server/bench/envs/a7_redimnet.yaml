@@ -11,4 +11,4 @@ setup:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
   - uv pip install --python {python} soundfile librosa numpy
-check: import torch; assert torch.cuda.is_available()
+check: import torch, librosa, soundfile, numpy; assert torch.cuda.is_available()

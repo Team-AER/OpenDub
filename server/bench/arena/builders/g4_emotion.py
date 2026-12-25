@@ -25,7 +25,8 @@ LICENSE = """# Emotion pairs from {corpus}
 
 Source: user-supplied {corpus} copy ({terms}). {n} pairs, {pos} same-emotion / {neg} different;
 speakers and texts always differ within a pair{xl}. refs.emo = 1 same emotion, 0 different.
-Groups: reference speaker.
+Evidence: label_proxy — the corpus's acted emotion categories stand in for perceived emotion
+similarity; no listener rated these pairs. Groups: reference speaker.
 """
 
 
@@ -96,7 +97,9 @@ def emotion_pairs(lang: str, n: int | None = 300, seed: int = 0, corpus: str | N
              "inputs": {"audio": p["take"]["path"], "ref_audio": p["ref"]["path"]},
              "refs": {"emo": p["same"]},
              "meta": {"take_emotion": p["take"]["emo"], "ref_emotion": p["ref"]["emo"],
-                      "cross_lingual": p["ref"]["lang"] != p["take"]["lang"]}}
+                      "cross_lingual": p["ref"]["lang"] != p["take"]["lang"],
+                      # same/different acted category, not a perceived-similarity rating
+                      "evidence": "label_proxy"}}
             for i, p in enumerate(pairs)]
     if not rows:
         raise RuntimeError(f"no {corpus} pairs for {lang} under {base}")

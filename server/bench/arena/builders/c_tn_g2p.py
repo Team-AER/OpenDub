@@ -50,9 +50,10 @@ def _base(lang: str, task: str) -> str:
 
 @builder("nemo_tn_tests", capabilities=["C5"], langs=["en.tn", "hi.tn", "ja.tn"],
          license="Apache-2.0")
-def nemo_tn_tests(lang: str, n_per_class: int | None = 50, seed: int = 0,
+def nemo_tn_tests(lang: str, n: int | None = 50, seed: int = 0,
                   capability: str = "C5") -> Path:
-    """NeMo-text-processing TN test cases (written~spoken) per semiotic class."""
+    """NeMo-text-processing TN test cases (written~spoken) per semiotic class. ``n``: at most
+    n cases *per class* (default 50; ``None`` = all)."""
     base = _base(lang, "tn")
     tgz = github_tarball("NVIDIA/NeMo-text-processing", NEMO_REFS, sources_dir("nemo_tn"))
     marker = f"tests/nemo_text_processing/{base}/data_text_normalization/"
@@ -62,10 +63,11 @@ def nemo_tn_tests(lang: str, n_per_class: int | None = 50, seed: int = 0,
     for name, data in sorted(files.items()):
         cls = name.rsplit("/", 1)[-1].removeprefix("test_cases_").removesuffix(".txt")
         pairs = [ln.split("~", 1) for ln in read_text_bytes(data).splitlines() if "~" in ln]
-        for k, (written, spoken) in enumerate(sample(pairs, n_per_class, seed)):
+        for k, (written, spoken) in enumerate(sample(pairs, n, seed)):
             items.append({"id": f"nemo-{base}-{cls}-{k}", "group": cls, "split": "test",
                           "inputs": {"text": written.strip()}, "refs": {"text": spoken.strip()},
                           "meta": {"task": "tn", "semiotic_class": cls, "lang": base,
+                                   "evidence": "human_transcript",
                                    "source": "nemo_tn_tests"}})
     if not items:
         raise FileNotFoundError(f"no NeMo TN test cases for {base!r} in {tgz}")
@@ -73,7 +75,7 @@ def nemo_tn_tests(lang: str, n_per_class: int | None = 50, seed: int = 0,
         f"NeMo-text-processing TN test cases ({base})",
         "https://github.com/NVIDIA/NeMo-text-processing (tests/nemo_text_processing)",
         "Apache-2.0", "Grouped by semiotic class. nemo-tn was developed against these: its "
-        "score is an upper bound."))
+        "score is an upper bound."), source="nemo_tn_tests")
 
 
 def _table_rows(name: str, data: bytes) -> list[dict]:
@@ -87,8 +89,10 @@ def _table_rows(name: str, data: bytes) -> list[dict]:
     return list(csv.DictReader(io.StringIO(text), dialect=dialect))
 
 
-_WRITTEN = ("written", "input", "source", "text", "unnormalized", "before")
-_SPOKEN = ("spoken", "output", "target", "normalized", "verbalized", "after", "reference")
+_WRITTEN = ("written", "input", "source", "text", "unnormalized", "before",
+            "original_text")  # PolyNorm-Bench <locale>_groundtruth.jsonl
+_SPOKEN = ("spoken", "output", "target", "normalized", "verbalized", "after", "reference",
+           "normalized_text")
 
 
 def _pick(row: dict, keys: tuple[str, ...]) -> str | None:
@@ -123,11 +127,12 @@ def polynorm(lang: str, n: int | None = 500, seed: int = 0, capability: str = "C
     items = [{"id": f"polynorm-{base}-{k}", "group": cls, "split": "test",
               "inputs": {"text": w}, "refs": {"text": s},
               "meta": {"task": "tn", "semiotic_class": cls, "lang": base, "file": f,
-                       "source": "polynorm"}}
+                       "source": "polynorm", "evidence": "human_transcript"}}
              for k, (w, s, cls, f) in enumerate(sample(rows, n, seed))]
     return write_pack(capability, lang, items, license_md(
         f"PolyNorm-Bench ({base})", "https://github.com/apple/ml-speech-polynorm-bench",
-        "CC-BY-NC-ND-4.0 — eval-only, no derivatives redistributed", "Groups = class."))
+        "CC-BY-NC-ND-4.0 — eval-only, no derivatives redistributed", "Groups = class."),
+        source="polynorm")
 
 
 @builder("wikipron", capabilities=["C5"], langs=["en.g2p", "hi.g2p", "ja.g2p"],
@@ -148,12 +153,13 @@ def wikipron(lang: str, n: int | None = 1000, seed: int = 0, capability: str = "
     chosen = sample(sorted(seen.items()), n, seed)
     items = [{"id": f"wikipron-{base}-{k}", "group": word, "split": "test",
               "inputs": {"text": word}, "refs": {"text": ipa},
-              "meta": {"task": "g2p", "lang": base, "source": f"wikipron:{fname}"}}
+              "meta": {"task": "g2p", "lang": base, "source": f"wikipron:{fname}",
+                       "evidence": "human_transcript"}}
              for k, (word, ipa) in enumerate(chosen)]
     return write_pack(capability, lang, items, license_md(
         f"WikiPron {fname}", "https://github.com/CUNY-CL/wikipron (data/scrape/tsv)",
         "Wiktionary content (CC-BY-SA); WikiPron code Apache-2.0",
-        "Single words, first listed pronunciation; phones space-separated."))
+        "Single words, first listed pronunciation; phones space-separated."), source="wikipron")
 
 
 # ------------------------------------------------------------------ in-house templates
@@ -205,8 +211,9 @@ TEMPLATE_HEADER = ["id", "semiotic_class", "written", "spoken", "notes"]
 
 @builder("c5_inhouse", capabilities=["C5"], langs=sorted(SEEDS),
          license="in-house (OpenDub annotations)")
-def c5_inhouse(lang: str, capability: str = "C5") -> Path:
-    """In-house hi/ja semiotic-class TN and ja reading items from an annotation template."""
+def c5_inhouse(lang: str, n: int | None = None, seed: int = 0, capability: str = "C5") -> Path:
+    """In-house hi/ja semiotic-class TN and ja reading items from an annotation template.
+    ``n``: at most n filled rows, seeded sample (default all, in file order)."""
     if lang not in SEEDS:
         raise ValueError(f"no in-house template for {lang!r} (have {sorted(SEEDS)})")
     tsv = sources_dir("c5_inhouse") / f"{lang}.tsv"
@@ -224,6 +231,8 @@ def c5_inhouse(lang: str, capability: str = "C5") -> Path:
     if not rows:
         print(f"c5_inhouse: {tsv} has no filled `spoken` values yet")
         return tsv
+    if n:
+        rows = sample(rows, n, seed)
     task = lang.split(".", 1)[1]
     items = [{"id": r["id"], "group": r["semiotic_class"], "split": "test",
               "inputs": {"text": r["written"]}, "refs": {"text": r["spoken"]},
@@ -232,4 +241,4 @@ def c5_inhouse(lang: str, capability: str = "C5") -> Path:
                        "notes": r.get("notes", "")}} for r in rows]
     return write_pack(capability, lang, items, license_md(
         f"OpenDub in-house C5 items ({lang})", str(tsv), "in-house annotations",
-        "Groups = semiotic class."))
+        "Groups = semiotic class."), source="c5_inhouse")

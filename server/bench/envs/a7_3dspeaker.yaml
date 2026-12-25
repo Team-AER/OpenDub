@@ -1,15 +1,37 @@
 name: a7_3dspeaker
 python: ~/.opendub/envs/a7_3dspeaker/bin/python
-description: 3D-Speaker models (ERes2NetV2, CAM++) through the ModelScope speaker-verification pipeline.
+description: >-
+  3D-Speaker ERes2NetV2 / CAM++ (workers/a7_3dspeaker.py; Apache-2.0): models built directly from
+  the 3D-Speaker repo at a pinned commit, checkpoints from ModelScope (explicit endpoint, pinned
+  revision, sha256-checked). Pure PyTorch, so the same recipe works on aarch64 (Spark) with cu130.
 setup:
   x86_64:
-  - uv venv {prefix} --python 3.12
-  - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} modelscope addict datasets simplejson sortedcontainers soundfile
-    librosa numpy
+    - uv venv {prefix} --python 3.12
+    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+    - uv pip install --python {python} modelscope==1.40.1 modelscope-hub==0.4.5 scipy pyyaml soundfile==0.14.0 numpy
+    - test -d {home}/.opendub/src/3D-Speaker || git clone https://github.com/modelscope/3D-Speaker {home}/.opendub/src/3D-Speaker
+    - git -C {home}/.opendub/src/3D-Speaker checkout 065629c313eaf1a01c65c640c46d77e61e9607b4
   aarch64:
-  - uv venv {prefix} --python 3.12
-  - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} modelscope addict datasets simplejson sortedcontainers soundfile
-    librosa numpy
-check: import modelscope
+    - uv venv {prefix} --python 3.12
+    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
+    - uv pip install --python {python} modelscope==1.40.1 modelscope-hub==0.4.5 scipy pyyaml soundfile==0.14.0 numpy
+    - test -d {home}/.opendub/src/3D-Speaker || git clone https://github.com/modelscope/3D-Speaker {home}/.opendub/src/3D-Speaker
+    - git -C {home}/.opendub/src/3D-Speaker checkout 065629c313eaf1a01c65c640c46d77e61e9607b4
+# Imports exactly what the worker (and a7_common) imports, including the speakerlab classes it
+# builds (speakerlab.process.processor pulls scipy and pyyaml through its own imports).
+check: |
+  import os, sys
+  import numpy, soundfile, torch, torchaudio.functional
+  from modelscope.hub.snapshot_download import snapshot_download
+  sys.path.insert(0, os.path.expanduser("~/.opendub/src/3D-Speaker"))
+  from speakerlab.models.campplus.DTDNN import CAMPPlus
+  from speakerlab.models.eres2net.ERes2NetV2 import ERes2NetV2
+  from speakerlab.process.processor import FBank
+  assert torch.cuda.is_available()
+notes: >-
+  No ModelScope pipeline (it needs the full modelscope[audio] stack and defaults to modelscope.cn,
+  which timed out in the smoke-test environment; modelscope's .cn -> .ai fallback only triggers on "not found").
+  The worker calls modelscope.hub.snapshot_download with an explicit endpoint (default
+  https://www.modelscope.ai), a pinned .ai commit and allow_patterns, then constructs the model
+  class itself with the args from 3D-Speaker's speakerlab/bin/infer_sv.py. The 3D-Speaker checkout
+  is shared with bench/envs/judge_speaker.yaml at the same commit.

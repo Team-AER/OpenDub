@@ -38,6 +38,8 @@ from ._aphase import (
 )
 
 SR = 16000
+# a TextGrid counts as human only once the user marked it done; stubs are never gold
+A5_EVIDENCE = {"gold": "human_boundary", "pseudo": "model_proxy", "none": "none"}
 
 
 def _tokenizer():
@@ -102,11 +104,11 @@ def a5_align_gold(lang: str, n: int | None = 150, seed: int = 0, pseudo_dir: str
         if text_source == "asr" and asr_dir and (Path(asr_dir) / f"{c['id']}.json").exists():
             text = json.loads((Path(asr_dir) / f"{c['id']}.json").read_text())["text"]
         suffix = "" if text_source == "gold" else f"-{text_source}"
+        ref_kind = "gold" if "words" in refs else ("pseudo" if refs else "none")
         rows.append({"id": f"align-{c['id']}{suffix}", "group": c["group"], "split": "test",
                      "inputs": {"audio": str(rel), "text": text}, "refs": refs,
                      "meta": {"duration_s": round(len(x) / SR, 3), "text_source": text_source,
-                              "ref_kind": "gold" if "words" in refs else
-                              ("pseudo" if refs else "none"),
+                              "ref_kind": ref_kind, "evidence": A5_EVIDENCE[ref_kind],
                               "textgrid": str(tg)}})
     lic = (f"# A5 alignment ({lang})\n\nAudio + text: {FLEURS_NOTE}\nGold word boundaries: "
            f"user-corrected TextGrids in {gold_dir} ({n_gold} items, {n_bounds} boundaries at "

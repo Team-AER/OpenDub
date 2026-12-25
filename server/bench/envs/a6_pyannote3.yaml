@@ -6,9 +6,13 @@ setup:
   x86_64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} pyannote.audio==3.4.0 soundfile librosa numpy
+  - uv pip install --python {python} pyannote.audio==3.4.0 "huggingface_hub==0.36.2" soundfile librosa numpy
   aarch64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} pyannote.audio==3.4.0 soundfile librosa numpy
-check: import pyannote.audio, torch; assert torch.cuda.is_available()
+  - uv pip install --python {python} pyannote.audio==3.4.0 "huggingface_hub==0.36.2" soundfile librosa numpy
+check: "import pyannote.audio, torch, huggingface_hub; assert torch.cuda.is_available(); assert huggingface_hub.__version__.startswith('0.'), 'pyannote 3.x passes use_auth_token, removed in huggingface_hub 1.0'"
+notes: >-
+  huggingface_hub is pinned below 1.0: pyannote.audio 3.4.0's Model.from_pretrained still calls
+  hf_hub_download(use_auth_token=…), which 1.0 removed (A7 smoke 2026-10-13). torch stays at 2.8
+  because pyannote 3.x needs torchaudio's old backend API.

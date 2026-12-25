@@ -1,15 +1,39 @@
 name: a7_wespeaker
 python: ~/.opendub/envs/a7_wespeaker/bin/python
-description: WeSpeaker (Apache-2.0), pinned commit; models from HF Wespeaker/* repos.
+description: >-
+  WeSpeaker model zoo (workers/a7_wespeaker.py; Apache-2.0 code) at a pinned commit, models only:
+  checkpoints (avg_model.pt + config.yaml) from Hugging Face at pinned revisions. Pure PyTorch,
+  so the same recipe works on aarch64 (Spark) with cu130 torch.
 setup:
   x86_64:
-  - uv venv {prefix} --python 3.12
-  - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} git+https://github.com/wenet-e2e/wespeaker.git@9fecd6cb4f47475d01761d87c826298dff4ef18c
-    huggingface_hub soundfile librosa numpy
+    - uv venv {prefix} --python 3.12
+    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+    - uv pip install --python {python} huggingface_hub==2.2.0 pyyaml soundfile==0.14.0 numpy
+    - uv pip install --python {python} --no-deps "wespeaker @ git+https://github.com/wenet-e2e/wespeaker.git@9fecd6cb4f47475d01761d87c826298dff4ef18c"
   aarch64:
-  - uv venv {prefix} --python 3.12
-  - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} git+https://github.com/wenet-e2e/wespeaker.git@9fecd6cb4f47475d01761d87c826298dff4ef18c
-    huggingface_hub soundfile librosa numpy
-check: import wespeaker
+    - uv venv {prefix} --python 3.12
+    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
+    - uv pip install --python {python} huggingface_hub==2.2.0 pyyaml soundfile==0.14.0 numpy
+    - uv pip install --python {python} --no-deps "wespeaker @ git+https://github.com/wenet-e2e/wespeaker.git@9fecd6cb4f47475d01761d87c826298dff4ef18c"
+# Imports exactly what the worker (and a7_common) imports, wespeaker the way the worker does:
+# models only, without the package __init__ (see import_wespeaker_models in the worker).
+check: |
+  import importlib.util, sys, types
+  import huggingface_hub, numpy, soundfile, torch, torchaudio.compliance.kaldi, torchaudio.functional, yaml
+  from huggingface_hub import snapshot_download
+  pkg = types.ModuleType("wespeaker")
+  pkg.__path__ = list(importlib.util.find_spec("wespeaker").submodule_search_locations)
+  sys.modules["wespeaker"] = pkg
+  from wespeaker.models.resnet import ResNet293
+  from wespeaker.models.campplus import CAMPPlus
+  from wespeaker.models.ecapa_tdnn import ECAPA_TDNN_GLOB_c512
+  from wespeaker.models.samresnet import SimAM_ResNet34_ASP, SimAM_ResNet100_ASP
+  assert "s3prl" not in sys.modules
+  assert torch.cuda.is_available()
+notes: >-
+  wespeaker is installed --no-deps: `import wespeaker` is broken on torchaudio >= 2.9 (package
+  __init__ -> CLI -> s3prl 0.4.18 calls torchaudio.set_audio_backend; the CLI also needs
+  silero-vad, kaldiio, onnxruntime), and wespeaker.load_model_local does not exist at this commit.
+  The worker imports only wespeaker.models.* (torch-only) and mirrors
+  Speaker.extract_embedding_from_pcm itself; audio is decoded with soundfile, so no torchcodec.
+  Same pinned commit as bench/envs/judge_speaker.yaml (the G2 wespeaker-resnet293 judge).

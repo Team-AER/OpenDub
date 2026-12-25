@@ -112,7 +112,7 @@ def b_local(lang: str, n: int | None = None, *, capability: str = "B2",
 Local media and annotations from {ann}. Eval-only and private: never commit or redistribute
 (official-upload clips are the rights holders'; archive.org items are public domain per their
 pages). Groups: as annotated (default: media file).
-""")
+""", source="b_local")
 
 
 @builder("archive_pd_template", capabilities=["B2"], langs=["en", "hi", "ja"],

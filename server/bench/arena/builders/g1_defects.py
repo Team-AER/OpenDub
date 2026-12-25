@@ -91,7 +91,8 @@ def build_items(rows: list[dict], audio_dir: Path, out_dir: Path, *, seed: int =
         manifest.append({"id": f"g1-{Path(r['file']).stem}", "group": r["sid"], "split": "test",
                          "inputs": {"audio": f"audio/{name}", "text": r["text"]},
                          "refs": {"text": r["text"], "defective": 0 if clean else 1},
-                         "meta": {"duration_s": round(len(y) / SR, 3), "defect": defect}})
+                         "meta": {"duration_s": round(len(y) / SR, 3), "defect": defect,
+                                  "evidence": "controlled_alteration"}})
     return manifest
 
 

@@ -6,11 +6,13 @@ setup:
   x86_64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} transformers==5.17.0 accelerate 'mistral-common[audio]' soundfile
-    librosa numpy
+  - uv pip install --python {python} transformers==5.17.0 accelerate 'mistral-common[audio]'
+    bitsandbytes==0.50.2 soundfile librosa numpy
   aarch64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} transformers==5.17.0 accelerate 'mistral-common[audio]' soundfile
-    librosa numpy
-check: import transformers, torch; assert torch.cuda.is_available()
+  - uv pip install --python {python} transformers==5.17.0 accelerate 'mistral-common[audio]'
+    bitsandbytes==0.50.2 soundfile librosa numpy
+check: import transformers, torch, bitsandbytes; assert torch.cuda.is_available()
+notes: bitsandbytes for the INT8 VibeVoice-ASR checkpoint (card asks >= 0.48.1; 0.50.2 has
+  manylinux x86_64 and aarch64 wheels).

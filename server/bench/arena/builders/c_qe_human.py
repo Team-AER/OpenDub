@@ -31,7 +31,8 @@ from ._ctext import (
     tar_members,
 )
 
-MTME_URL = "https://storage.googleapis.com/mt-metrics-eval/mt-metrics-eval-v2.tgz"
+# The GCS bucket now answers 403; mt-metrics-eval moved the package to the WMT site (2026-04).
+MTME_URL = "https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz"
 MTME_LPS = {("wmt24", "en-hi"): "en-hi", ("wmt24", "en-ja"): "en-ja",
             ("wmt25", "en-ja"): "en-ja_JP"}
 MTME_PROTOCOL = {"wmt24": "esa", "wmt25": "esa-human1"}
@@ -62,12 +63,14 @@ def wmt23_qe_da(lang: str = "en-hi", n: int | None = 1000, seed: int = 0, split:
                          "src_lang": src, "tgt_lang": tgt},
               "refs": {"human": float(r["z_mean"]), "src_id": int(r["index"])},
               "meta": {"src_lang": src, "tgt_lang": tgt, "source": "wmt23_qe",
-                       "protocol": "da-z", "da_mean": float(r["mean"]) if r.get("mean") else None}}
+                       "protocol": "da-z", "da_mean": float(r["mean"]) if r.get("mean") else None,
+                       "evidence": "human_rating"}}
              for r in rows]
     return write_pack(capability, lang, items, license_md(
         f"WMT23 QE DA {lang} ({split})", "https://github.com/WMT-QE-Task/wmt-qe-2023-data",
         "not stated in the repository (research data; treat as eval-only)",
-        "human = z_mean (standardised DA). One MT output per source segment."))
+        "human = z_mean (standardised DA). One MT output per source segment."),
+        source="wmt23_qe_da")
 
 
 def _mtme_files(year: str, lp: str) -> dict[str, bytes]:
@@ -95,9 +98,10 @@ def parse_seg_scores(text: str) -> dict[str, list[float | None]]:
 
 
 @builder("mtme", capabilities=["C4"], langs=["en-hi", "en-ja"], license="per WMT year (eval)")
-def mtme(lang: str, n_sources: int | None = 200, seed: int = 0, year: str = "wmt24",
+def mtme(lang: str, n: int | None = 200, seed: int = 0, year: str = "wmt24",
          capability: str = "C4") -> Path:
-    """mt-metrics-eval human ESA scores (WMT24 en→hi/en→ja; WMT25 en→ja_JP)."""
+    """mt-metrics-eval human ESA scores (WMT24 en→hi/en→ja; WMT25 en→ja_JP). ``n``: number of
+    sampled *source segments* (each brings every system's scored output; ``None`` = all)."""
     src, tgt = split_direction(lang)
     lp = MTME_LPS[(year, lang)]
     files = _mtme_files(year, lp)
@@ -116,7 +120,7 @@ def mtme(lang: str, n_sources: int | None = 200, seed: int = 0, year: str = "wmt
     ref_name = refs[0].split(f"{lp}.", 1)[1].rsplit(".", 1)[0] if refs else None
     outputs = {k.rsplit("/", 1)[1].rsplit(".", 1)[0]: read_text_bytes(v).splitlines()
                for k, v in files.items() if k.startswith(f"system-outputs/{lp}/")}
-    chosen = sample(list(range(len(sources))), n_sources, seed)
+    chosen = sample(list(range(len(sources))), n, seed)
     items = []
     for i in sorted(chosen):
         doc = docs[i].split("\t")[-1] if i < len(docs) else str(i)
@@ -133,10 +137,11 @@ def mtme(lang: str, n_sources: int | None = 200, seed: int = 0, year: str = "wmt
             items.append({"id": f"{year}-{lp}-{i}-{sysname}", "group": doc, "split": "test",
                           "inputs": inputs, "refs": {"human": human, "src_id": i},
                           "meta": {"src_lang": src, "tgt_lang": tgt, "system": sysname,
-                                   "source": f"mtme-{year}", "protocol": protocol}})
+                                   "source": f"mtme-{year}", "protocol": protocol,
+                                   "evidence": "human_rating"}})
     return write_pack(capability, lang, items, license_md(
         f"mt-metrics-eval {year} {lp} ({protocol})",
         "https://github.com/google-research/mt-metrics-eval (mt-metrics-eval-v2.tgz)",
         "WMT shared-task data terms (research/evaluation)",
         f"Human {protocol} segment scores for every system on {len(chosen)} sampled source "
-        f"segments; groups = documents; inputs.reference = {ref_name}."))
+        f"segments; groups = documents; inputs.reference = {ref_name}."), source=f"mtme-{year}")

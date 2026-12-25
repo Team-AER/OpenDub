@@ -25,7 +25,8 @@ def load(params: dict, lang: str):
     if "redimnet2" in repo.lower():
         kw.setdefault("pretrained", True)
     model = torch.hub.load(repo, params.get("entry", "redimnet2"), trust_repo=True, **kw)
-    return {"model": model.cuda().eval(), "params": params}
+    device = params.get("device") or ("cuda" if torch.cuda.is_available() else "cpu")
+    return {"model": model.to(device).eval(), "params": params, "device": device}
 
 
 def run(state: dict, item: dict, out: Path) -> dict:
@@ -35,7 +36,8 @@ def run(state: dict, item: dict, out: Path) -> dict:
     def embed(path: str):
         y, _ = librosa.load(path, sr=16000, mono=True)
         with torch.no_grad():
-            return state["model"](torch.from_numpy(y)[None].cuda()).squeeze(0).cpu().numpy()
+            x = torch.from_numpy(y)[None].to(state["device"])
+            return state["model"](x).squeeze(0).cpu().numpy()
 
     return score_item(embed, item, out, state["params"])
 

@@ -10,6 +10,8 @@ import os
 import shutil
 import subprocess
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -27,15 +29,41 @@ def sources(name: str) -> Path:
     return d
 
 
-def download(url: str, dest: Path) -> Path:
-    """Fetch ``url`` to ``dest`` once (atomic rename; a partial file never looks complete)."""
+def download(url: str, dest: Path, *, retries: int = 5) -> Path:
+    """Fetch ``url`` to ``dest`` once (atomic rename; a partial file never looks complete).
+
+    A leftover ``<dest>.part`` is resumed with a ``Range`` request (multi-GB archives from
+    DataShare/Zenodo drop mid-way); a server that ignores the range restarts the file. 5xx
+    answers and dropped connections are retried with backoff."""
     if dest.exists() and dest.stat().st_size > 0:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "opendub-arena/1"})
-    with urllib.request.urlopen(req, timeout=120) as r, tmp.open("wb") as f:
-        shutil.copyfileobj(r, f, length=1 << 20)
+    for attempt in range(retries):
+        have = tmp.stat().st_size if tmp.exists() else 0
+        headers = {"User-Agent": "opendub-arena/1"}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                resume = r.status == 206
+                if have and not resume:
+                    print(f"  · {dest.name}: server ignored the range, restarting")
+                with tmp.open("ab" if resume else "wb") as f:
+                    shutil.copyfileobj(r, f, length=1 << 20)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 416 and have:        # range past the end: the file was complete
+                break
+            if e.code < 500 or attempt == retries - 1:
+                raise
+            print(f"  · {dest.name}: HTTP {e.code}, retrying in {30 * (attempt + 1)} s")
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            if attempt == retries - 1:
+                raise
+            print(f"  · {dest.name}: {e}, retrying in {30 * (attempt + 1)} s")
+        time.sleep(30 * (attempt + 1))
     tmp.rename(dest)
     return dest
 
@@ -50,6 +78,25 @@ def user_path(value: str | Path | None, env: str, what: str, how: str) -> Path:
     if not p.exists():
         raise FileNotFoundError(f"{what}: {p} does not exist. {how}")
     return p
+
+
+def speaker_corpus(root: str | Path) -> list[dict]:
+    """Speaker-labelled takes laid out as ``root/<speaker id>/<utt>.wav|flac`` with an optional
+    ``root/transcripts.tsv`` (``utt<TAB>text``): [{file (absolute), speaker, text, uid}].
+    The folder name is the speaker id — only use corpora whose speaker labels are real."""
+    base = Path(root).expanduser()
+    if not base.is_dir():
+        raise FileNotFoundError(f"speaker corpus {base} does not exist")
+    texts: dict[str, str] = {}
+    tsv = base / "transcripts.tsv"
+    if tsv.exists():
+        for line in tsv.read_text(encoding="utf-8").splitlines():
+            if "\t" in line:
+                k, v = line.split("\t", 1)
+                texts[Path(k).stem] = v.strip()
+    files = sorted(p for p in base.glob("*/*") if p.suffix.lower() in (".wav", ".flac"))
+    return [{"file": str(f.resolve()), "speaker": f.parent.name, "text": texts.get(f.stem, ""),
+             "uid": f"{f.parent.name}-{f.stem}"} for f in files]
 
 
 # ------------------------------------------------------------------ audio

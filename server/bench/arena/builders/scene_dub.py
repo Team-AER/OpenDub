@@ -40,10 +40,13 @@ MEDIA_EXT = AUDIO_EXT | VIDEO_EXT
 LICENSE = """# SPY×FAMILY picture + official {lang} dub ({capability})
 
 Built by `bench/arena/builders/scene_dub.py` from the SCENE pack (official Muse Asia uploads of
-SPY×FAMILY ep. 1: Japanese original and the official {lang} dub). Eval-only, private, never
-committed or redistributed. The official dub audio drives the picture; its line timings (when
+SPY×FAMILY ep. 1: Japanese original and the official {lang} dub). Private evaluation only:
+never committed or redistributed. The official dub audio drives the picture; its line timings (when
 the SCENE pack has them) are the reference speech track.
-Groups: scene / shot id from the SCENE manifest.
+Evidence (meta.evidence): the reference speech track is ASR segment times (model_proxy) or, when
+absent, an energy VAD at judge time; F3's flap_f1 compares it with the *candidate-reported*
+payload.mouth_open. Neither side is a human frame-level mouth annotation: not gold.
+Groups: the SCENE clip (scene) id; meta.title = the SCENE group (the episode).
 """
 
 
@@ -130,10 +133,12 @@ def resolve(row: dict, lang: str, root: Path, *, video_key: str | None = None,
     dub_speech = next((v for pth, v in leaves if {"dub", lang} <= _tokens(pth)
                        and _tokens(pth) & {"segments", "lines", "speech", "turns"}
                        and _is_intervals(v)), None)
+    speech_from = "manifest" if dub_speech is not None else None
     asr = as_json((row.get("refs") or {}).get(f"dub_{lang}_asr"), root)
     if dub_speech is None and asr is not None:
         segs = asr.get("segments") or []
         dub_speech = [[s["start"], s["end"]] for s in segs if "start" in s and "end" in s] or None
+        speech_from = "asr" if dub_speech else None
     src_audio = as_path((row.get("inputs") or {}).get("audio"))
     src_speech = next((v for pth, v in leaves if "dub" not in _tokens(pth)
                        and _tokens(pth) & {"segments", "lines", "speech", "turns"}
@@ -141,9 +146,23 @@ def resolve(row: dict, lang: str, root: Path, *, video_key: str | None = None,
     offset = meta.get("dub_offset_s")
     offset = float(offset.get(lang, 0.0)) if isinstance(offset, dict) else float(offset or 0.0)
     return {"video": video, "dub": dub, "t0": t0, "t1": t1, "offset": offset,
-            "src_audio": src_audio,
+            "src_audio": src_audio, "dub_speech_from": speech_from,
             "dub_speech": _intervals(dub_speech, t0, t1) if dub_speech else None,
             "src_speech": _intervals(src_speech, t0, t1) if src_speech else None}
+
+
+def speech_evidence(speech_from: str | None) -> dict[str, str]:
+    """What ``refs.dub_speech`` (the F3 flap reference) actually is, for ``meta.evidence``."""
+    if speech_from == "asr":
+        return {"evidence": "model_proxy",
+                "evidence_note": "refs.dub_speech = ASR segment times of the official dub"}
+    if speech_from == "manifest":
+        return {"evidence": "unverified",
+                "evidence_note": "refs.dub_speech = line intervals found in the SCENE manifest "
+                                 "(provenance not recorded)"}
+    return {"evidence": "model_proxy",
+            "evidence_note": "no refs.dub_speech: the F3 judge falls back to an energy VAD "
+                             "of the dub audio"}
 
 
 def build_rows(lang: str, capability: str, *, n: int | None, max_s: float,
@@ -184,11 +203,16 @@ def build_rows(lang: str, capability: str, *, n: int | None, max_s: float,
         refs: dict[str, Any] = {}
         if r["dub_speech"] is not None:
             refs["dub_speech"] = [iv for iv in r["dub_speech"] if iv[0] < dur]
-        rows.append({"id": f"spyfam-{stem}", "group": str(src.get("group") or src["id"]),
+        # group = the SCENE clip (scene): SCENE's own group is the whole episode, which would
+        # leave the bootstrap a single group
+        rows.append({"id": f"spyfam-{stem}", "group": str(src["id"]),
                      "split": split, "inputs": inputs, "refs": refs,
                      "meta": {"kind": "cross", "content": "2d_animation", "source": "spy_family",
+                              "title": src.get("group"),
                               "src_lang": "ja", "duration_s": round(dur, 3),
-                              "audio_duration_s": round(dur, 3), "fps": 25}})
+                              "audio_duration_s": round(dur, 3), "fps": 25,
+                              **speech_evidence(r["dub_speech_from"] if "dub_speech" in refs
+                                                else None)}})
         if n and len(rows) >= n:
             break
     return rows
@@ -196,11 +220,17 @@ def build_rows(lang: str, capability: str, *, n: int | None, max_s: float,
 
 @builder(SOURCE, capabilities=["F3", "F1"], langs=["en", "hi"],
          license="official uploads (eval-only, private)")
-def scene_dub(lang: str, n: int | None = None, capability: str = "F3", max_s: float = 30.0,
-              video_key: str | None = None, dub_key: str | None = None,
-              dub_offset_s: float | None = None, both: bool = True) -> list[Path]:
-    """SPY×FAMILY picture driven by the official dub: F3 test split + F1 control split."""
-    caps = ["F3", "F1"] if both else [capability]
+def scene_dub(lang: str, n: int | None = None, capability: str | None = None,
+              max_s: float = 30.0, video_key: str | None = None, dub_key: str | None = None,
+              dub_offset_s: float | None = None, both: bool | None = None) -> list[Path]:
+    """SPY×FAMILY picture driven by the official dub: F3 test split + F1 control split.
+
+    By default both packs are written; ``capability="F3"|"F1"`` (``arena pack scene_dub
+    --cap F1``) writes only that one unless ``both=True``."""
+    if capability is not None and capability not in ("F3", "F1"):
+        raise ValueError(f"scene_dub builds F3 and F1, not {capability}")
+    whole = both if both is not None else capability is None
+    caps = ["F3", "F1"] if whole else [capability or "F3"]
     roots = []
     for cap in caps:
         rows = build_rows(lang, cap, n=n, max_s=max_s, video_key=video_key, dub_key=dub_key,

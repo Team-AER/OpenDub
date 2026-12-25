@@ -147,7 +147,12 @@ def _write_programme(root: Path, pid: str, prog: dict[str, Any], group: str,
         rows.append({"id": f"{pid}-{dkey}", "group": group, "split": "test",
                      "inputs": {**inputs, "delivery": delivery}, "refs": refs,
                      "meta": {"duration_s": prog["duration_s"], "offset_db": prog["offset_db"],
-                              "dbr_db": prog["dbr_db"], "delivery": dkey, **extra_meta}})
+                              "dbr_db": prog["dbr_db"], "delivery": dkey,
+                              # line levels / balance refs come from the constructed original
+                              # mix; without reference lines only the delivery spec is scored
+                              "evidence": ("controlled_alteration" if "lines" in prog
+                                           else "none"),
+                              **extra_meta}})
     return rows
 
 

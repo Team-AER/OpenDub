@@ -98,4 +98,5 @@ def minimax_ml(lang: str, n: int | None = None, capability: str = "D1",
                           "meta": {"src_lang": src_lang, "pair": f"{src_lang}-{lang}",
                                    "gender": name.rsplit("_", 1)[-1], "source": "minimax_ml"}})
     return finish(capability, lang, items,
-                  LICENSE.format(capability=capability, lang=lang, repo=REPO, rev=REVISION))
+                  LICENSE.format(capability=capability, lang=lang, repo=REPO, rev=REVISION),
+                  source="minimax_ml")

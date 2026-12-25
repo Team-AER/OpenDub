@@ -126,7 +126,9 @@ def a2_degrade(lang: str, n: int | None = 200, seed: int = 0,
                      "inputs": {"audio": str(rel_in)},
                      "refs": {"clean": str(rel_clean), "text": c["text"]},
                      "meta": {"duration_s": round(len(clean) / SR, 3), "degradations": info,
-                              "gender": c["gender"], "source": "fleurs+sim"}})
+                              "gender": c["gender"], "source": "fleurs+sim",
+                              # refs.clean = the clean FLEURS clip the input was degraded from
+                              "evidence": "source_reference"}})
     return write_merged("A2", lang, rows, LICENSE.format(
         lang=lang, fleurs=FLEURS_NOTE, seed=seed,
         noise=json.dumps(str(noise_source)) if noise_source else "babble / pink (generated)"),

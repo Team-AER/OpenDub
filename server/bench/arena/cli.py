@@ -2,17 +2,25 @@
 
     arena hw                                         what this machine can run
     arena plan [A4 D1 … | all] --lang en hi ja       runnable candidates/judges here, and why not
-    arena env list | setup <env> [--dry-run] | check <env>
-                                                     isolated worker environments
-    arena pack <builder> --lang en hi ja [--n 300]   build eval packs (builders/)
+    arena env list | setup <env> [--dry-run] [--keep] | check <env>
+                                                     isolated worker environments (setup rebuilds
+                                                     an existing env; --keep installs into it)
+    arena pack <builder> --lang en hi ja [--n N] [--cap D3] [--opt key=value …]
+                                                     build eval packs (builders/); --n defaults to
+                                                     the builder's own; --cap picks one capability
+                                                     of a shared builder; --opt any other option
+    arena pack <builder> --help-builder              its capabilities, languages and options
     arena run A4 [D1 …|all] --lang en hi ja [--candidates …] [--limit N] [--budget-usd 5]
+              [--evict-weights] [--min-free-disk-gb 15] [--ignore-leaks]
                                                      generate missing outputs, judge, report
+                                                     (one candidate at a time across languages)
     arena score A4 --lang ja [--rescore] [--no-model-judges]
                                                      re-score cached outputs (no generation)
     arena report A4 --lang ja                        leaderboard + audit page on disk
     arena merge /path/to/other/data                  fold another machine's arena in (Spark)
     arena smoke [A4 …|all] [--setup-envs] | --app     load/unload smoke test of runnable models
     arena hf-access                                  gated HF repos vs your token (→ docs)
+    arena gc [--dry-run]                             delete HF cache blobs no snapshot links to
     arena docs                                       write docs/arena-models.md from the registry
     arena ladder prj_… [--asr-check] [--metrics]    stage-by-stage audit of one real dub run
     arena serve [--host 192.168.x.y] [--port 8765]   audit viewer with ok/bad/note marks
@@ -25,7 +33,7 @@ import socket
 from pathlib import Path
 
 from . import db, envs, hardware, judges, paths, runner
-from .builders import BUILDERS
+from .builders import BUILDERS, BuilderArgError
 from .packs import load_pack, pack_dir
 from .registry import Candidate, capabilities, load_candidates, select
 from .report import audit_data, audit_html, leaderboard
@@ -98,7 +106,7 @@ def cmd_env(a: argparse.Namespace) -> int:
         return 0
     env = envs.load_env(a.name)
     if a.env_cmd == "setup":
-        return envs.setup(env, dry_run=a.dry_run, arch=a.arch)
+        return envs.setup(env, dry_run=a.dry_run, arch=a.arch, keep=a.keep)
     if not envs.is_ready(env):
         print(f"{env.name}: not set up")
         return 1
@@ -118,30 +126,74 @@ def _check(env: envs.Env) -> int:
     return rc
 
 
+def _pack_opts(pairs: list[str] | None) -> dict[str, str]:
+    opts: dict[str, str] = {}
+    for pair in pairs or []:
+        key, sep, val = pair.partition("=")
+        if not sep or not key.strip():
+            raise BuilderArgError(f"--opt wants key=value, got {pair!r}")
+        if key.strip() in opts:
+            raise BuilderArgError(f"--opt {key.strip()} given twice")
+        opts[key.strip()] = val
+    return opts
+
+
 def cmd_pack(a: argparse.Namespace) -> int:
+    import sys
+
     b = BUILDERS[a.builder]
+    if getattr(a, "help_builder", False):
+        caps = ", ".join(b.capabilities)
+        if b.cap_arg in b.params():
+            caps += f"  (pick with --cap; default {b.params()[b.cap_arg].default!r})"
+        print(f"{b.name}: {b.description}\n  capabilities: {caps}\n"
+              f"  langs: {', '.join(b.langs) or '-'}\n  licence: {b.license or '-'}\n"
+              f"  options (--opt key=value): {b.options_help()}")
+        return 0
+    if not a.lang:
+        print("arena pack: --lang is required", file=sys.stderr)
+        return 2
+    try:
+        kwargs = b.kwargs(n=a.n, cap=getattr(a, "cap", None),
+                          opts=_pack_opts(getattr(a, "opt", None)))
+    except BuilderArgError as e:
+        print(f"arena pack: {e}", file=sys.stderr)
+        return 2
     for lang in a.lang:
-        out = b.fn(lang, n=a.n)
+        out = b.fn(lang, **kwargs)
         for root in out if isinstance(out, list) else [out]:
             print(f"{a.builder} {lang}: {root}")
     return 0
 
 
 def cmd_run(a: argparse.Namespace) -> int:
+    """Candidate-outer, language-inner: one model's weights are downloaded once, serve every
+    language, and (with ``--evict-weights``) are deleted before the next model starts."""
     for cap in _caps(a.capabilities):
         cands = select(load_candidates(cap), a.candidates)
+        packs = {}
         for lang in a.lang:
             try:
-                items = load_pack(cap, lang, split=a.split, limit=a.limit)
+                packs[lang] = load_pack(cap, lang, split=a.split, limit=a.limit)
             except FileNotFoundError as e:
                 print(f"▷ {cap} {lang}: {e}")
-                continue
-            print(f"▶ {cap} {lang}: {len(items)} items × {len(cands)} candidates")
-            runner.generate(cap, lang, cands, items, force=a.force, check_gpu=not a.no_gpu_check,
-                            check_hardware=not a.ignore_hardware, budget_usd=a.budget_usd)
+        if not packs:
+            continue
+        print(f"▶ {cap}: {', '.join(f'{lang} {len(it)} items' for lang, it in packs.items())}"
+              f" × {len(cands)} candidates")
+        for cand in cands:
+            for lang, items in packs.items():
+                # evict only once the candidate has served its last language
+                last = lang == list(packs)[-1]
+                runner.generate(cap, lang, [cand], items, force=a.force,
+                                check_gpu=not a.no_gpu_check, check_hardware=not a.ignore_hardware,
+                                budget_usd=a.budget_usd, min_free_disk_gb=a.min_free_disk_gb,
+                                evict_weights=a.evict_weights and last,
+                                stop_on_leak=not a.ignore_leaks)
+        for lang, items in packs.items():
             n = judges.score(cap, lang, cands, items, run_models=not a.no_model_judges,
                              check_gpu=not a.no_gpu_check)
-            print(f"  scored {n} metric rows")
+            print(f"  {lang}: scored {n} metric rows")
             print(_write_report(cap, lang, cands, items))
     return 0
 
@@ -191,6 +243,20 @@ def cmd_smoke(a: argparse.Namespace) -> int:
         from .docs import write
 
         print(f"docs: {write()}")
+    return 0
+
+
+def cmd_gc(a: argparse.Namespace) -> int:
+    from . import hygiene
+
+    hub = hygiene.hf_cache()
+    if a.dry_run:
+        kept = len(list(hub.glob("*--*")))
+        print(f"{hub}: {hygiene.dir_gb(hub):.1f} GB, {kept} repos; --dry-run so nothing removed")
+        return 0
+    n, gb = hygiene.gc_hf_blobs(hub)
+    print(f"{hub}: removed {n} unreferenced blobs, {gb:.1f} GB; "
+          f"{hygiene.dir_gb(hub):.1f} GB remain in {len(list(hub.glob('*--*')))} repos")
     return 0
 
 
@@ -247,6 +313,8 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     es.add_argument("name")
     es.add_argument("--dry-run", action="store_true", help="print the commands only")
     es.add_argument("--arch", help="recipe to use (default: this machine's)")
+    es.add_argument("--keep", action="store_true",
+                    help="install into an existing env instead of rebuilding it from scratch")
     es.set_defaults(func=cmd_env, is_async=False)
     ec = esub.add_parser("check")
     ec.add_argument("name")
@@ -254,8 +322,15 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
 
     p = asub.add_parser("pack", help="build eval packs")
     p.add_argument("builder", choices=sorted(BUILDERS))
-    p.add_argument("--lang", nargs="+", required=True)
-    p.add_argument("--n", type=int, default=300)
+    p.add_argument("--lang", nargs="+")
+    p.add_argument("--n", type=int, default=None,
+                   help="size limit in the builder's unit (default: the builder's own)")
+    p.add_argument("--cap", help="capability to build, for builders that serve several "
+                                 "(validated against the builder's declared capabilities)")
+    p.add_argument("--opt", action="append", metavar="KEY=VALUE",
+                   help="any other builder option (repeatable; JSON or a,b,c for lists)")
+    p.add_argument("--help-builder", action="store_true",
+                   help="print the builder's capabilities and options, build nothing")
     p.set_defaults(func=cmd_pack, is_async=False)
 
     def common(q: argparse.ArgumentParser) -> None:
@@ -273,6 +348,13 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
                    help="run candidates even if `requires` says this machine is too small")
     r.add_argument("--no-model-judges", action="store_true")
     r.add_argument("--budget-usd", type=float, help="per-job spend cap for API candidates")
+    r.add_argument("--evict-weights", action="store_true",
+                   help="delete the HF snapshots a candidate downloaded once it has run every "
+                        "language (weights cached before the run are kept)")
+    r.add_argument("--min-free-disk-gb", type=float, default=15.0,
+                   help="refuse to start a job that would leave less than this free (default 15)")
+    r.add_argument("--ignore-leaks", action="store_true",
+                   help="only warn when a worker leaves GPU memory or processes behind")
     r.set_defaults(func=cmd_run, is_async=False)
 
     s = asub.add_parser("score", help="score cached outputs without generating")
@@ -304,6 +386,10 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
                     help="delete weights each test downloaded (keeps previously cached ones)")
     sm.add_argument("--no-docs", action="store_true", help="don't regenerate the docs after")
     sm.set_defaults(func=cmd_smoke, is_async=False)
+
+    gc = asub.add_parser("gc", help="delete Hugging Face cache blobs that no snapshot links to")
+    gc.add_argument("--dry-run", action="store_true")
+    gc.set_defaults(func=cmd_gc, is_async=False)
 
     hfa = asub.add_parser("hf-access", help="check gated Hugging Face repos against your token")
     hfa.add_argument("--no-docs", action="store_true")

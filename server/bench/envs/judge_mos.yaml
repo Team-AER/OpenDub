@@ -4,20 +4,54 @@ description: >-
   MOS predictors (workers/judge_mos.py): UTMOSv2 (git, pinned), Distill-MOS 0.9.1 (+ its
   xls-r-sqa teacher package), Audiobox Aesthetics 0.0.4, NISQA + DNSMOS via torchmetrics 1.9
   (DNSMOS ONNX on CPU), NISQA-TTS via the NISQA repo (weights/nisqa_tts.tar ships in the repo).
+# torchvision is installed with torch from the same PyTorch CUDA index: timm (UTMOSv2),
+# torchmetrics and transformers all import it, and the PyPI torchvision 0.26.0 wheel is built for
+# CUDA 13 (bundles libcudart.so.13), so next to a cu128 torch its C++ ops never register
+# ("operator torchvision::nms does not exist"). The PyPI step afterwards keeps the installed
+# torch/torchvision/torchaudio because they satisfy every requirement. torchcodec is deliberately
+# absent (the worker decodes audio itself; see judge_mos.py). No --clear here: `arena env setup`
+# rebuilds from scratch by default (UV_VENV_CLEAR) and `--keep` must stay possible.
 setup:
   x86_64:
     - uv venv {prefix} --python 3.12
-    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-    - uv pip install --python {python} "utmosv2 @ git+https://github.com/sarulab-speech/UTMOSv2.git@cc2700db57bb83ee13dc31ebe1b868c254e15d09" distillmos==0.9.1 xls-r-sqa==0.1.0 audiobox_aesthetics==0.0.4 torchmetrics==1.9.0 librosa onnxruntime requests soundfile numpy pandas scipy matplotlib seaborn pyyaml tqdm
+    - uv pip install --python {python} torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+    - uv pip install --python {python} "utmosv2 @ git+https://github.com/sarulab-speech/UTMOSv2.git@cc2700db57bb83ee13dc31ebe1b868c254e15d09" distillmos==0.9.1 xls-r-sqa==0.1.0 audiobox_aesthetics==0.0.4 torchmetrics==1.9.0 timm==1.0.30 transformers==5.17.0 huggingface_hub==1.33.0 librosa==1.0.0 onnxruntime==1.30.0 soundfile==0.14.0 numpy==2.5.3 requests pandas scipy matplotlib seaborn pyyaml tqdm
     - test -d {home}/.opendub/src/NISQA || git clone https://github.com/gabrielmittag/NISQA {home}/.opendub/src/NISQA
     - git -C {home}/.opendub/src/NISQA checkout fe84f0f252abec382b24367d5b22498a7ce34dbb
   aarch64:
     - uv venv {prefix} --python 3.12
-    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-    - uv pip install --python {python} "utmosv2 @ git+https://github.com/sarulab-speech/UTMOSv2.git@cc2700db57bb83ee13dc31ebe1b868c254e15d09" distillmos==0.9.1 xls-r-sqa==0.1.0 audiobox_aesthetics==0.0.4 torchmetrics==1.9.0 librosa onnxruntime requests soundfile numpy pandas scipy matplotlib seaborn pyyaml tqdm
+    - uv pip install --python {python} torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
+    - uv pip install --python {python} "utmosv2 @ git+https://github.com/sarulab-speech/UTMOSv2.git@cc2700db57bb83ee13dc31ebe1b868c254e15d09" distillmos==0.9.1 xls-r-sqa==0.1.0 audiobox_aesthetics==0.0.4 torchmetrics==1.9.0 timm==1.0.30 transformers==5.17.0 huggingface_hub==1.33.0 librosa==1.0.0 onnxruntime==1.30.0 soundfile==0.14.0 numpy==2.5.3 requests pandas scipy matplotlib seaborn pyyaml tqdm
     - test -d {home}/.opendub/src/NISQA || git clone https://github.com/gabrielmittag/NISQA {home}/.opendub/src/NISQA
     - git -C {home}/.opendub/src/NISQA checkout fe84f0f252abec382b24367d5b22498a7ce34dbb
-check: "import torch, utmosv2, distillmos, audiobox_aesthetics, torchmetrics, onnxruntime, xls_r_sqa; assert torch.cuda.is_available()"
+# Imports everything judge_mos.py imports (no weights are loaded), and runs one torchvision op so
+# a torch/torchvision CUDA-build mismatch fails here instead of at the first model load.
+check: |
+  import os, sys
+  import numpy, soundfile, librosa, requests, torch, torchaudio, torchvision, timm, transformers
+  import onnxruntime
+  from huggingface_hub import hf_hub_download, snapshot_download
+  torchvision.ops.nms(torch.zeros(1, 4), torch.zeros(1), 0.5)
+  assert "CPUExecutionProvider" in onnxruntime.get_available_providers()
+  import utmosv2, distillmos
+  from audiobox_aesthetics.infer import initialize_predictor
+  from torchmetrics.functional.audio.nisqa import non_intrusive_speech_quality_assessment
+  from torchmetrics.functional.audio.dnsmos import deep_noise_suppression_mean_opinion_score
+  from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2Model
+  from xls_r_sqa import config
+  from xls_r_sqa.e2e_model import E2EModel
+  from xls_r_sqa.utils import get_model_path
+  repo = os.path.expanduser("~/.opendub/src/NISQA")
+  assert os.path.isfile(os.path.join(repo, "weights", "nisqa_tts.tar")), repo
+  sys.path.insert(0, repo)
+  from nisqa.NISQA_model import nisqaModel
+  assert torch.cuda.is_available()
+  print("judge_mos:", torch.__version__, torchvision.__version__, torchaudio.__version__,
+        transformers.__version__, onnxruntime.__version__)
 notes: >-
   NISQA (and NISQA-TTS) weights are CC BY-NC-SA 4.0; torchmetrics fetches nisqa.tar and the DNSMOS
-  ONNX files from GitHub on first use. Dependency set not yet resolved together on either arch.
+  ONNX files from GitHub into ~/.torchmetrics on first use. UTMOSv2 (checkpoint, wav2vec2-base,
+  timm EfficientNetV2), Audiobox and the truncated XLS-R backbones come from the Hugging Face
+  cache. Both recipes resolve with these pins (checked with uv pip compile for
+  x86_64-manylinux_2_28/cu128 and aarch64-manylinux_2_28/cu130, 2026-10-12); only x86_64 has
+  been installed.

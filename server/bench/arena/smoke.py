@@ -28,7 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import db, envs, hardware, paths
+from . import db, envs, hardware, hygiene, paths
 from .packs import Item, load_pack, pack_dir
 from .registry import Candidate, capabilities, load_candidates, select
 from .runner import run_worker_job
@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS smoke (
 
 Log = Callable[[str], None]
 
+_gpu_used_mib, _gpu_pids, _ollama_loaded = hygiene.gpu_used_mib, hygiene.gpu_pids, hygiene.ollama_loaded
+_dir_gb, _hf_cache, _hf_repos = hygiene.dir_gb, hygiene.hf_cache, hygiene.hf_repos
+
 
 def _con():
     con = db.connect()
@@ -53,57 +56,14 @@ def _con():
     return con
 
 
-def _gpu_used_mib() -> float | None:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used",
-                              "--format=csv,noheader,nounits"], capture_output=True, text=True,
-                             timeout=10, check=True).stdout
-        return float(out.split()[0])
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        return None
 
 
-def _gpu_pids() -> dict[int, str]:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name",
-                              "--format=csv,noheader"], capture_output=True, text=True,
-                             timeout=10, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        return {}
-    pids = {}
-    for line in out.splitlines():
-        parts = [p.strip() for p in line.split(",", 1)]
-        if len(parts) == 2 and parts[0].isdigit():
-            pids[int(parts[0])] = parts[1]
-    return pids
 
 
-def _ollama_loaded() -> list[str]:
-    try:
-        import httpx
-
-        r = httpx.get("http://127.0.0.1:11434/api/ps", timeout=2)
-        return [m["name"] for m in r.json().get("models", [])]
-    except Exception:  # noqa: BLE001 - no Ollama on this machine is the normal case
-        return []
 
 
-def _dir_gb(p: Path) -> float:
-    if not p.exists():
-        return 0.0
-    total = 0
-    for root, _dirs, files in os.walk(p):
-        for f in files:
-            try:
-                total += os.lstat(os.path.join(root, f)).st_size
-            except OSError:
-                pass
-    return total / 2**30
 
 
-def _hf_cache() -> Path:
-    return Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME", Path.home() /
-                ".cache" / "huggingface")) / "hub")
 
 
 # ---------------------------------------------------------------- fixtures
@@ -168,9 +128,6 @@ def fixture_item(capability: str, cand: Candidate) -> tuple[Item, str]:
 
 # ---------------------------------------------------------------- worker smoke
 
-def _hf_repos() -> set[str]:
-    hub = _hf_cache()
-    return {p.name for p in hub.iterdir() if p.is_dir()} if hub.exists() else set()
 
 
 def smoke_candidate(capability: str, cand: Candidate, *, setup_envs: bool = False,
@@ -196,33 +153,19 @@ def smoke_candidate(capability: str, cand: Candidate, *, setup_envs: bool = Fals
 
     item, lang = fixture_item(capability, cand)
     out = paths.arena_dir() / "smoke" / capability / cand.key / "item"
-    baseline = _gpu_used_mib()
-    pids_before, ollama_before = set(_gpu_pids()), set(_ollama_loaded())
-    hf_before = _dir_gb(_hf_cache())
-    repos_before = _hf_repos()
+    watch = hygiene.JobWatch.start()
     res = run_worker_job(worker=cand.worker, env=cand.env, params=cand.params, lang=lang,
                          items=[{"id": item.id, "inputs": item.inputs, "meta": item.meta,
                                  "out": str(out)}],
                          label=f"smoke-{capability}-{cand.id}", timeout=timeout, log=log)
     # The worker has exited; its memory must come back (allow the driver a moment).
-    residual = None
-    deadline = time.time() + settle_s
-    while True:
-        now = _gpu_used_mib()
-        residual = None if now is None or baseline is None else max(0.0, now - baseline)
-        if residual is None or residual < 64 or time.time() > deadline:
-            break
-        time.sleep(1)
-    leaked_pids = {p: n for p, n in _gpu_pids().items() if p not in pids_before}
-    leaked_ollama = sorted(set(_ollama_loaded()) - ollama_before)
-    leaked = [f"gpu pid {p} ({n})" for p, n in leaked_pids.items()] + \
-             [f"ollama {m}" for m in leaked_ollama]
-    downloaded = round(max(0.0, _dir_gb(_hf_cache()) - hf_before), 2)
+    residual = watch.settle(settle_s)
+    leaked = watch.leaks()
+    downloaded = watch.downloaded_gb()
     if evict_weights:
         # Disk is the constraint when smoke-testing hundreds of models: drop what this test
         # downloaded (repos cached before the test are never touched).
-        for name in _hf_repos() - repos_before:
-            shutil.rmtree(_hf_cache() / name, ignore_errors=True)
+        watch.evict_new_weights()
     r = res.records.get(item.id, {})
     status = r.get("status")
     if res.info.get("load_seconds") is None:
@@ -270,7 +213,7 @@ def smoke_all(caps: list[str], ids: list[str] | None = None, *, setup_envs: bool
         for cand in select(load_candidates(cap), ids) if ids else load_candidates(cap):
             if not rerun and (cap, cand.key) in done:
                 continue
-            if shutil.disk_usage(paths.data_dir()).free / 2**30 < min_free_disk_gb:
+            if hygiene.free_disk_gb(paths.data_dir()) < min_free_disk_gb:
                 log(f"stopping: less than {min_free_disk_gb:g} GB disk free")
                 return out
             log(f"▶ smoke {cap} {cand.id}")

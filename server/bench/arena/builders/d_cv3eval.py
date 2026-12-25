@@ -70,4 +70,4 @@ def cv3_eval(lang: str, n: int | None = 200, seed: int = 0, capability: str = "D
                           "refs": {"text": r["target_text"]}, "meta": meta})
     splits = ", ".join(s for s, _ in SPLITS[(cap, lang)])
     return finish(cap, lang, items, LICENSE.format(capability=cap, lang=lang, repo=REPO,
-                                                   rev=REVISION, splits=splits))
+                                                   rev=REVISION, splits=splits), source="cv3_eval")

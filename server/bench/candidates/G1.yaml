@@ -173,7 +173,7 @@ candidates:
     worker: a4_nemo
     env: a4_nemo
     kind: local
-    params: {model: nvidia/canary-qwen-2.5b, family: salm, max_new_tokens: 256}
+    params: {model: nvidia/canary-qwen-2.5b, family: salm, max_new_tokens: 256, dtype: bfloat16}
     languages: [en]
     license: CC-BY-4.0
     ship_ok: true
@@ -181,8 +181,13 @@ candidates:
     url: https://huggingface.co/nvidia/canary-qwen-2.5b
     params_b: 2.5
     sources: [research:G1:1]
-    verified: {license: false, languages: false, vram: false, runs: false}
-    notes: 'English-only SALM (LLM decoder: expect more "repair" than Canary-1B-v2).'
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      English-only SALM (LLM decoder: expect more "repair" than Canary-1B-v2). bf16 as in NeMo's
+      salm_generate.py. The 2026-09-28 smoke died with SIGSEGV (exit -11, empty log) while
+      importing nemo.collections.speechlm2 (lightning/torch import stage); the same import later
+      failed cleanly on the missing peft (now in a4_nemo) and imports cleanly 3/3 times on
+      2026-10-12 — not reproduced. The worker now enables faulthandler so a repeat leaves a stack.
   - id: voxtral-small-24b
     worker: a4_hf_asr
     env: a4_transformers

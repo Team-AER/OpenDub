@@ -73,4 +73,5 @@ def seedtts_eval(lang: str = "en", n: int | None = 300, seed: int = 0,
                       "refs": refs,
                       "meta": {"src_lang": "en", "pair": "en-en", "source": "seedtts_eval"}})
     return finish(capability, lang, items,
-                  LICENSE.format(capability=capability, repo=REPO, rev=REVISION))
+                  LICENSE.format(capability=capability, repo=REPO, rev=REVISION),
+                  source="seedtts_eval")

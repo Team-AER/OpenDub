@@ -17,6 +17,8 @@ candidates:
     notes: >-
       VMC2024 track-1 winner (high-quality synthetic speech); per-take ranker pick. Param count
       differs between the artifacts (~120M vs ~400M class): left unset. Within-language only.
+      fold0 checkpoint from the HF repo at a revision pinned in the worker; also fetches
+      facebook/wav2vec2-base and timm tf_efficientnetv2_s.in21k_ft_in1k on first load.
   - id: distill-mos
     worker: judge_mos
     env: judge_mos
@@ -45,7 +47,8 @@ candidates:
     verified: {license: true, languages: false, vram: false, runs: false}
     notes: >-
       Production Quality axis (the artefact gate). Weights are CC-BY-4.0 per the repo (the
-      research guessed NC). All four axes are in the payload metrics.
+      research guessed NC). All four axes are in the payload metrics. The worker decodes audio
+      itself and passes a tensor (audiobox's reader calls torchaudio.load, i.e. TorchCodec).
   - id: audiobox-aesthetics-ce
     worker: judge_mos
     env: judge_mos
@@ -106,14 +109,15 @@ candidates:
     languages: "*"
     license: MIT
     ship_ok: true
-    requires: {gpu: true, vram_gb: 6}
+    requires: {gpu: true, vram_gb: 4}
     url: https://github.com/lcn-kul/xls-r-analysis-sqa
     params_b: 2.0
     sources: [compute-tiers:G3:big-alt]
     verified: {license: true, languages: false, vram: false, runs: false}
     notes: >-
       The Distill-MOS teacher family (XLS-R truncated at layer 10 + transformer head; params_b is
-      the untruncated backbone). VRAM is an estimate.
+      the untruncated backbone). Backbone kul-speech-lab/wav2vec2-xls-r-2b-lay10 (2.09 GB fp32,
+      HF cache, revision pinned in the worker); VRAM is an estimate from that, not measured.
   - id: xls-r-sqa-300m
     worker: judge_mos
     env: judge_mos
@@ -127,7 +131,10 @@ candidates:
     params_b: 0.3
     sources: [compute-tiers:G3:big-alt]
     verified: {license: true, languages: false, vram: false, runs: false}
-    notes: Smaller teacher variant for the size/quality curve.
+    notes: >-
+      Smaller teacher variant for the size/quality curve. Backbone
+      kul-speech-lab/wav2vec2-xls-r-300m-lay21 (1.16 GB fp32, HF cache, revision pinned in the
+      worker); VRAM is an estimate.
   - id: gemini-3.7-flash-mos
     worker: g6_gemini
     env: g6_api

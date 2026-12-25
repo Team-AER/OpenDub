@@ -60,6 +60,7 @@ def a6_voxconverse(lang: str = "en", n: int | None = None) -> Path:
     for audio in audio_files(wav_dir, ("*.wav",)):
         rttm = fetch(VOX_RTTM.format(audio.stem), src / "rttm" / f"{audio.stem}.rttm")
         rows.append(_item(out, audio, rttm, audio.stem, "voxconverse"))
+        rows[-1]["meta"]["evidence"] = "human_boundary"  # manually verified RTTM v0.3
         if n and len(rows) >= n:
             break
     lic = ("# VoxConverse test\n\nSource: https://github.com/joonson/voxconverse (RTTM v0.3, "
@@ -79,6 +80,7 @@ def a6_ami(lang: str = "en", n: int | None = None) -> Path:
         audio = fetch(AMI_AUDIO.format(m=m), src / "audio" / f"{m}.Mix-Headset.wav")
         rttm = fetch(f"{AMI_SETUP}/only_words/rttms/test/{m}.rttm", src / "rttm" / f"{m}.rttm")
         rows.append(_item(out, audio, rttm, m, "ami"))
+        rows[-1]["meta"]["evidence"] = "human_boundary"  # from the manual word annotations
         if n and len(rows) >= n:
             break
     lic = ("# AMI test (Mix-Headset)\n\nAudio: AMI Meeting Corpus (CC BY 4.0), Edinburgh mirror. "

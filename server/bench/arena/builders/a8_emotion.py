@@ -117,7 +117,8 @@ def a8_jvnv(lang: str = "ja", n: int | None = 600, seed: int = 0,
                      "split": "test",
                      "inputs": {"audio": _copy(wav, out, "jvnv/" + "_".join(parts))},
                      "refs": {"emotion": emo},
-                     "meta": {"duration_s": round(duration(wav), 3), "dataset": "jvnv"}})
+                     "meta": {"duration_s": round(duration(wav), 3), "dataset": "jvnv",
+                              "evidence": "human_label"}})  # the acted (intended) emotion
     rows = _balanced(rows, n, seed)
     for r in rows:
         r["meta"]["classes"] = sorted(set(JVNV_EMOS.values()) - {"neutral"})

@@ -99,7 +99,10 @@ def fleurs_voice(lang: str, n: int | None = 200, seed: int = 0, capability: str 
                 ref = pool[(k // max(1, per_ref)) % len(pool)] if pool else None
             pair = f"{src}-{lang}"
             meta = {"src_lang": src, "pair": pair, "duration_s": _dur(human),
-                    "gender": human["gender"], "flores_id": sid, "source": "fleurs"}
+                    "gender": human["gender"], "flores_id": sid, "source": "fleurs",
+                    # refs.text = the human FLoRes sentence read aloud; refs.human_audio = a
+                    # human reading of it (D8: the human reference translation)
+                    "evidence": "human_transcript"}
             want.setdefault(lang, set()).add(human["file"])
             base = {"id": f"fleurs-{pair}-{sid}-{Path(human['file']).stem[-6:]}", "split": split}
             h_rel = f"audio/{lang}/{human['file']}"
@@ -153,4 +156,4 @@ def fleurs_voice(lang: str, n: int | None = 200, seed: int = 0, capability: str 
     pairs = ", ".join(sorted({f"{s}→{lang}" for s, sp, _ in plans if sp == "test"})) or lang
     return finish(cap, lang, rows_out,
                   LICENSE.format(capability=cap, lang=lang, pairs=pairs,
-                                 langs=", ".join(sorted({lang, *srcs}))))
+                                 langs=", ".join(sorted({lang, *srcs}))), source="fleurs_voice")

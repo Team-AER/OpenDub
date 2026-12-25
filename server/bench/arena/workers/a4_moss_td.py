@@ -5,11 +5,14 @@ max_new_tokens. Output text is ``[start][S01]text[end]…`` (seconds); ``parse_t
 the repo package parses it, with a regex fallback. Returns ``text``, sentence-level
 ``segments`` (no word times) and ``turns`` for A6.
 
-Usage per the model card / GitHub README (checked 2026-09-28): ``AutoModelForCausalLM`` and
-``AutoProcessor`` with ``trust_remote_code=True``; ``build_transcription_messages(path)`` and
-``generate_transcription(model, processor, msgs, max_new_tokens=…)`` from
-``moss_transcribe_diarize.inference_utils``. The model has no language switch: the language is
-recorded, not forced (declared languages gate which packs it runs on).
+Usage per the model card / GitHub README (checked 2026-09-28; re-read 2026-10-12 at the pinned
+repo commit 61bc29cd): ``AutoModelForCausalLM`` and ``AutoProcessor`` with
+``trust_remote_code=True`` (``attn_implementation="sdpa"``); ``build_transcription_messages(path)``
+and ``generate_transcription(model, processor, msgs, max_new_tokens=…)`` from
+``moss_transcribe_diarize.inference_utils``, which returns a dict ``{"text", "prompt_len",
+"generated_tokens"}`` — the transcript is ``result["text"]``. The model has no language switch:
+the language is recorded, not forced (declared languages gate which packs it runs on). Pin
+``revision`` so the hub's remote code matches the cloned package.
 """
 from __future__ import annotations
 
@@ -28,9 +31,18 @@ def load(params: dict, lang: str):
     mid = params.get("model", "OpenMOSS-Team/MOSS-Transcribe-Diarize")
     kw = {"trust_remote_code": True, "revision": params.get("revision")}
     model = AutoModelForCausalLM.from_pretrained(
-        mid, dtype=getattr(torch, params.get("dtype", "bfloat16")), **kw).to("cuda").eval()
+        mid, dtype=getattr(torch, params.get("dtype", "bfloat16")),
+        attn_implementation=params.get("attn", "sdpa"), **kw).to("cuda").eval()
     proc = AutoProcessor.from_pretrained(mid, **kw)
     return {"model": model, "proc": proc, "params": params, "lang": lang}
+
+
+def raw_text(result) -> str:
+    """``generate_transcription`` returns ``{"text", "prompt_len", "generated_tokens"}`` (older
+    snapshots returned the string itself)."""
+    if isinstance(result, dict):
+        return str(result.get("text") or "")
+    return str(result or "")
 
 
 def parse(raw: str) -> list[dict]:
@@ -58,15 +70,21 @@ def run(state: dict, item: dict, out: Path) -> dict:
     )
 
     msgs = build_transcription_messages(item["inputs"]["audio"])
-    raw = generate_transcription(state["model"], state["proc"], msgs,
-                                 max_new_tokens=int(state["params"].get("max_new_tokens", 4096)))
+    result = generate_transcription(state["model"], state["proc"], msgs,
+                                    max_new_tokens=int(state["params"].get("max_new_tokens",
+                                                                           4096)),
+                                    do_sample=False)
+    raw = raw_text(result)
     segs = parse(raw)
-    return {"text": " ".join(s["text"] for s in segs).strip() or raw.strip(),
+    out_ = {"text": " ".join(s["text"] for s in segs).strip() or raw.strip(),
             "segments": [{"start": s["start"], "end": s["end"], "text": s["text"], "words": []}
                          for s in segs],
             "turns": [{"start": s["start"], "end": s["end"], "speaker": s["speaker"]}
                       for s in segs],
             "raw": raw, "language": state["lang"]}
+    if isinstance(result, dict) and result.get("generated_tokens") is not None:
+        out_["generated_tokens"] = int(result["generated_tokens"])
+    return out_
 
 
 def describe(state: dict) -> dict:

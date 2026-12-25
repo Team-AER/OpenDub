@@ -6,10 +6,11 @@ the G4 meta-evaluation ranks by (higher = same feeling).
 
 params.model:
 
-- ``emotion2vec`` (default): emotion2vec+ large through FunASR (``AutoModel(model=
-  "iic/emotion2vec_plus_large")``, ``generate(..., granularity="utterance",
-  extract_embedding=True)``; 16 kHz; 9 classes angry, disgusted, fearful, happy, neutral, other,
-  sad, surprised, unknown). Metrics ``emo_sim_emotion2vec`` (utterance-embedding cosine),
+- ``emotion2vec`` (default): emotion2vec+ large through FunASR, fetched from Hugging Face
+  (``e2v_model``, default emotion2vec/emotion2vec_plus_large at ``e2v_revision``; see
+  :func:`load_emotion2vec`), ``generate(<16 kHz float32 array>, granularity="utterance",
+  extract_embedding=True)``; 9 classes angry, disgusted, fearful, happy, neutral, other, sad,
+  surprised, unknown. Metrics ``emo_sim_emotion2vec`` (utterance-embedding cosine),
   ``emo_post_sim_emotion2vec`` (cosine of the class posteriors), ``emo_label_match``.
   With ``avd: true`` (the default, so ``judgelib.emotion_consistency()`` gets both) the Odyssey
   model below runs in the same job and adds its metrics.
@@ -29,34 +30,73 @@ deltas are the more defensible signal. Both are kept so G4 can say which one tra
 from __future__ import annotations
 
 import math
-import tempfile
 from pathlib import Path
 
 from _sdk import serve
-from judge_audio import RefCache, cosine, device_of, load_mono, write_wav
+from judge_audio import RefCache, cosine, device_of, load_mono
 
 SR = 16000
-E2V = "iic/emotion2vec_plus_large"
+E2V = "emotion2vec/emotion2vec_plus_large"
+# Hugging Face snapshots of the FunASR-format repos (configuration.json -> config.yaml, model.pt,
+# tokens.txt), checked 2026-10-12: model.pt unpickles under torch.load(weights_only=True) (only
+# OrderedDict, FloatStorage, _rebuild_tensor_v2) and its keys/shapes match funasr 1.4.16's
+# Emotion2vec with the 9-class head (the pre-training decoder is absent; inference never uses it).
+E2V_REVISIONS = {
+    "emotion2vec/emotion2vec_plus_large": "6c303ba987b86b93193de93e34bb2b077a6bedc4",
+    "emotion2vec/emotion2vec_plus_base": "b318240bfe67db81a8c572ecb37ce9c3759b81c9",
+}
+E2V_SKIP = ["*.png", "*.md", "example/*", ".gitattributes"]  # card art, demo wav
 ODYSSEY = "3loi/SER-Odyssey-Baseline-WavLM-Multi-Attributes"
+
+
+def load_emotion2vec(repo: str | None = None, *, revision: str | None = None, hub: str = "hf",
+                     device: str = "cuda"):
+    """FunASR ``AutoModel`` for an emotion2vec(+) checkpoint -> ``(model, identity)``.
+
+    FunASR downloads from ModelScope (modelscope.cn) unless told otherwise; the test environment could not reach
+    it (connect timeout in the 2026-09-28 smoke, after which FunASR misreports the repo id as an
+    unregistered model). So by default the snapshot comes from Hugging Face at a pinned revision
+    through huggingface_hub (HF cache, HF_TOKEN and HF_HUB_OFFLINE apply) and FunASR builds from
+    that local directory without touching any hub. ``iic/…`` ids map to their HF mirrors; an
+    existing directory is used as is; ``hub="ms"`` hands the id to FunASR's ModelScope download
+    for hosts that can reach it. Shared by judge_emotion (G4, D2 judge) and a8_emotion2vec (A8).
+    """
+    from funasr import AutoModel
+
+    repo = repo or E2V
+    extra: dict = {}
+    if hub in ("ms", "modelscope"):
+        if repo.startswith("emotion2vec/"):
+            repo = "iic/" + repo.split("/", 1)[1]
+        path, hub, revision = repo, "ms", revision or "master"
+        extra["model_revision"] = revision
+    elif Path(repo).is_dir():
+        path, hub = repo, "hf"
+    else:
+        from huggingface_hub import snapshot_download
+
+        if repo.startswith("iic/emotion2vec"):
+            repo = "emotion2vec/" + repo.split("/", 1)[1]
+        revision = revision or E2V_REVISIONS.get(repo)
+        path, hub = snapshot_download(repo, revision=revision, ignore_patterns=E2V_SKIP), "hf"
+    model = AutoModel(model=str(path), hub=hub, device=device, disable_update=True,
+                      disable_pbar=True, **extra)
+    return model, {"repo": repo, "revision": revision, "hub": hub}
 
 
 def _emotion2vec(params: dict, device: str):
     import numpy as np
-    from funasr import AutoModel
 
-    kwargs = {"model": params.get("e2v_model", E2V), "device": device, "disable_update": True}
-    if params.get("hub"):
-        kwargs["hub"] = params["hub"]  # "hf" -> emotion2vec/emotion2vec_plus_large on HF
-    model = AutoModel(**kwargs)
-    tmp = Path(tempfile.mkdtemp(prefix="opendub-e2v-"))
+    model, ident = load_emotion2vec(params.get("e2v_model"), revision=params.get("e2v_revision"),
+                                    hub=params.get("hub", "hf"), device=device)
 
     def analyse(path: str) -> dict:
-        wav16 = write_wav(tmp / "in.wav", load_mono(path, SR), SR)
-        res = model.generate(wav16, granularity="utterance", extract_embedding=True)[0]
+        wav = load_mono(path, SR)  # mono float32 at 16 kHz; FunASR takes the array as is
+        res = model.generate(wav, granularity="utterance", extract_embedding=True)[0]
         scores = np.asarray(res.get("scores") or [], dtype=np.float64)
         return {"feats": np.asarray(res["feats"], dtype=np.float64).ravel(), "scores": scores,
                 "labels": [str(x).split("/")[-1] for x in res.get("labels") or []]}
-    return analyse
+    return analyse, ident
 
 
 def _odyssey(params: dict, device: str):
@@ -106,9 +146,10 @@ def load(params: dict, lang: str):
         raise ValueError(f"unknown emotion model {model!r}")
     device = device_of(params)
     state = {"model": model, "device": device, "params": params, "e2v": None, "avd": None,
-             "hf": None}
+             "hf": None, "e2v_id": None}
     if model == "emotion2vec":
-        state["e2v"] = RefCache(_emotion2vec(params, device))
+        analyse, state["e2v_id"] = _emotion2vec(params, device)
+        state["e2v"] = RefCache(analyse)
     if model == "hf-classifier":
         state["hf"] = RefCache(_hf_classifier(params, device))
     if model == "odyssey-avd" or (model == "emotion2vec" and params.get("avd", True)):
@@ -157,7 +198,7 @@ def run(state: dict, item: dict, out: Path) -> dict:
 def describe(state: dict) -> dict:
     p = state["params"]
     return {"model": state["model"], "device": state["device"], "score": state["score_key"],
-            "emotion2vec": p.get("e2v_model", E2V) if state["e2v"] else None,
+            "emotion2vec": state["e2v_id"],
             "avd_model": p.get("avd_model", ODYSSEY) if state["avd"] else None,
             "classifier": p.get("classifier") if state["hf"] else None}
 

@@ -23,7 +23,22 @@ from pathlib import Path
 
 from ..packs import write_pack
 from . import builder
-from ._ctext import license_md, read_srt, sources_dir, split_direction, windows, words_from_payload
+from ._ctext import (
+    license_md,
+    read_srt,
+    sample_groups,
+    sources_dir,
+    split_direction,
+    windows,
+    words_from_payload,
+)
+
+
+def _limit(items: list[dict], n: int | None, seed: int) -> list[dict]:
+    """At most ``n`` items from whole files in a seeded order (``None``: all, file order)."""
+    if not n:
+        return items
+    return sample_groups(items, n, seed, key=lambda r: r["group"])[:n]
 
 
 def _gold_ends(words: list[dict], cues: list[dict]) -> list[int]:
@@ -38,8 +53,10 @@ def _gold_ends(words: list[dict], cues: list[dict]) -> list[int]:
 
 @builder("c1_srt_words", capabilities=["C1"], langs=["en", "hi", "ja"],
          license="as placed by the user")
-def c1_srt_words(lang: str, max_window_s: float = 60.0, capability: str = "C1") -> Path:
-    """C1 items from local timed words (+ gold cue breaks from an SRT)."""
+def c1_srt_words(lang: str, n: int | None = None, seed: int = 0, max_window_s: float = 60.0,
+                 capability: str = "C1") -> Path:
+    """C1 items from local timed words (+ gold cue breaks from an SRT). ``n``: at most n
+    windows, drawn file by file in a seeded order (default all)."""
     root = sources_dir("c1_srt") / lang
     files = sorted(root.glob("*.words.json"))
     if not files:
@@ -62,10 +79,10 @@ def c1_srt_words(lang: str, max_window_s: float = 60.0, capability: str = "C1") 
                           "refs": refs,
                           "meta": {"src_lang": lang, "source": f"c1_srt:{name}",
                                    "duration_s": round(ws[-1]["end"] - ws[0]["start"], 3)}})
-    return write_pack(capability, lang, items, license_md(
+    return write_pack(capability, lang, _limit(items, n, seed), license_md(
         f"C1 local timed words ({lang})", str(root), "as placed by the user (check the "
         "source's terms; MuST-Cinema CC BY-NC-ND 4.0, Anim-400K research only)",
-        "Groups = source file."))
+        "Groups = source file."), source="c1_srt_words")
 
 
 def _srt_pairs(root: Path, lang: str, chunk: int, source: str) -> list[dict]:
@@ -102,21 +119,25 @@ def _srt_pairs(root: Path, lang: str, chunk: int, source: str) -> list[dict]:
 
 @builder("c6_srt_pairs", capabilities=["C6"], langs=["en-ja", "ja-en", "ja-hi", "en-hi"],
          license="as placed by the user")
-def c6_srt_pairs(lang: str, chunk: int = 20, capability: str = "C6") -> Path:
-    """C6 items from local (uncondensed, reference) SRT pairs."""
+def c6_srt_pairs(lang: str, n: int | None = None, seed: int = 0, chunk: int = 20,
+                 capability: str = "C6") -> Path:
+    """C6 items from local (uncondensed, reference) SRT pairs. ``n``: at most n chunks, drawn
+    file by file in a seeded order (default all)."""
     root = sources_dir("c6_srt") / lang
     items = _srt_pairs(root, lang, chunk, "c6_srt")
     if not items:
         raise FileNotFoundError(f"put <name>.full.srt + <name>.ref.srt (+ .src.srt) under {root}")
-    return write_pack(capability, lang, items, license_md(
+    return write_pack(capability, lang, _limit(items, n, seed), license_md(
         f"C6 local subtitle pairs ({lang})", str(root), "as placed by the user",
-        "Chunks of ~20 cues; groups = file."))
+        "Chunks of ~20 cues; groups = file."), source="c6_srt_pairs")
 
 
 @builder("iwslt_subtitling", capabilities=["C6"], langs=["en-ja"],
          license="IWSLT 2026 subtitling data (registration, non-commercial)")
-def iwslt_subtitling(lang: str = "en-ja", chunk: int = 20, capability: str = "C6") -> Path:
-    """IWSLT 2026 subtitling (en→ja): local reference SRTs + an uncondensed translation."""
+def iwslt_subtitling(lang: str = "en-ja", n: int | None = None, seed: int = 0, chunk: int = 20,
+                     capability: str = "C6") -> Path:
+    """IWSLT 2026 subtitling (en→ja): local reference SRTs + an uncondensed translation.
+    ``n``: at most n chunks, drawn talk by talk in a seeded order (default all)."""
     root = sources_dir("iwslt26_subtitling") / lang
     if not list(root.glob("*.ref.srt")):
         raise FileNotFoundError(f"download the IWSLT 2026 subtitling data (iwslt.org/2026/"
@@ -126,7 +147,8 @@ def iwslt_subtitling(lang: str = "en-ja", chunk: int = 20, capability: str = "C6
         raise FileNotFoundError(f"{root}: IWSLT ships reference SRTs only — add "
                                 "<talk>.full.srt (an uncondensed translation, e.g. from a C2 "
                                 "run) next to each <talk>.ref.srt")
-    return write_pack(capability, lang, items, license_md(
+    return write_pack(capability, lang, _limit(items, n, seed), license_md(
         f"IWSLT 2026 subtitling ({lang})", "https://iwslt.org/2026/subtitling",
         "registration required; non-commercial research use — eval-only",
-        "ja limits 4 CPS nominal (gated at 6, see specs/c6.py), 13 CPL, 2 lines."))
+        "ja limits 4 CPS nominal (gated at 6, see specs/c6.py), 13 CPL, 2 lines."),
+        source="iwslt_subtitling")

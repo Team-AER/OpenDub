@@ -5,9 +5,13 @@ setup:
   x86_64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} funasr modelscope soundfile librosa numpy
+  - uv pip install --python {python} funasr==1.4.16 modelscope==1.40.1 soundfile librosa numpy
   aarch64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} funasr modelscope soundfile librosa numpy
-check: import funasr
+  - uv pip install --python {python} funasr==1.4.16 modelscope==1.40.1 soundfile librosa numpy
+# `import funasr` swallows per-model import failures, so import the A8 path explicitly
+# (a8_emotion2vec -> judge_emotion.load_emotion2vec: huggingface_hub snapshot + FunASR Emotion2vec).
+check: >-
+  import funasr; from funasr import AutoModel; from huggingface_hub import snapshot_download;
+  from funasr.models.emotion2vec.model import Emotion2vec

@@ -19,6 +19,7 @@ candidates:
     notes: >-
       The encoder OpenDub's tts.speaker_similarity slot names (app/pipeline/quality.py). VoxSim
       paper: pretrained ECAPA LCC 0.768 / SRCC 0.758 (better than WavLM-ECAPA despite worse EER).
+      Needs speechbrain >= 1.1 with torchaudio 2.11 (1.0.3 fails at import; env pins 1.1.1).
   - id: wavlm-base-plus-sv
     worker: judge_speaker_sim
     env: judge_speaker
@@ -94,20 +95,28 @@ candidates:
     notes: >-
       3D-Speaker (Mandarin-heavy 200k-speaker training): the disjoint lineage. CAM++-family
       judges favour CosyVoice (plan §4.7) — do not rank CosyVoice with 3D-Speaker models alone.
+      Weights from the HF mirror bandad/eres2netv2_pretrained@3083314 (pinned in the worker; same
+      size + sha256 as ModelScope's pretrained_eres2netv2.ckpt, checked at load) because
+      modelscope.cn timed out in the smoke-test environment. `hub: ms` opts into ModelScope (default endpoint
+      www.modelscope.ai at commit 1f6d49f).
   - id: wespeaker-resnet293-lm
     worker: judge_speaker_sim
     env: judge_speaker
     kind: local
     params: {encoder: wespeaker-resnet293, model: Wespeaker/wespeaker-voxceleb-resnet293-LM}
     languages: "*"
-    license: Apache-2.0
+    license: Apache-2.0 code; CC BY 4.0 weights
     ship_ok: true
     requires: {gpu: true, vram_gb: 1.5}
     url: https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet293-LM
-    params_b: 0.028
+    params_b: 0.0286
     sources: [research:G2:2, compute-tiers:G2:spark-alt]
-    verified: {license: false, languages: false, vram: false, runs: false}
-    notes: Best-validated production recipe (VoxCeleb + CN-Celeb); HF repo layout (avg_model.pt + config.yaml) assumed.
+    verified: {license: true, languages: false, vram: false, runs: false}
+    notes: >-
+      Best-validated production recipe; this checkpoint is VoxCeleb2-dev (5,994 speakers) +
+      large-margin fine-tune (HF card; Vox1-O-clean EER 0.532 raw cosine). HF revision 6e6bffe
+      pinned in the worker; avg_model.pt + config.yaml verified on the repo. Loaded from
+      wespeaker.models without the package __init__ (s3prl breaks on torchaudio 2.11).
   - id: resemblyzer
     worker: judge_speaker_sim
     env: judge_speaker

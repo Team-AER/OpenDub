@@ -40,6 +40,8 @@ LICENSE = """# Lip-sync offsets pack ({lang})
 Source: user-supplied talking-face clips from {src} (their own terms apply; record them here).
 {clips} clips × {k} offsets ({offsets} ms; positive = audio lags picture) = {n} items. Offsets
 injected with numpy on the 16 kHz audio and re-muxed with ffmpeg over the original picture.
+Evidence: controlled_alteration — offsets are exact by construction relative to the source
+clip (which may itself be slightly off); they are not listener sync ratings.
 """
 
 
@@ -58,7 +60,9 @@ def offset_rows(clip_id: str, video: Path, wav: Path, out_dir: Path,
                      "inputs": {"video": str(muxed.relative_to(out_dir)),
                                 "audio": str(shifted.relative_to(out_dir))},
                      "refs": {"offset_ms": float(off)},
-                     "meta": {"duration_s": round(len(x) / SR, 3), "clip": clip_id}})
+                     "meta": {"duration_s": round(len(x) / SR, 3), "clip": clip_id,
+                              # an imposed shift, not a listener's sync judgement
+                              "evidence": "controlled_alteration"}})
     return rows
 
 

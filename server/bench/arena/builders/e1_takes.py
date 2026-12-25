@@ -113,7 +113,10 @@ def e1_fleurs_synth(lang: str, n: int | None = 200, seed: int = 0) -> Path:
             "refs": {"text": utt["text"], "pauses": pauses, "speech": speech, "target_s": target},
             "meta": {"duration_s": round(len(take) / sr, 4), "factor": factor,
                      "pause_scales": [round(s, 3) for s in scales], "take_speech": take_speech,
-                     "slot_ratio": round(len(take) / sr / target, 4)}})
+                     "slot_ratio": round(len(take) / sr / target, 4),
+                     # the take is built from the source's (energy-VAD) speech runs with known
+                     # tempo/pause factors, so the inverse time map is exact by construction
+                     "evidence": "controlled_alteration"}})
     return merge_pack("E1", lang, rows, SYNTH_LICENSE.format(lang=lang), "fleurs-synth")
 
 

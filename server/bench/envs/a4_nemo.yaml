@@ -6,10 +6,16 @@ setup:
   x86_64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} 'nemo-toolkit[asr]==3.0.0' soundfile librosa numpy
+  - uv pip install --python {python} 'nemo-toolkit[asr]==3.0.0' 'peft==0.18.0' transformers==5.17.0
+    huggingface-hub==1.33.0 soundfile librosa numpy
   aarch64:
   - uv venv {prefix} --python 3.12
   - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} 'nemo-toolkit[asr]==3.0.0' soundfile librosa numpy
-check: import nemo.collections.asr, torch; assert torch.cuda.is_available()
-notes: 'aarch64: a few native deps may build from source; NGC PyTorch containers are the fallback.'
+  - uv pip install --python {python} 'nemo-toolkit[asr]==3.0.0' 'peft==0.18.0' transformers==5.17.0
+    huggingface-hub==1.33.0 soundfile librosa numpy
+check: import nemo.collections.asr, peft, torch; assert torch.cuda.is_available()
+notes: 'aarch64: a few native deps may build from source; NGC PyTorch containers are the fallback.
+  peft: Canary-Qwen (speechlm2 SALM) imports it; the nemo [speechlm2] extra is not used because its
+  nemo_automodel dependency downgrades torch to 2.9.1. peft==0.18.0 is the extra''s upper bound.
+  transformers/huggingface-hub pinned to the set the 2026-09-28 smoke ran on (a fresh resolve on
+  2026-10-12 pulled huggingface-hub 2.2, untested with NeMo 3.0.0).'

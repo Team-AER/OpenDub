@@ -54,6 +54,16 @@ def _sample(rows: list[dict], n: int | None, seed: int) -> list[dict]:
     return rows[:n] if n else rows
 
 
+def _label(rows: list[dict]) -> list[dict]:
+    """Every row: ``meta.evidence`` (mean listener MOS) and ``meta.duration_s`` of its audio."""
+    import soundfile as sf
+
+    for r in rows:
+        r["meta"]["evidence"] = "human_rating"
+        r["meta"]["duration_s"] = round(float(sf.info(r["inputs"]["audio"]).duration), 3)
+    return rows
+
+
 @builder("bvcc", capabilities=["G3"], langs=["en"], license="mixed (Blizzard/VCC sources)")
 def bvcc(lang: str = "en", n: int | None = 400, seed: int = 0, root: str | None = None,
          split: str = "test") -> Path:
@@ -69,7 +79,7 @@ def bvcc(lang: str = "en", n: int | None = 400, seed: int = 0, root: str | None 
             for f, m in sorted(mos.items()) if (data / "wav" / f).exists()]
     if not rows:
         raise FileNotFoundError(f"no BVCC wavs found under {data / 'wav'}")
-    rows = _sample(rows, n, seed)
+    rows = _label(_sample(rows, n, seed))
     return merge_pack("G3", lang, rows, "bvcc", BVCC_LICENSE.format(split=split, n=len(rows)))
 
 
@@ -101,7 +111,7 @@ def somos(lang: str = "en", n: int | None = 400, seed: int = 0, split: str = "te
             rows.append({"id": f"somos-{Path(name).stem}", "group": system, "split": "test",
                          "inputs": {"audio": str(wavs[name])}, "refs": {"mos": round(m, 4)},
                          "meta": {"system": system}})
-    rows = _sample(rows, n, seed)
+    rows = _label(_sample(rows, n, seed))
     return merge_pack("G3", lang, rows, "somos", SOMOS_LICENSE.format(split=split, n=len(rows)))
 
 
@@ -121,13 +131,16 @@ def ttsds_mos(records: list[dict]) -> dict[str, dict]:
 def ttsds2_ratings(lang: str = "en", n: int | None = 400, seed: int = 0) -> Path:
     """G3 pack from the TTSDS2 listening-test MOS ratings (audio in the same HF dataset)."""
     import pyarrow.parquet as pq
-    from huggingface_hub import hf_hub_download
+    from huggingface_hub import HfApi, hf_hub_download
 
     src = sources("ttsds2")
     table = pq.read_table(hf_hub_download(TTSDS_REPO, "parquet/data.parquet",
                                           repo_type="dataset", local_dir=str(src)))
     per = ttsds_mos(table.to_pylist())
-    chosen = _sample(sorted(per), n, seed)
+    present = set(HfApi().list_repo_files(TTSDS_REPO, repo_type="dataset"))
+    if missing := sorted(set(per) - present):  # a few rated files are not in the repo
+        print(f"ttsds2_ratings: {len(missing)} rated files absent from {TTSDS_REPO}; skipped")
+    chosen = _sample(sorted(a for a in per if a in present), n, seed)
     rows = []
     for a in chosen:
         wav = Path(hf_hub_download(TTSDS_REPO, a, repo_type="dataset", local_dir=str(src)))
@@ -135,4 +148,4 @@ def ttsds2_ratings(lang: str = "en", n: int | None = 400, seed: int = 0) -> Path
                      "group": str(per[a]["system"]), "split": "test",
                      "inputs": {"audio": str(wav)}, "refs": {"mos": round(per[a]["mos"], 4)},
                      "meta": {"system": per[a]["system"], "domain": per[a]["domain"]}})
-    return merge_pack("G3", lang, rows, "ttsds2", TTSDS_LICENSE.format(n=len(rows)))
+    return merge_pack("G3", lang, _label(rows), "ttsds2", TTSDS_LICENSE.format(n=len(rows)))

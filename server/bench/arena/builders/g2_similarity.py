@@ -59,7 +59,8 @@ def voxsim(lang: str = "en", n: int | None = 400, seed: int = 0,
             rows.append({"id": f"voxsim-{key}",
                          "group": c1.split("/")[0], "split": "test",
                          "inputs": {"audio": str(b), "ref_audio": str(a)},
-                         "refs": {"sim": round(sim, 4)}, "meta": {"pair": [c1, c2]}})
+                         "refs": {"sim": round(sim, 4)},
+                         "meta": {"pair": [c1, c2], "evidence": "human_rating"}})
     if not rows:
         raise FileNotFoundError(f"no VoxSim clip found under {root} (expected idXXXXX/<yt>/NNNNN.wav)")
     random.Random(seed).shuffle(rows)
@@ -69,13 +70,15 @@ def voxsim(lang: str = "en", n: int | None = 400, seed: int = 0,
 
 # ------------------------------------------------------------------ VCC2018
 
-VCC_FILES = {  # Edinburgh DataShare handle 10283/3061 (CC BY 4.0)
+# DSpace REST content URLs: the UI's /bitstreams/<id>/download now returns an HTML page.
+_DS = "https://datashare.ed.ac.uk/server/api/core/bitstreams/{}/content"
+VCC_FILES = {  # Edinburgh DataShare handle 10283/3061 (dc.rights: CC BY 4.0)
     "results": ("vcc2018_evaluation_listening_test_raw_results.txt",
-                "https://datashare.ed.ac.uk/bitstreams/28bbed68-ddb3-4339-b28d-fc9ed6ec1522/download"),
+                _DS.format("28bbed68-ddb3-4339-b28d-fc9ed6ec1522")),
     "converted": ("vcc2018_submitted_systems_converted_speech.tar.gz",
-                  "https://datashare.ed.ac.uk/bitstreams/0096c045-bde7-468d-bc7f-b3247d13492e/download"),
+                  _DS.format("0096c045-bde7-468d-bc7f-b3247d13492e")),
     "reference": ("vcc2018_database_reference.zip",
-                  "https://datashare.ed.ac.uk/bitstreams/cdd78f50-fe0a-4708-b576-4b361948c885/download"),
+                  _DS.format("cdd78f50-fe0a-4708-b576-4b361948c885")),
 }
 VCC_LICENSE = """# VCC2018 similarity listening test (Lorenzo-Trueba et al., Odyssey 2018)
 
@@ -114,6 +117,8 @@ def parse_vcc_similarity(lines: list[str]) -> dict[tuple[str, str], float]:
 @builder("vcc2018_sim", capabilities=["G2"], langs=["en"], license="CC BY 4.0")
 def vcc2018_sim(lang: str = "en", n: int | None = 400, seed: int = 0, per_cell: int = 3) -> Path:
     """G2 pack from the VCC2018 similarity test (system-level targets; ~2 GB download)."""
+    import soundfile as sf
+
     src = sources("vcc2018")
     got = {k: download(url, src / name) for k, (name, url) in VCC_FILES.items()}
     cells = parse_vcc_similarity(got["results"].read_text(errors="replace").splitlines())
@@ -131,18 +136,27 @@ def vcc2018_sim(lang: str = "en", n: int | None = 400, seed: int = 0, per_cell: 
             refs_by_spk[spk].append(p)
     rng = random.Random(seed)
     rows = []
-    wavs = sorted(conv_dir.rglob("*.wav"))
+    # The DataShare archive is flat: …/testVCC2/<system>_<target>_<source>_<utt>_<task>.wav
+    # (e.g. N19_VCC2TM2_VCC2SF2_30035_HUB.wav); T00_…_NAT.wav are the natural targets.
+    by_cell: dict[tuple[str, str], list[tuple[Path, str]]] = defaultdict(list)
+    for p in sorted(conv_dir.rglob("*.wav")):
+        parts = p.stem.split("_")
+        if len(parts) >= 4 and parts[1].startswith("VCC2T"):
+            by_cell[(parts[0], parts[1])].append((p, parts[3]))
     for (system, tgt), sim in sorted(cells.items()):
-        mine = [p for p in wavs if system in p.parts and tgt in str(p)]
+        mine = by_cell.get((system, tgt), [])
         if not mine or not refs_by_spk.get(tgt):
             continue
-        for p in rng.sample(mine, min(per_cell, len(mine))):
-            same_num = [r for r in refs_by_spk[tgt] if r.stem[-5:] == p.stem[-5:]]
+        for p, utt in rng.sample(mine, min(per_cell, len(mine))):
+            same_num = [r for r in refs_by_spk[tgt] if r.stem == utt]
             ref = same_num[0] if same_num else rng.choice(refs_by_spk[tgt])
             rows.append({"id": f"vcc18-{system}-{p.stem}", "group": system, "split": "test",
                          "inputs": {"audio": str(p), "ref_audio": str(ref)},
                          "refs": {"sim": round(sim, 4)},
-                         "meta": {"system": system, "target": tgt}})
+                         "meta": {"system": system, "target": tgt,
+                                  "duration_s": round(float(sf.info(str(p)).duration), 3),
+                                  # listener judgements, but of the (system, target) cell
+                                  "evidence": "human_rating"}})
     if not rows:
         raise RuntimeError(f"VCC2018: could not match converted files under {conv_dir} to "
                            "(system, target) cells; the archive layout differs from the expected "

@@ -88,7 +88,14 @@ def scene_voice(lang: str, n: int | None = None, capability: str = "D1",
                                 "(python -m bench arena pack spyfamily --lang ja)")
     root = pack_root(cap, lang)
     items: list[dict[str, Any]] = []
-    for row in read_jsonl(manifest):
+    rows = read_jsonl(manifest)
+    if not any(load_lines(row, scene_root) for row in rows):
+        raise FileNotFoundError(
+            f"no line transcripts for the {scene} clips: write {scene_root / 'lines'}/<item id>"
+            ".jsonl (one JSON line per dub line: start, end, speaker, ja, en/hi …; see "
+            f"d_scene_voice.py) or refs.lines in the manifest — items: "
+            f"{', '.join(r['id'] for r in rows)}")
+    for row in rows:
         lines = load_lines(row, scene_root)
         if not lines:
             continue
@@ -172,4 +179,4 @@ def scene_voice(lang: str, n: int | None = None, capability: str = "D1",
                 break
         if n and len(items) >= n:
             break
-    return finish(cap, lang, items, LICENSE.format(capability=cap, lang=lang))
+    return finish(cap, lang, items, LICENSE.format(capability=cap, lang=lang), source="scene_voice")

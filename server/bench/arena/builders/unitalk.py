@@ -95,4 +95,4 @@ def unitalk(lang: str, n: int | None = 60, *, media_dir: str | None = None,
                 rows.append(item)
         if n and len(rows) >= n:
             break
-    return write_pack(capability, lang, rows[:n] if n else rows, LICENSE)
+    return write_pack(capability, lang, rows[:n] if n else rows, LICENSE, source="unitalk")

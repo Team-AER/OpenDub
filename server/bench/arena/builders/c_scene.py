@@ -125,7 +125,7 @@ def scene_c2(lang: str, n: int | None = None, candidate: str | None = None,
     items = items[:n] if n else items
     return write_pack(capability, lang, items, LICENSE.format(
         cap=capability, lang=lang, asr=", ".join(sorted(used_asr)),
-        refs=f"refs.dub_{tgt}_asr, aligned by time"))
+        refs=f"refs.dub_{tgt}_asr, aligned by time"), source="scene_c2")
 
 
 @builder("scene_c1", capabilities=["C1"], langs=["ja"],
@@ -152,7 +152,8 @@ def scene_c1(lang: str = "ja", n: int | None = None, candidate: str | None = Non
                                 "`python -m bench.arena.builders.c_scene --transcribe-source`")
     items = items[:n] if n else items
     return write_pack(capability, lang, items, LICENSE.format(
-        cap=capability, lang=lang, asr=candidate or "refs_asr", refs="none (audit)"))
+        cap=capability, lang=lang, asr=candidate or "refs_asr", refs="none (audit)"),
+        source="scene_c1")
 
 
 def transcribe_source(candidate: str = "qwen3-asr-1.7b", *, params: dict | None = None,

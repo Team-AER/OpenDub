@@ -102,7 +102,10 @@ def a3_regions_synth(lang: str, n: int | None = 60, seed: int = 0,
                      "refs": {"segments": [{**s, "start": round(s["start"], 3),
                                             "end": round(s["end"], 3)} for s in segs]},
                      "meta": {"duration_s": round(total / SR, 3), "classes": classes,
-                              "source": "synthetic"}})
+                              "source": "synthetic",
+                              # segments = where each clip was placed (a speech segment is the
+                              # whole FLEURS clip, including its leading/trailing silence)
+                              "evidence": "controlled_alteration"}})
     lic = (f"# A3 synthetic regions ({lang})\n\nSpeech: {FLEURS_NOTE}\n"
            f"Music: {'DnR v3 music stems (CC BY-SA 4.0)' if musics else 'generated tonal bed'}"
            f".\nSinging: {singing_source or 'none (speech/music only)'}.\n"

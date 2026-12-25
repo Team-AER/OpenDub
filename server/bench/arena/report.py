@@ -59,6 +59,33 @@ def _corpus_table(rows, cm, keys: list[str], judge_ids: set[str],
                          for c, v in per.items()}, cm.fn)
 
 
+PROXY_EVIDENCE = {"label_proxy", "model_proxy", "unverified"}
+
+
+def evidence_lines(items: list[Item]) -> list[str]:
+    """One line saying what the pack's labels are (``meta.evidence``) and where its rows come
+    from (``meta.pack_source`` / ``meta.source``), so a leaderboard over proxy labels says so."""
+    if not items:
+        return []
+    ev: dict[str, int] = {}
+    src: dict[str, int] = {}
+    for it in items:
+        ev[str(it.meta.get("evidence", "unstated"))] = ev.get(
+            str(it.meta.get("evidence", "unstated")), 0) + 1
+        s = it.meta.get("pack_source") or it.meta.get("source")
+        if isinstance(s, str) and "/" not in s and len(s) <= 40:
+            src[s] = src.get(s, 0) + 1
+    parts = [f"{k} ×{n}" for k, n in sorted(ev.items(), key=lambda kv: -kv[1])]
+    line = "_Evidence: " + ", ".join(parts)
+    if src:
+        line += " · sources: " + ", ".join(f"{k} ×{n}" for k, n in sorted(src.items()))
+    proxy = [k for k in ev if k in PROXY_EVIDENCE]
+    if proxy:
+        line += (f" — **{', '.join(sorted(proxy))}** labels are diagnostics, not gold; "
+                 "this ranking does not support a perceptual claim")
+    return [line + "_"]
+
+
 def leaderboard(capability: str, lang: str, candidates: list[Candidate],
                 items: list[Item] | int) -> tuple[str, list[dict[str, Any]]]:
     """Markdown table + machine-readable rows (for `select`)."""
@@ -108,6 +135,7 @@ def leaderboard(capability: str, lang: str, candidates: list[Candidate],
     direction = "higher" if spec.higher_is_better[primary] else "lower"
     lines = [(f"### {capability} · {lang} — ranked by **{primary}** ({direction} is better) · "
               f"{table.n_items} paired items in {len(table.groups)} groups"),
+             *evidence_lines(item_list),
              "",
              "| # | candidate | " + primary + " (95% CI) | Δ vs best (95% CI) | winner set | "
              + " | ".join(secondary) + " | ok/items | peak VRAM | licence |",

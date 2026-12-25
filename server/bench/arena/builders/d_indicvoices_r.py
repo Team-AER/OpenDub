@@ -86,4 +86,5 @@ def indicvoices_r(lang: str = "hi", n: int | None = 200, seed: int = 0, capabili
                                "duration_s": float(t.get("duration") or 0),
                                "source": "indicvoices_r"}})
     return finish(capability, lang, items,
-                  LICENSE.format(capability=capability, repo=REPO, rev=REVISION))
+                  LICENSE.format(capability=capability, repo=REPO, rev=REVISION),
+                  source="indicvoices_r")

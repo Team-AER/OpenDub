@@ -61,7 +61,8 @@ def wmt24pp(lang: str, n: int | None = 500, seed: int = 0, capability: str = "C2
     return write_pack(capability, lang, items, license_md(
         f"WMT24++ {lang}", "https://huggingface.co/datasets/google/wmt24pp",
         "Apache-2.0", "Post-edited references (`target`); `is_bad_source` rows removed. "
-        "Groups = documents. Likely seen by recent LLMs: rank within a direction only."))
+        "Groups = documents. Likely seen by recent LLMs: rank within a direction only."),
+        source="wmt24pp")
 
 
 @builder("in22_conv", capabilities=["C2"], langs=["en-hi", "hi-en"], license="CC-BY-4.0")
@@ -80,7 +81,8 @@ def in22_conv(lang: str, n: int | None = 500, seed: int = 0, capability: str = "
     items = _doc_items(docs, src, tgt, "in22_conv", "in22conv")
     return write_pack(capability, lang, items, license_md(
         f"IN22-Conv {lang}", "https://huggingface.co/datasets/ai4bharat/IN22-Conv",
-        "CC-BY-4.0 (gated: contact form)", "Conversational turns; groups = conversations."))
+        "CC-BY-4.0 (gated: contact form)", "Conversational turns; groups = conversations."),
+        source="in22_conv")
 
 
 @builder("flores_plus", capabilities=["C2"], langs=DIRECTIONS, license="CC-BY-SA-4.0")
@@ -109,7 +111,8 @@ def flores_plus(lang: str, n: int | None = 500, seed: int = 0, split: str = "dev
     return write_pack(capability, lang, items, license_md(
         f"FLORES+ {split} {lang}", "https://huggingface.co/datasets/openlanguagedata/flores_plus",
         "CC-BY-SA-4.0 (gated)", "Wikipedia-style sentences, translated from English: for ja→* "
-        "the Japanese side is itself a translation. Groups = source article (url)."))
+        "the Japanese side is itself a translation. Groups = source article (url)."),
+        source="flores_plus")
 
 
 @builder("bsd", capabilities=["C2"], langs=["ja-en", "en-ja"], license="CC-BY-NC-SA-4.0")
@@ -133,4 +136,4 @@ def bsd(lang: str, n: int | None = 500, seed: int = 0, split: str = "test",
         f"Business Scene Dialogue {lang} ({split})", "https://huggingface.co/datasets/"
         "ryo0634/bsd_ja_en (github.com/tsuruoka-lab/BSD)", "CC-BY-NC-SA-4.0 — eval-only",
         "Dialogue scenarios; groups = scenarios. Only scenarios originally written in the "
-        "source language (originals_only=True)."))
+        "source language (originals_only=True)."), source="bsd")

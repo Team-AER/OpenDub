@@ -74,7 +74,8 @@ SPEC = Spec(
                *(f"auc_{d}" for d in DEFECTS), "cost_usd"],
     corpus={f"auc_{d}": CorpusMetric(f"p_{d}", _target(d), auc) for d in DEFECTS},
     packs=["g6_defects"],
-    io="""item.inputs: {audio (take), ref_audio (intended voice), text, src_text, video?};
+    io="""item.inputs: {audio (take), ref_audio? (intended voice; only from speaker-labelled
+sources), text, src_text, video?};
 item.refs: {defects: [...], has_video, has_ref, weight}.
 payload: {metrics: {p_wrong_speaker, p_off_sync, p_clipping, p_untranslated}, flags, answers}.""",
 )

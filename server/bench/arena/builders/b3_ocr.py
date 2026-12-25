@@ -81,7 +81,7 @@ def textocr(lang: str, n: int | None = 300, *, min_words: int = 3, seed: int = 0
 Source: https://textvqa.org/textocr (annotations CC BY 4.0; images from OpenImages, CC BY 2.0).
 Word-level boxes; "." (illegible) is don't-care. Scene text, not video overlays: a proxy for
 signs and on-screen text in live action. Groups: image.
-""")
+""", source="textocr")
 
 
 def _read_mlt_gt(path: Path) -> list[tuple[list[float], str, str]]:
@@ -138,4 +138,4 @@ def mlt19(lang: str, n: int | None = 300, *, media_dir: str | None = None, seed:
 Source: https://rrc.cvc.uab.es/?ch=15 (registration; research use). Images downloaded by the
 user; eval-only, not redistributed. Word (CJK: line) quadrilaterals reduced to boxes; "###" and
 text in other scripts are don't-care. Groups: image.
-""")
+""", source="mlt19")

@@ -588,7 +588,7 @@ def test_mtme_builder(arena):
         base + "human-scores/en-ja.esa.seg.score":
             "sysX\t80\nsysX\t70\nsysY\t40\nsysY\tNone\nrefA\t95\nrefA\t90\n",
     })
-    c_qe_human.mtme("en-ja", n_sources=None)
+    c_qe_human.mtme("en-ja", n=None)
     items = load_pack("C4", "en-ja")
     assert {i.meta["system"] for i in items} == {"sysX", "sysY"}         # refA is the reference
     assert len(items) == 3 and items[0].inputs["reference"] == "一"
@@ -620,7 +620,7 @@ def test_c5_builders(arena):
     _tgz(paths.eval_dir() / "_sources" / "nemo_tn" / "NVIDIA__NeMo-text-processing-v1.2.0.tar.gz",
          {"NeMo-text-processing-1.2.0/tests/nemo_text_processing/hi/data_text_normalization/"
           "test_cases_cardinal.txt": "25~पच्चीस\n3~तीन\n"})
-    c_tn_g2p.nemo_tn_tests("hi.tn", n_per_class=None)
+    c_tn_g2p.nemo_tn_tests("hi.tn", n=None)
     items = load_pack("C5", "hi.tn")
     assert {i.meta["semiotic_class"] for i in items} == {"cardinal"} and len(items) == 2
     tpl = c_tn_g2p.c5_inhouse("ja.kana")

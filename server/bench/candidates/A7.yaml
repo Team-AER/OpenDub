@@ -7,17 +7,21 @@ candidates:
     worker: a7_speechbrain
     env: a7_speechbrain
     kind: local
-    params: {model: speechbrain/spkrec-ecapa-voxceleb}
+    params: {model: speechbrain/spkrec-ecapa-voxceleb, revision: 0f99f2d0ebe89ac095bcc5903c4dd8f72b367286}
     url: https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb
     params_b: 0.021
     languages: "*"
-    license: Apache-2.0 code; VoxCeleb-derived weights (CC BY 4.0)
+    license: Apache-2.0 (HF card); trained on VoxCeleb (CC BY 4.0)
     ship_ok: true
     requires: {gpu: true, vram_gb: 1}
     baseline: true
     sources: [research:A7:7, plan:model-ranking:7]
     verified: {license: true, languages: true, vram: false, runs: false}
-    notes: the encoder OpenDub's quality stage loads today (Vox1-O-clean EER 0.80 on the card)
+    notes: >-
+      the encoder OpenDub's quality stage loads today (Vox1-O-clean EER 0.80 on the card).
+      speechbrain 1.1.1 on torch 2.11 (was 1.0.3 on torch 2.8); files fetched at the pinned
+      revision (embedding_model.ckpt sha256-checked) and loaded offline. Code path exercised on
+      CPU with random weights only.
   - id: redimnet2-b6-lm
     worker: a7_redimnet
     env: a7_redimnet
@@ -66,35 +70,45 @@ candidates:
     worker: a7_3dspeaker
     env: a7_3dspeaker
     kind: local
-    params: {model: iic/speech_eres2netv2_sv_zh-cn_16k-common}
-    url: https://modelscope.cn/models/iic/speech_eres2netv2_sv_zh-cn_16k-common
-    params_b: 0.0178
+    params: {model: iic/speech_eres2netv2_sv_zh-cn_16k-common, endpoint: "https://www.modelscope.ai", revision: 1f6d49f5447e02386f9253c562936f3e00fb278f}
+    url: https://www.modelscope.ai/models/iic/speech_eres2netv2_sv_zh-cn_16k-common
+    params_b: 0.0179
     languages: "*"
     license: Apache-2.0
     ship_ok: true
     requires: {gpu: true, vram_gb: 1}
     sources: [research:A7:2, compute-tiers:A7:spark-alt]
-    verified: {license: false, languages: true, vram: false, runs: false}
-    notes: short-clip / multi-device specialist (200k Mandarin speakers); pipeline output_emb field unverified
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      short-clip / multi-device specialist (200k Mandarin speakers; CN-Celeb EER 3.81 % on the
+      card). Built directly from 3D-Speaker (infer_sv.py args, which match configuration.json;
+      checkpoint keys/shapes match the class), no ModelScope pipeline; checkpoint from
+      modelscope.ai at the pinned commit (the .ai mirror has no tags), sha256-checked. Same
+      weights as the G2 eres2netv2 judge. Code path exercised on CPU with random weights only.
   - id: campplus-voxceleb
     worker: a7_3dspeaker
     env: a7_3dspeaker
     kind: local
-    params: {model: iic/speech_campplus_sv_en_voxceleb_16k}
-    url: https://modelscope.cn/models/iic/speech_campplus_sv_en_voxceleb_16k
+    params: {model: iic/speech_campplus_sv_en_voxceleb_16k, endpoint: "https://www.modelscope.ai", revision: 18cc3893905ac77516aa9b22056c9bfe980e9536}
+    url: https://www.modelscope.ai/models/iic/speech_campplus_sv_en_voxceleb_16k
     params_b: 0.0072
     languages: "*"
-    license: CC BY 4.0 (VoxCeleb-derived)
+    license: Apache-2.0 (ModelScope card); trained on VoxCeleb2 (CC BY 4.0)
     ship_ok: true
     requires: {gpu: true, vram_gb: 1}
     sources: [research:A7:4]
-    verified: {license: false, languages: true, vram: false, runs: false}
-    notes: model id from the 3D-Speaker model list (not re-verified); WeSpeaker's CAM++ below is the fallback
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      3D-Speaker's own CAM++ (VoxCeleb1-O EER 0.73 %, 7.18 M params on the card; 512-dim).
+      Built directly from 3D-Speaker (CAMPPlus(feat_dim=80, embedding_size=512) per infer_sv.py
+      and configuration.json; checkpoint keys/shapes match), checkpoint from modelscope.ai at
+      the pinned commit, sha256-checked. WeSpeaker's CAM++-LM below is a separate training run.
+      Code path exercised on CPU with random weights only.
   - id: wespeaker-resnet293-lm
     worker: a7_wespeaker
     env: a7_wespeaker
     kind: local
-    params: {model: Wespeaker/wespeaker-voxceleb-resnet293-LM}
+    params: {model: Wespeaker/wespeaker-voxceleb-resnet293-LM, revision: 6e6bffe5bf3d772a1f143dc6dbfea58a0799ea83}
     url: https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet293-LM
     params_b: 0.0286
     languages: "*"
@@ -103,46 +117,85 @@ candidates:
     requires: {gpu: true, vram_gb: 1.5}
     sources: [research:A7:3, compute-tiers:A7:spark-alt]
     verified: {license: true, languages: true, vram: false, runs: false}
-    notes: Vox1-O-clean EER 0.447 with AS-norm (raw cosine here)
+    notes: >-
+      Vox1-O-clean EER 0.447 with AS-norm (raw cosine here). wespeaker.models only (the package
+      import is broken on torchaudio 2.11), avg_model.pt + config.yaml at the pinned revision,
+      sha256-checked; same weights and feature path as the G2 wespeaker-resnet293 judge. Code
+      path exercised on CPU with random weights only.
   - id: wespeaker-simam-resnet34-vb2
     worker: a7_wespeaker
     env: a7_wespeaker
     kind: local
-    params: {model: Wespeaker/wespeaker-voxlink2-samresnet34_ft}
-    url: https://huggingface.co/Wespeaker/wespeaker-voxlink2-samresnet34_ft
+    params: {model: gaunernst/wespeaker-voxblink2-samresnet34-ft, revision: 0bfae5ffe2cc3e29379bb0f07511bac878b8c25b}
+    url: https://huggingface.co/gaunernst/wespeaker-voxblink2-samresnet34-ft
+    params_b: 0.0252
     languages: "*"
-    license: Apache-2.0 code; CC BY 4.0 weights
-    ship_ok: true
+    license: Apache-2.0 code; CC BY-NC-SA 4.0 weights (VoxBlink2 pretraining)
+    ship_ok: false
     requires: {gpu: true, vram_gb: 1.5}
     sources: [research:A7:3, compute-tiers:A7:spark-alt]
-    verified: {license: false, languages: true, vram: false, runs: false}
-    notes: the research named SimAM-ResNet100 (VoxBlink2), but only the ResNet34 SimAM fine-tune is on HF (checked 2026-09-28)
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      WeSpeaker voxblink2_samresnet34_ft (VoxBlink2 pretrain + VoxCeleb2 fine-tune). The official
+      Wespeaker/wespeaker-voxlink2-samresnet34_ft repo is empty and the official zip is on
+      wenet.org.cn / modelscope.cn (both unreachable in the smoke-test environment), so this is a third-party HF
+      mirror: its avg_model.pt is byte-identical to bzikst/voxblink2_samresnet34_ft (independent
+      upload), sha256-pinned, but not compared with the official zip. WeSpeaker weights follow
+      the training data's licence, and VoxBlink2 is CC BY-NC-SA 4.0 (non-commercial). Code path
+      exercised on CPU with random weights only.
+  - id: wespeaker-simam-resnet100-vb2
+    worker: a7_wespeaker
+    env: a7_wespeaker
+    kind: local
+    params: {model: bzikst/voxblink2_samresnet100_ft, revision: c6d82a1706f3b6ca214a41dcbdf8d35012e741b6}
+    url: https://huggingface.co/bzikst/voxblink2_samresnet100_ft
+    params_b: 0.0502
+    languages: "*"
+    license: Apache-2.0 code; CC BY-NC-SA 4.0 weights (VoxBlink2 pretraining)
+    ship_ok: false
+    requires: {gpu: true, vram_gb: 2}
+    sources: [research:A7:3]
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      The SimAM-ResNet100 (VoxBlink2 pretrain + VoxCeleb2 fine-tune, voxblink2_samresnet100_ft)
+      the research named. Not on the official Wespeaker HF org; single third-party mirror (the
+      same uploader's ResNet34 file matches an independent mirror byte for byte), sha256-pinned,
+      not compared with the official zip. config/checkpoint keys match SimAM_ResNet100_ASP. vram
+      estimated (50 M params, 2-D convs over the fbank). Non-commercial weights (VoxBlink2).
+      Code path exercised on CPU with random weights only.
   - id: wespeaker-campplus-lm
     worker: a7_wespeaker
     env: a7_wespeaker
     kind: local
-    params: {model: Wespeaker/wespeaker-voxceleb-campplus-LM}
+    params: {model: Wespeaker/wespeaker-voxceleb-campplus-LM, revision: c5e01c6fcffcce160861e7e79782828320192b5c}
     url: https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus-LM
     params_b: 0.0072
     languages: "*"
-    license: Apache-2.0 code; CC BY 4.0 weights
+    license: Apache-2.0 code; CC BY 4.0 weights (VoxCeleb2; the HF card tags apache-2.0)
     ship_ok: true
     requires: {gpu: true, vram_gb: 1}
     sources: [research:A7:4]
     verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      CAMPPlus (512-dim) via wespeaker.models.campplus; avg_model.pt + config.yaml at the pinned
+      revision, sha256-checked. Code path exercised on CPU with random weights only.
   - id: wespeaker-ecapa-tdnn512-lm
     worker: a7_wespeaker
     env: a7_wespeaker
     kind: local
-    params: {model: Wespeaker/wespeaker-ecapa-tdnn512-LM}
+    params: {model: Wespeaker/wespeaker-ecapa-tdnn512-LM, revision: a2f3dcb1c8702caccc7a55ceb57f5e8d1842112b}
     url: https://huggingface.co/Wespeaker/wespeaker-ecapa-tdnn512-LM
-    params_b: 0.0064
+    params_b: 0.0062
     languages: "*"
     license: Apache-2.0 code; CC BY 4.0 weights
     ship_ok: true
     requires: {gpu: true, vram_gb: 1}
     sources: [research:A7:3]
     verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      ECAPA_TDNN_GLOB_c512 (192-dim; the model returns (frames, embedding), the worker takes the
+      last) via wespeaker.models.ecapa_tdnn; pinned revision, sha256-checked. Code path exercised
+      on CPU with random weights only.
   - id: titanet-large
     worker: a6_sortformer
     env: a4_nemo

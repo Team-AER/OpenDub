@@ -100,4 +100,5 @@ def ava_activespeaker(lang: str, n: int | None = 60, *, videos: int = 20, clip_s
             if item:
                 rows.append(item)
     rows = rows[:n] if n else rows
-    return write_pack(capability, lang, rows, LICENSE.format(clip_s=clip_s))
+    return write_pack(capability, lang, rows, LICENSE.format(clip_s=clip_s),
+                      source="ava_activespeaker")

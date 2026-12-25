@@ -95,7 +95,9 @@ def e3_synth_rooms(lang: str, n: int | None = 150, seed: int = 0) -> Path:
                      "refs": {"rir": f"rir/{rid}.wav", "text": dry_u["text"],
                               **{k2: round(v, 4) for k2, v in truth.items()}},
                      "meta": {"duration_s": round(len(dry) / SR, 3),
-                              "design": {"t60_s": round(t60, 3), "drr_db": round(drr, 2)}}})
+                              "design": {"t60_s": round(t60, 3), "drr_db": round(drr, 2)},
+                              # refs = the exact synthetic RIR applied and its measured params
+                              "evidence": "controlled_alteration"}})
         if n and len(rows) >= n:
             break
     return merge_pack("E3", lang, rows, LICENSE.format(lang=lang), "synth-rooms")

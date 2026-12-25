@@ -102,7 +102,9 @@ def dnr_v3(lang: str, n: int | None = 100, seed: int = 0, source: str | None = N
         rows.append({"id": f"dnr-{t['id']}", "group": t["id"], "split": "test",
                      "inputs": {"audio": str(Path(rel["mix"]).relative_to(out))}, "refs": refs,
                      "meta": {"duration_s": round(m / SR, 3), "source": "dnr_v3",
-                              "peak": float(np.abs(mix).max())}})
+                              "peak": float(np.abs(mix).max()),
+                              # refs = the published stems the mixture is re-summed from
+                              "evidence": "source_reference"}})
     body = ("Source: Divide and Remaster v3 (Watcharasupat et al.), Zenodo, CC BY-SA 4.0. "
             "Mono downmix at 44.1 kHz; the mixture is re-summed from the stems.")
     return write_merged("A1", lang, rows,
@@ -182,7 +184,9 @@ def dnr_remix(lang: str, n: int | None = 100, seed: int = 0, bed_source: str | N
                      "refs": refs,
                      "meta": {"duration_s": round(total / SR, 3), "source": "dnr_remix",
                               "fleurs_ids": [c["id"] for c in used],
-                              "bed": "synthetic" if synthetic else "dnr"}})
+                              "bed": "synthetic" if synthetic else "dnr",
+                              # refs = the stems the mixture was summed from
+                              "evidence": "source_reference"}})
     body = (f"Dialogue: {FLEURS_NOTE}\nBeds: "
             + ("synthetic tonal music + pink-noise effects (generated)." if synthetic else
                "music and effects stems from Divide and Remaster v3 (CC BY-SA 4.0).")

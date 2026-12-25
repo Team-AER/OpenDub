@@ -90,7 +90,7 @@ def clipshots(lang: str, n: int | None = 100, *, media_dir: str | None = None,
 Source: https://github.com/Tangshitao/ClipShots (annotations, MIT repo); videos from the
 dataset's Drive/Baidu links (YouTube/Weibo originals), eval-only, not redistributed.
 Groups: video. Cuts ±2 frames; gradual transitions by overlap (bench/arena/specs/b2.py).
-""")
+""", source="clipshots")
 
 
 def _parse_shot_lines(text: str) -> dict[str, list[tuple[int, int]]]:
@@ -129,7 +129,7 @@ def autoshot_shot(lang: str, n: int | None = 200, *, media_dir: str | None = Non
 
 Source: https://github.com/wentaozhu/AutoShot (MIT); SHOT videos (Kuaishou short videos) from
 the authors' Drive/Baidu release, eval-only, not redistributed. Groups: video.
-""")
+""", source="autoshot_shot")
 
 
 @builder("bbc_planet_earth", capabilities=["B2"], langs=["en", "hi", "ja"],
@@ -170,4 +170,4 @@ def bbc_planet_earth(lang: str, n: int | None = None, *, media_dir: str | None =
 
 Source: AImageLab (Baraldi et al. 2015), https://aimagelab.ing.unimore.it/ — BBC Planet Earth /
 RAI shot annotations; videos and labels downloaded by the user, eval-only. Groups: episode.
-""")
+""", source=f"bbc_planet_earth:{dataset}")

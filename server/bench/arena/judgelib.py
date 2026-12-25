@@ -136,7 +136,7 @@ def speaker_similarity(encoder: str = "wavlm-sv", *, ref_key: str = "ref_audio",
 # https://github.com/gabrielmittag/NISQA · dnsmos https://github.com/microsoft/DNS-Challenge ·
 # xls-r-sqa https://github.com/lcn-kul/xls-r-analysis-sqa
 MOS_MODELS = {"utmosv2": 2.5, "distillmos": 0.5, "audiobox": 1.5, "nisqa": 0.5,
-              "nisqa-tts": 0.5, "dnsmos": 0.5, "xls-r-sqa": 5.0}
+              "nisqa-tts": 0.5, "dnsmos": 0.5, "xls-r-sqa": 4.0}
 
 
 def naturalness(model: str = "utmosv2", *, audio_key: str = "audio",

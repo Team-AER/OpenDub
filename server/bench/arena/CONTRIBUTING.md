@@ -105,6 +105,19 @@ serve(load, run, describe)
 - Force the language from `lang`; never let a model silently auto-detect.
 - 16 kHz vs 24/44.1/48 kHz: keep the model's native rate in the output file; judges resample.
 
+## GPU and disk hygiene (`hygiene.py`)
+
+One process per job is what frees the GPU; the runner verifies it. Around every job `arena run`
+and `arena smoke`: refuse to start unless the GPU has `requires.vram_gb` free and the disk keeps
+`--min-free-disk-gb` (default 15) after `requires.disk_gb`; after the worker exits, wait for its
+memory to return and fail the sweep if ≥ 256 MiB, a new GPU process or an Ollama model is still
+resident (`--ignore-leaks` to only warn); with `--evict-weights`, delete the Hugging Face
+snapshots the job downloaded (repos cached before the job, e.g. judge models, are never
+touched). `arena run` therefore runs one candidate across all languages before the next, so a
+download serves every language once. Workers must download through `huggingface_hub` (or the
+ModelScope `.ai` endpoint for the few `iic/…` weights) so eviction and the `downloaded` column
+in the docs see them; never cache weights in a worker's own directory.
+
 ## Payload contracts by family (what judges expect)
 
 | capability family | item.inputs | payload |
@@ -149,6 +162,29 @@ that downloads into `data/eval/_sources/<source>/`, writes `data/eval/<ID>/<lang
 via `packs.write_pack` (with `LICENSE.md`), and returns the pack paths. Relative file paths,
 a `group` per independent unit (speaker/file/title), `meta.duration_s` for audio. Builders never
 run models. Gated datasets: read `HF_TOKEN`, fail with a clear message.
+
+- **Signature contract** (`test_every_builder_satisfies_the_pack_contract`): `n: int | None`
+  with the builder's own default and unit (`None` = everything), every other option a keyword
+  with a type annotation — `arena pack <builder> --opt key=value` parses by annotation and
+  `--help-builder` prints them. `Builder.kwargs()` binds the call and raises `BuilderArgError`
+  listing accepted options, so a bad call never reaches a download.
+- **Several capabilities from one builder:** declare them all and take a `capability: str`
+  keyword (auto-detected as `cap_arg`; `--cap ID` sets it, validated against the list). Single-
+  capability builders may use `capability` to mean something else (e.g. `e1-arena-takes` reads
+  D1 outputs), so `--cap` is only forwarded when more than one capability is declared.
+- **Several public sources into one pack:** `write_pack(..., source="<tag>")` tags rows
+  `meta.pack_source` and replaces only that source's rows on rebuild, keeping one licence
+  section per source under `LICENSE.d/`. Without `source` the manifest is replaced wholesale
+  (single-source packs). The A/E/F/G families have their own merge helpers (`_aphase`,
+  `e_common`, `_fvideo`, `_gcommon`) — see the `write_pack` docstring for who does what.
+- **Say what the label is:** `meta.evidence` must be one of `packs.EVIDENCE`
+  (`human_transcript`, `human_rating`, `human_boundary`, `human_label`, `source_reference`,
+  `controlled_alteration`, `label_proxy`, `model_proxy`, `unverified`, `none`); `write_pack`
+  rejects anything else. Proxies are diagnostics, not gold — a pack whose evidence is
+  `model_proxy` cannot support a perceptual ranking claim.
+- **Speaker identity:** never derive it from sentence ids (FLEURS has none). Defects or trials
+  that need a *different* speaker (G6 wrong-speaker, A7 impostor trials) come only from sources
+  carrying a real speaker id; otherwise skip the item and log why.
 
 ## Tests
 

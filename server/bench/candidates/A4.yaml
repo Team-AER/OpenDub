@@ -135,8 +135,9 @@ candidates:
   - id: crisperwhisper
     worker: a4_hf_asr
     env: a4_crisper
-    params: {family: whisper, model: nyrahealth/CrisperWhisper, dtype: float16, chunk_s: 30}
-    url: https://huggingface.co/nyrahealth/CrisperWhisper
+    params: {family: whisper, model: nyralabs/CrisperWhisper,
+             revision: 5a513ffabb3429bb61da3521c4e24fbd33ec3e7c, dtype: float16, chunk_s: 30}
+    url: https://huggingface.co/nyralabs/CrisperWhisper
     params_b: 1.55
     languages: [en, de]
     license: CC-BY-NC-4.0
@@ -144,7 +145,10 @@ candidates:
     requires: {gpu: true, vram_gb: 6}
     sources: [research:A4:2]
     verified: {license: true, languages: true, vram: false, runs: false}
-    notes: verbatim (fillers kept) with retuned word timing; needs nyrahealth's transformers fork; repo now nyralabs/CrisperWhisper
+    notes: >-
+      verbatim (fillers kept) with retuned word timing; needs nyrahealth's transformers fork
+      (4.37.2, env a4_crisper), which only takes torch_dtype= — the 2026-09-28 load failure was the
+      worker passing dtype=. Repo moved from nyrahealth/ to nyralabs/ (same commit).
   - id: crisperwhisper-2.0
     worker: a4_hf_asr
     env: a4_crisper
@@ -246,7 +250,7 @@ candidates:
   - id: canary-qwen-2.5b
     worker: a4_nemo
     env: a4_nemo
-    params: {model: nvidia/canary-qwen-2.5b, family: salm, max_new_tokens: 256}
+    params: {model: nvidia/canary-qwen-2.5b, family: salm, max_new_tokens: 256, dtype: bfloat16}
     url: https://huggingface.co/nvidia/canary-qwen-2.5b
     params_b: 2.5
     languages: [en]
@@ -255,22 +259,30 @@ candidates:
     requires: {gpu: true, vram_gb: 8}
     sources: [research:A4:8, compute-tiers:A4:spark-alt, compute-tiers:A4:big]
     verified: {license: true, languages: true, vram: false, runs: false}
-    notes: Open ASR Leaderboard leader (English only), no timestamps; VRAM estimated
+    notes: >-
+      Open ASR Leaderboard leader (English only), no timestamps. speechlm2 imports peft (added to
+      a4_nemo 2026-10-12; its absence was the 2026-09-28 load failure). bf16 as in NeMo's
+      salm_generate.py; VRAM estimated (~5 GB weights in bf16).
   - id: nemotron-3.5-asr-streaming-0.6b
     worker: a4_nemo
     env: a4_nemo
     params: {model: nvidia/nemotron-3.5-asr-streaming-0.6b, family: asr, timestamps: true}
     url: https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b
     params_b: 0.6
-    languages: [en, hi, ja]
+    languages: [en, es, fr, it, pt, nl, de, tr, ru, ar, hi, ja, ko, vi, uk, pl, sv, cs, nb, da, bg,
+                fi, hr, sk, zh, hu, ro, et]
     license: OpenMDW-1.1
     ship_ok: true
-    requires: {gpu: true, vram_gb: 3}
+    requires: {gpu: true, vram_gb: 6}
     sources: [plan:user-request]
-    verified: {license: true, languages: false, vram: false, runs: false}
+    verified: {license: true, languages: true, vram: false, runs: false}
     notes: >-
-      2026-06 streaming FastConformer-RNNT; 19 "transcription-ready" languages incl. hi and ja
-      (only those in our set listed here). Language forcing and timestamps not documented.
+      Streaming FastConformer-RNNT with a language-ID prompt. Languages = the card's 32
+      transcription-ready + broad-coverage locales (2026-10-12; adaptation-ready el/lt/lv/mt/sl/he/
+      th/nn left out). The worker forces the prompt (en→en-US, hi→hi-IN, ja→ja-JP …, table in
+      a4_nemo.PROMPT_LOCALES) through a one-row manifest with prompt_mode langID — plain
+      transcribe() left it unset (the 2026-09-28 "Unknown prompt key 'None'" failure). Word
+      timestamps from NeMo RNNT decoding, unverified for this model. Smoke peak 5.0 GB.
   - id: vibevoice-asr
     worker: a4_hf_asr
     env: a4_transformers
@@ -289,7 +301,8 @@ candidates:
   - id: vibevoice-asr-int8
     worker: a4_hf_asr
     env: a4_transformers
-    params: {family: vibevoice, model: Dubedo/VibeVoice-ASR-HF-INT8, dtype: bfloat16}
+    params: {family: vibevoice, model: Dubedo/VibeVoice-ASR-HF-INT8,
+             revision: 3c243e277f1a846ea7334ba09f0141e3f888c1fb, dtype: bfloat16}
     url: https://huggingface.co/Dubedo/VibeVoice-ASR-HF-INT8
     params_b: 8
     languages: [en, zh, ja]
@@ -297,12 +310,18 @@ candidates:
     ship_ok: true
     requires: {gpu: true, vram_gb: 13}
     sources: [plan:model-ranking:7]
-    verified: {license: false, languages: false, vram: false, runs: false}
-    notes: community INT8 (LLM part only) — the plan's Thalassa variant; needs bitsandbytes (not in the env yet), unverified
+    verified: {license: true, languages: false, vram: false, runs: false}
+    notes: >-
+      community bitsandbytes INT8 of the Qwen2.5-7B decoder only (tokenizer encoders, projections
+      and lm_head stay bf16) — the plan's local inference variant. Card: transformers >= 5.3,
+      bitsandbytes >= 0.48.1, ~10–11 GB VRAM. bitsandbytes 0.50.2 added to a4_transformers
+      2026-10-12 (its absence was the 2026-09-28 load failure; cu128 build has sm_120 kernels).
   - id: moss-transcribe-diarize
     worker: a4_moss_td
     env: a4_moss
-    params: {model: OpenMOSS-Team/MOSS-Transcribe-Diarize, dtype: bfloat16, max_new_tokens: 4096}
+    params: {model: OpenMOSS-Team/MOSS-Transcribe-Diarize,
+             revision: 704aa4a9c304e8520be88901e0d1960158ef5b15, dtype: bfloat16,
+             max_new_tokens: 4096}
     url: https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize
     params_b: 0.9
     languages: [en, zh, ja]
@@ -313,7 +332,10 @@ candidates:
     verified: {license: true, languages: false, vram: false, runs: false}
     notes: >-
       50+ languages claimed; sources disagree on Hindi (Urdu is listed), so hi is not declared —
-      add it after checking. No language switch; segment-level times. VRAM estimated.
+      add it after checking. No language switch; segment-level times. Hub revision pinned to the
+      2026-09-02 main the smoke ran (remote code must match the cloned package). The 2026-09-28
+      run_failed was the worker treating generate_transcription's dict result as text. Smoke
+      peak 2.0 GB.
   - id: granite-speech-4.1-2b
     worker: a4_hf_asr
     env: a4_transformers
@@ -384,28 +406,42 @@ candidates:
   - id: whisper-hindi-large-v2
     worker: a4_hf_asr
     env: a4_transformers
-    params: {family: whisper, model: vasista22/whisper-hindi-large-v2, dtype: float16}
+    params: {family: whisper, model: vasista22/whisper-hindi-large-v2,
+             revision: f98540cee2b8cba5b3f7d1b123608dda0a5f5a95, dtype: float16,
+             base_model: openai/whisper-large-v2,
+             base_revision: ae4642769ce2ad8fc292556ccea8e901f1530655}
     url: https://huggingface.co/vasista22/whisper-hindi-large-v2
     params_b: 1.55
     languages: [hi]
-    license: unknown
-    ship_ok: null
+    license: Apache-2.0
+    ship_ok: true
     requires: {gpu: true, vram_gb: 6}
     sources: [plan:user-request]
-    verified: {license: false, languages: true, vram: false, runs: false}
-    notes: IITM / Bhashini Hindi fine-tune
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      IITM / Bhashini Hindi fine-tune. Its generation_config.json (transformers 4.27) has no
+      Whisper fields (no_timestamps_token_id, alignment_heads, lang_to_id …: the 2026-09-28
+      run_failed) and use_cache false; the worker fills them from openai/whisper-large-v2 and
+      re-enables the cache. Word timing uses the base model's alignment heads on fine-tuned
+      weights. fp32 .bin weights cast to fp16; the 2026-09-28 smoke grew the HF cache by 11.5 GB.
   - id: whisper-large-v3-vaani-hindi
     worker: a4_hf_asr
     env: a4_transformers
-    params: {family: whisper, model: ARTPARK-IISc/whisper-large-v3-vaani-hindi, dtype: float16}
+    params: {family: whisper, model: ARTPARK-IISc/whisper-large-v3-vaani-hindi,
+             revision: 63b5cc7c542373350b6be1d8f8823291dce54b26, dtype: float16,
+             base_model: openai/whisper-large-v3}
     url: https://huggingface.co/ARTPARK-IISc/whisper-large-v3-vaani-hindi
     params_b: 1.55
     languages: [hi]
-    license: unknown
-    ship_ok: null
+    license: Apache-2.0
+    ship_ok: true
     requires: {gpu: true, vram_gb: 6}
     sources: [plan:user-request]
-    verified: {license: false, languages: true, vram: false, runs: false}
+    verified: {license: true, languages: true, vram: false, runs: false}
+    notes: >-
+      Vaani Hindi fine-tune of large-v3. Its generation config (transformers 4.48) already has the
+      Whisper timestamp/language fields with large-v3 alignment heads, so base_model is only a
+      safety net (checked 2026-10-12).
   - id: kotoba-whisper-v2.2
     worker: a4_hf_asr
     env: a4_transformers
@@ -418,7 +454,10 @@ candidates:
     requires: {gpu: true, vram_gb: 3}
     sources: [plan:model-ranking:7]
     verified: {license: true, languages: true, vram: false, runs: false}
-    notes: plain Whisper pipeline (the repo's custom pyannote-diarization pipeline is not used)
+    notes: >-
+      plain Whisper pipeline (the repo's custom pyannote-diarization pipeline is not used). Its
+      generation config carries large-v3 alignment heads (layers up to 25) but the distilled
+      decoder has 2 layers, so the worker returns segment-level times only (timestamps_note).
   - id: sensevoice-small
     worker: a4_sensevoice
     env: a4_funasr

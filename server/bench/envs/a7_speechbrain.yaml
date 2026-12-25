@@ -1,13 +1,27 @@
 name: a7_speechbrain
 python: ~/.opendub/envs/a7_speechbrain/bin/python
-description: SpeechBrain 1.0.3 ECAPA (torchaudio I/O → torch 2.8).
+description: >-
+  SpeechBrain 1.1.1 ECAPA-TDNN (workers/a7_speechbrain.py) on the standard torch/torchaudio 2.11
+  pair. Audio is decoded with soundfile (a7_common.load_mono), so no torchcodec.
 setup:
   x86_64:
-  - uv venv {prefix} --python 3.12
-  - uv pip install --python {python} torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
-  - uv pip install --python {python} speechbrain==1.0.3 soundfile librosa numpy
+    - uv venv {prefix} --python 3.12
+    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+    - uv pip install --python {python} speechbrain==1.1.1 huggingface_hub==2.2.0 soundfile==0.14.0 numpy
   aarch64:
-  - uv venv {prefix} --python 3.12
-  - uv pip install --python {python} torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu130
-  - uv pip install --python {python} speechbrain==1.0.3 soundfile librosa numpy
-check: import speechbrain, torch; assert torch.cuda.is_available()
+    - uv venv {prefix} --python 3.12
+    - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
+    - uv pip install --python {python} speechbrain==1.1.1 huggingface_hub==2.2.0 soundfile==0.14.0 numpy
+# Imports exactly what the worker (and a7_common) imports inside its functions.
+check: |
+  import huggingface_hub, numpy, soundfile, torch, torchaudio.functional
+  from huggingface_hub import snapshot_download
+  from speechbrain.inference.speaker import EncoderClassifier
+  from speechbrain.utils.fetching import FetchConfig
+  FetchConfig(allow_network=False)
+  assert torch.cuda.is_available()
+notes: >-
+  speechbrain 1.1.1 (PyPI 2026-08-27), not 1.0.x: 1.0.3 calls torchaudio.list_audio_backends at
+  import, removed in torchaudio 2.9, which is why this env used to sit on torch 2.8. The
+  checkpoint files are fetched by the worker with huggingface_hub at a pinned revision and handed
+  to SpeechBrain as a local directory.

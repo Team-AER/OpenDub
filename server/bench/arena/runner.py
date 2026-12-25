@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import socket
 import subprocess
 import time
@@ -18,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import db, paths
+from . import db, hygiene, paths
 from .hardware import detect
 from .packs import Item
 from .registry import Candidate, env_python
@@ -63,6 +64,17 @@ def ensure_gpu_room(label: str, vram_gb: float) -> None:
                            f"`ollama stop <model>`) or pass --no-gpu-check")
 
 
+def worker_environ() -> dict[str, str]:
+    """Environment for a worker process: the caller's, plus defaults every worker needs.
+
+    ``MODELSCOPE_ENDPOINT`` defaults to the international mirror because the ModelScope SDK
+    (modelscope-hub ≥ 0.4) only falls back from modelscope.cn on "not found", not on the connect
+    timeouts seen from here (2026-10-12); set the variable yourself to use another endpoint."""
+    env = dict(os.environ)
+    env.setdefault("MODELSCOPE_ENDPOINT", "https://www.modelscope.ai")
+    return env
+
+
 @dataclass
 class JobResult:
     job: str
@@ -92,7 +104,7 @@ def run_worker_job(*, worker: str, env: str, params: dict[str, Any], lang: str,
         try:
             proc = subprocess.run([python, str(script), "--job", str(job_path)],
                                   cwd=paths.WORKERS_DIR, stdout=logf, stderr=subprocess.STDOUT,
-                                  timeout=timeout, check=False)
+                                  timeout=timeout, check=False, env=worker_environ())
             rc = proc.returncode
         except subprocess.TimeoutExpired:
             rc = -9
@@ -118,11 +130,17 @@ def run_worker_job(*, worker: str, env: str, params: dict[str, Any], lang: str,
 def generate(capability: str, lang: str, candidates: list[Candidate], items: list[Item], *,
              force: bool = False, check_gpu: bool = True, check_hardware: bool = True,
              timeout: float = 6 * 3600, budget_usd: float | None = None,
-             log: Log = print) -> dict[str, int]:
+             min_free_disk_gb: float = 15.0, evict_weights: bool = False,
+             stop_on_leak: bool = True, log: Log = print) -> dict[str, int]:
     """Returns {cand_key: number of newly generated ok outputs}.
 
     Skips candidates that are disabled, cannot run on this hardware (``requires``), or do not
     declare the language; ``check_hardware=False`` only relaxes the hardware part.
+
+    Hygiene around every job (see ``hygiene.py``): the disk must keep ``min_free_disk_gb``
+    after the candidate's declared ``requires.disk_gb``; with ``evict_weights`` the HF
+    snapshots a job newly downloaded are deleted once it finishes (cached-before repos stay);
+    GPU memory or processes left behind by a worker raise unless ``stop_on_leak`` is off.
     """
     con = db.connect()
     done: dict[str, int] = {}
@@ -150,12 +168,33 @@ def generate(capability: str, lang: str, candidates: list[Candidate], items: lis
             continue
         if check_gpu:
             ensure_gpu_room(cand.id, cand.requires.vram_gb)
+        hygiene.check_disk(paths.data_dir(), min_free_gb=min_free_disk_gb,
+                           need_gb=cand.requires.disk_gb, label=cand.id)
+        watch = hygiene.JobWatch.start()
         res = run_worker_job(
             worker=cand.worker, env=cand.env, params=cand.params, lang=lang,
             items=[{"id": it.id, "inputs": it.inputs, "meta": it.meta,
                     "out": str(output_prefix(cand, it))} for it in pending],
             label=f"{capability}-{lang}-{cand.id}", timeout=timeout, budget_usd=budget_usd,
             log=log)
+        downloaded = watch.downloaded_gb()
+        if evict_weights:
+            gone = watch.evict_new_weights()
+            if gone:
+                log(f"  · evicted {downloaded:g} GB of weights: {', '.join(gone)}")
+        elif downloaded:
+            log(f"  · downloaded {downloaded:g} GB into {hygiene.hf_cache()}")
+        if check_gpu:
+            residual = watch.settle()
+            leaked = watch.leaks()
+            if leaked or (residual is not None and residual >= 256):
+                msg = (f"{cand.id} left {residual or 0:.0f} MiB on the GPU after exiting"
+                       + (f"; still resident: {', '.join(leaked)}" if leaked else ""))
+                if stop_on_leak:
+                    con.close()
+                    raise RuntimeError(msg + " — stop it (or pass --ignore-leaks) before the "
+                                       "next candidate runs out of memory")
+                log(f"  ! {msg}")
         ok = 0
         for it in pending:
             rec = res.records.get(it.id, {"status": "error", "error":

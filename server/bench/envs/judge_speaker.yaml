@@ -9,16 +9,42 @@ setup:
   x86_64:
     - uv venv {prefix} --python 3.12
     - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-    - uv pip install --python {python} "transformers>=4.46,<5" speechbrain==1.0.3 "modelscope>=1.20" soundfile numpy huggingface_hub resemblyzer==0.1.4 "wespeaker @ git+https://github.com/wenet-e2e/wespeaker.git"
+    - uv pip install --python {python} transformers==4.57.6 speechbrain==1.1.1 modelscope==1.40.1 modelscope-hub==0.4.5 soundfile numpy pyyaml huggingface_hub resemblyzer==0.1.4
+    - uv pip install --python {python} --no-deps "wespeaker @ git+https://github.com/wenet-e2e/wespeaker.git@9fecd6cb4f47475d01761d87c826298dff4ef18c"
     - test -d {home}/.opendub/src/3D-Speaker || git clone https://github.com/modelscope/3D-Speaker {home}/.opendub/src/3D-Speaker
     - git -C {home}/.opendub/src/3D-Speaker checkout 065629c313eaf1a01c65c640c46d77e61e9607b4
   aarch64:
     - uv venv {prefix} --python 3.12
     - uv pip install --python {python} torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-    - uv pip install --python {python} "transformers>=4.46,<5" speechbrain==1.0.3 "modelscope>=1.20" soundfile numpy huggingface_hub resemblyzer==0.1.4 "wespeaker @ git+https://github.com/wenet-e2e/wespeaker.git"
+    - uv pip install --python {python} transformers==4.57.6 speechbrain==1.1.1 modelscope==1.40.1 modelscope-hub==0.4.5 soundfile numpy pyyaml huggingface_hub resemblyzer==0.1.4
+    - uv pip install --python {python} --no-deps "wespeaker @ git+https://github.com/wenet-e2e/wespeaker.git@9fecd6cb4f47475d01761d87c826298dff4ef18c"
     - test -d {home}/.opendub/src/3D-Speaker || git clone https://github.com/modelscope/3D-Speaker {home}/.opendub/src/3D-Speaker
     - git -C {home}/.opendub/src/3D-Speaker checkout 065629c313eaf1a01c65c640c46d77e61e9607b4
-check: "import torch, transformers, speechbrain, modelscope, soundfile; assert torch.cuda.is_available()"
+# Imports exactly what the worker imports (wespeaker the way the worker does: models only, without
+# the package __init__; see import_wespeaker_models in the worker).
+check: |
+  import importlib.util, os, sys, types
+  import huggingface_hub, numpy, soundfile, torch, torchaudio.compliance.kaldi, torchaudio.functional, yaml
+  from transformers import Wav2Vec2FeatureExtractor, WavLMForXVector
+  from speechbrain.inference.speaker import EncoderClassifier
+  from modelscope.hub.snapshot_download import snapshot_download
+  from resemblyzer import VoiceEncoder, preprocess_wav
+  sys.path.insert(0, os.path.expanduser("~/.opendub/src/3D-Speaker"))
+  from speakerlab.models.eres2net.ERes2NetV2 import ERes2NetV2
+  from speakerlab.process.processor import FBank
+  pkg = types.ModuleType("wespeaker")
+  pkg.__path__ = list(importlib.util.find_spec("wespeaker").submodule_search_locations)
+  sys.modules["wespeaker"] = pkg
+  from wespeaker.models.resnet import ResNet293
+  assert "s3prl" not in sys.modules
+  assert torch.cuda.is_available()
 notes: >-
-  resemblyzer pulls webrtcvad (needs a C compiler). wespeaker is installed from git (not on PyPI);
-  pin a commit once verified. ReDimNet2 / ECAPA / WavLM weights download on first use.
+  speechbrain 1.1.1 (not 1.0.x): 1.0.3 calls torchaudio.list_audio_backends at import, removed in
+  torchaudio 2.9. wespeaker is installed --no-deps at a pinned commit: `import wespeaker` itself
+  is broken on torchaudio >= 2.9 (package __init__ -> CLI -> s3prl 0.4.18 uses
+  torchaudio.set_audio_backend / torchaudio.sox_effects; diarization needs onnxruntime), so the
+  worker imports only wespeaker.models.* (torch-only) and s3prl / openai-whisper / silero-vad /
+  hdbscan are not installed. resemblyzer pulls webrtcvad (needs a C compiler). ERes2NetV2 weights
+  come from a Hugging Face mirror by default (sha256-checked against ModelScope's file;
+  modelscope.cn was unreachable in the smoke-test environment); modelscope stays installed for the `hub: ms`
+  opt-in. ReDimNet2 / ECAPA / WavLM / WeSpeaker weights download on first use.

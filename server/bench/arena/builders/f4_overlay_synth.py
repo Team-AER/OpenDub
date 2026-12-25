@@ -193,5 +193,7 @@ def f4_overlay_synth(lang: str, n: int | None = 48, seed: int = 0,
                                   "style": {"kind": style}}]},
             "refs": {"clean_video": str(bg.relative_to(out))},
             "meta": {"src_lang": src_lang, "width": W, "height": H, "fps": FPS,
-                     "duration_s": probe(vid)["duration"] or DUR, "style": style}})
+                     "duration_s": probe(vid)["duration"] or DUR, "style": style,
+                     # box, text and clean plate are known by construction
+                     "evidence": "controlled_alteration"}})
     return merge_pack("F4", lang, SOURCE, rows, LICENSE.format(lang=lang))
