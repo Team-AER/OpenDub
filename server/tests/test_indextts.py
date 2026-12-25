@@ -331,3 +331,17 @@ def test_runner_module_imports_without_ml_deps():
     proc = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
                           capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_package_environment_without_a_checkout(tmp_path):
+    model_dir = tmp_path / "checkpoints"
+    model_dir.mkdir()
+    for name in ("config.yaml", "gpt.pth"):
+        (model_dir / name).write_bytes(b"")
+    provider = indextts.IndexTTSProvider({
+        "python_bin": sys.executable, "model_dir": str(model_dir),
+    })
+    assert provider.available()[0]
+    cmd, key = provider._local_worker()
+    assert "--repo" not in cmd
+    assert key[1] == str(Path.cwd())

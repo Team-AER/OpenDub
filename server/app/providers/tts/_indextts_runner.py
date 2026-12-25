@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib.util
 import json
 import os
 import socket
@@ -64,25 +65,35 @@ def handle_request(req: dict[str, Any], synth: SynthFn) -> dict[str, Any]:
 
 
 def _ensure_text_normalizer() -> None:
-    """Upstream's Linux branch normalizes text with WeTextProcessing, whose pynini dependency has
-    no aarch64 wheels. Its macOS/Windows branch uses the pure-python `wetext` instead; use that
-    wherever WeTextProcessing is missing."""
+    """Use WeTextProcessing when available and wetext elsewhere, including aarch64."""
     try:
-        import tn.chinese.normalizer  # noqa: F401  (WeTextProcessing)
+        import tn.chinese.normalizer  # noqa: F401
+        import tn.english.normalizer  # noqa: F401
     except ImportError:
         pass
     else:
         return
-    from indextts.utils import front
+    if importlib.util.find_spec("indextts25") is not None:
+        from indextts25.utils import front
+        original_load = front.TextNormalizer.load
 
-    def load(self: Any) -> None:
-        if self.zh_normalizer is not None and self.en_normalizer is not None:
-            return
-        from wetext import Normalizer
+        def load(self: Any) -> bool:
+            if original_load(self):
+                return True
+            from wetext import Normalizer
+            self.zh_normalizer = Normalizer(remove_erhua=False, lang="zh", operator="tn")
+            self.en_normalizer = Normalizer(lang="en", operator="tn")
+            self._zh_en_error = None
+            return True
+    else:
+        from indextts.utils import front
 
-        self.zh_normalizer = Normalizer(remove_erhua=False, lang="zh", operator="tn")
-        self.en_normalizer = Normalizer(lang="en", operator="tn")
-
+        def load(self: Any) -> None:
+            if self.zh_normalizer is not None and self.en_normalizer is not None:
+                return
+            from wetext import Normalizer
+            self.zh_normalizer = Normalizer(remove_erhua=False, lang="zh", operator="tn")
+            self.en_normalizer = Normalizer(lang="en", operator="tn")
     front.TextNormalizer.load = load
 
 
@@ -133,20 +144,28 @@ def serve_tcp(server: socket.socket, load: Callable[[], tuple[SynthFn, dict[str,
 
 
 def _load_model(args: argparse.Namespace) -> tuple[SynthFn, dict[str, Any]]:
-    """Load IndexTTS-2.5; returns the synth function and the `ready` message announcing it."""
-    sys.path.insert(0, str(Path(args.repo).resolve()))
+    """Load IndexTTS-2.5; returns the synth function and the ready message."""
+    repo = getattr(args, "repo", None)
+    if repo:
+        sys.path.insert(0, str(Path(repo).resolve()))
     import torch
 
     _ensure_text_normalizer()
-    from indextts.infer_v2_5 import IndexTTS2
+    legacy = importlib.util.find_spec("indextts25") is None
+    if legacy:
+        from indextts.infer_v2_5 import IndexTTS2
+    else:
+        from indextts25.infer_v2_5 import IndexTTS2
 
     model_dir = str(Path(args.model_dir).resolve())
     device = {"auto": None, "cuda": "cuda:0", "cpu": "cpu"}[args.device]
-    # The fused BigVGAN CUDA kernel needs nvcc + ninja at run time; the torch path is fine.
-    tts = IndexTTS2(
+    kwargs = dict(
         cfg_path=os.path.join(model_dir, "config.yaml"), model_dir=model_dir,
-        use_bf16=args.precision == "bf16", device=device, use_cuda_kernel=False,
+        use_bf16=args.precision == "bf16", device=device,
     )
+    if legacy:
+        kwargs["use_cuda_kernel"] = False
+    tts = IndexTTS2(**kwargs)
 
     def synth(
         text: str, lang: str, spk_prompt: str, emo_prompt: str | None, emo_alpha: float,
@@ -166,13 +185,19 @@ def _load_model(args: argparse.Namespace) -> tuple[SynthFn, dict[str, Any]]:
         sr, pcm = result
         return int(sr), pcm
 
-    return synth, {"event": "ready", "version": str(getattr(tts, "model_version", "")),
-                   "device": str(tts.device)}
+    version = getattr(tts, "model_version", "")
+    if not version:
+        try:
+            from importlib.metadata import version as package_version
+            version = package_version("indextts25-inference")
+        except Exception:
+            pass
+    return synth, {"event": "ready", "version": str(version), "device": str(tts.device)}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--repo", required=True)
+    parser.add_argument("--repo", required=False, help="optional legacy index-tts checkout")
     parser.add_argument("--model-dir", required=True)
     parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
     parser.add_argument("--precision", choices=("bf16", "fp32"), default="bf16")

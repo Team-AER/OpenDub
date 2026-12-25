@@ -48,6 +48,13 @@ jobs:
         working-directory: server
       - run: uv lock --check
         working-directory: server
+      - name: Install the Transformers 5.x IndexTTS engine
+        working-directory: server
+        run: UV_CONSTRAINT=../docker/torch-requirements.txt uv pip install --python .venv/bin/python -r ../docker/indextts-requirements.txt
+      - run: .venv/bin/python -c "from indextts25.infer_v2_5 import IndexTTS2; import transformers; assert transformers.__version__ == '5.25.0'"
+        working-directory: server
+      - run: .venv/bin/python -m pytest tests/test_indextts.py tests/test_docker.py -q
+        working-directory: server
       - run: uv export --frozen --no-dev --extra tts --extra songs -o /tmp/opendub-all-extras.txt
         working-directory: server
       - run: .venv/bin/python -m pytest tests/test_docker.py -q
