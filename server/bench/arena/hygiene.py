@@ -187,7 +187,7 @@ def proc_cmdline(pid: int) -> str:
 
 
 def is_descendant(pid: int, ancestor: int) -> bool:
-    """Walk the parent chain in /proc; False once it hits init or a vanished process."""
+    """Walk the parent chain in /proc; False if the process vanishes before reaching ancestor."""
     seen = 0
     while pid > 1 and seen < 64:
         if pid == ancestor:
@@ -199,7 +199,7 @@ def is_descendant(pid: int, ancestor: int) -> bool:
         ppid = next((int(line.split()[1]) for line in status.splitlines()
                      if line.startswith("PPid:")), 0)
         pid, seen = ppid, seen + 1
-    return False
+    return pid == ancestor
 
 
 def gc_hf_blobs(hub: Path | None = None) -> tuple[int, float]:
