@@ -84,8 +84,6 @@ FROM ct2-wheel-${TARGETARCH} AS ct2-wheel
 # ---- pinned third-party code (fetched by BuildKit; no git in the images) ----
 FROM scratch AS bandit-src
 ADD https://github.com/kwatcharasupat/bandit-v2.git#d5563d9031e95fdaa3e5a73d5020b9a0df61adb6 /
-FROM scratch AS indextts-src
-ADD https://github.com/index-tts/index-tts.git#d9e41aac89fd00b3d71497fddb287b7f24613712 /
 FROM scratch AS wav2lip-src
 ADD https://github.com/Rudrabha/Wav2Lip.git#bac9a81e63ecc153202353372e5724b83d9e6322 /
 FROM scratch AS latentsync-src
@@ -197,12 +195,10 @@ FROM runtime-base AS indextts
 RUN --mount=type=bind,source=docker/indextts-requirements.txt,target=/tmp/requirements.txt \
     --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=cache,id=opendub-uv,target=/root/.cache/uv \
-    uv pip install --no-deps -r /tmp/requirements.txt
-COPY --link --from=indextts-src /indextts /opt/index-tts/indextts
-COPY --link --from=indextts-src /LICENSE /opt/index-tts/LICENSE
+    uv pip install -r /tmp/requirements.txt
 COPY --link server/app/providers/tts/_indextts_runner.py server/app/providers/tts/_takes.py /opt/opendub/
-WORKDIR /opt/index-tts
+WORKDIR /opt/opendub
 USER opendub
 EXPOSE 7000
-CMD ["python", "-u", "/opt/opendub/_indextts_runner.py", "--repo", "/opt/index-tts", \
+CMD ["python", "-u", "/opt/opendub/_indextts_runner.py", \
      "--model-dir", "/models/indextts/checkpoints", "--listen", "0.0.0.0:7000"]

@@ -13,8 +13,8 @@ silent or ran away, or when it is so far off that no allowed stretch could land 
 closest to the slot wins (see `_takes.fit_score`), and the mix stage's bounded atempo still covers
 whatever difference remains.
 
-IndexTTS pins its own torch and transformers (its GPT code vendors transformers internals), so
-it lives in its own environment: `synthesize` talks to `_indextts_runner.py`, a worker started
+IndexTTS runs in its own environment so its torch and Transformers versions stay isolated from the
+server: `synthesize` talks to `_indextts_runner.py`, a worker started
 with the configured interpreter the first time a configuration is used and kept warm for later
 lines. With `endpoint` set, the worker instead runs elsewhere (its own container, started with
 `--listen`) and the same protocol goes over TCP; reference clips and takes are exchanged as
@@ -238,9 +238,9 @@ class IndexTTSProvider(TTSProvider):
             "Local voice cloning from a short clip (bilibili IndexTTS-2.5, bilibili Model Use "
             "License). The speaker reference sets the voice and each line's own source audio "
             "sets its delivery. A take that misses its slot is regenerated at the pace that "
-            "fits. Speaks zh, en, ja, es and ar. Runs in its own Python environment (a clone of "
-            "index-tts with its dependencies and ~7 GB of weights) as a worker that stays loaded "
-            "between lines."
+            "fits. Speaks zh, en, ja, es and ar. Runs in its own Python environment (an index-tts checkout "
+            "or indextts25-inference with its dependencies and ~7 GB of weights) as a worker that stays "
+            "loaded between lines."
         ),
         runtime="local",
         fields=[
@@ -257,7 +257,7 @@ class IndexTTSProvider(TTSProvider):
             )),
             ConfigField(key="python_bin", label="IndexTTS Python", help=(
                 "Interpreter of the environment with IndexTTS's dependencies installed "
-                "(torch, transformers 4.52, wetext or WeTextProcessing, soundfile, ...). "
+                "(torch, Transformers 4.52 or 5.x, wetext or WeTextProcessing, soundfile, ...). "
                 "Empty = <repo_dir>/.venv/bin/python, what `uv sync` in the checkout creates."
             )),
             ConfigField(key="model_dir", label="Model directory", help=(
@@ -349,19 +349,21 @@ class IndexTTSProvider(TTSProvider):
         return repo / "checkpoints" if repo is not None else None
 
     def _local_worker(self) -> tuple[list[str], tuple[str, ...]]:
-        """The command for a local worker and its cache key, (python, repo, model_dir, device,
-        precision); the worker runs in the checkout."""
+        """Build a local worker command and cache key, with an optional legacy checkout."""
         repo, python, model_dir = self._repo(), self._python(), self._model_dir()
-        assert repo is not None and python is not None and model_dir is not None
+        assert python is not None and model_dir is not None
+        cwd = repo.resolve() if repo is not None else Path.cwd()
         device = str(self.opt("device", "auto") or "auto").lower()
         if device not in ("auto", "cuda", "cpu"):
             device = "auto"
         precision = "fp32" if str(self.opt("precision", "bf16")).lower() == "fp32" else "bf16"
         runner = Path(__file__).with_name("_indextts_runner.py")
-        cmd = [python, "-u", str(runner), "--repo", str(repo.resolve()),
-               "--model-dir", str(model_dir.resolve()), "--device", device,
-               "--precision", precision]
-        return cmd, (python, str(repo.resolve()), str(model_dir.resolve()), device, precision)
+        cmd = [python, "-u", str(runner)]
+        if repo is not None:
+            cmd += ["--repo", str(repo.resolve())]
+        cmd += ["--model-dir", str(model_dir.resolve()), "--device", device,
+                "--precision", precision]
+        return cmd, (python, str(cwd), str(model_dir.resolve()), device, precision)
 
     def available(self, deep: bool = False) -> tuple[bool, str]:
         if self.opt("endpoint"):
@@ -370,15 +372,16 @@ class IndexTTSProvider(TTSProvider):
                 return False, "endpoint must be host:port"
             return True, f"uses the IndexTTS worker at {endpoint[0]}:{endpoint[1]}"
         repo = self._repo()
-        if repo is None:
+        if repo is None and not self.opt("python_bin"):
             return False, "repo_dir is not configured"
-        if not (repo / "indextts" / "infer_v2_5.py").is_file():
+        if repo is not None and not (repo / "indextts" / "infer_v2_5.py").is_file():
             return False, "repo_dir must be an index-tts checkout with IndexTTS-2.5 support"
         if self._python() is None:
             return False, ("python_bin is not an executable Python interpreter "
                            "(empty = <repo_dir>/.venv/bin/python)")
         model_dir = self._model_dir()
-        assert model_dir is not None
+        if model_dir is None:
+            return False, "model_dir is not configured"
         if not all((model_dir / name).is_file() for name in ("config.yaml", "gpt.pth")):
             return False, "model_dir must contain the IndexTTS-2.5 weights (config.yaml, gpt.pth, ...)"
         return True, "configured; the IndexTTS environment is checked when run"
