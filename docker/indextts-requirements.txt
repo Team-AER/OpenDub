@@ -5,7 +5,7 @@
 # CUDA 13 build on aarch64) and the pure-python `wetext` normalizer instead of WeTextProcessing,
 # whose pynini dependency has no aarch64 wheels. Keep in sync by hand when upgrading IndexTTS.
 absl-py==2.5.1
-accelerate==1.8.1
+accelerate==1.15.0
 anyascii==0.3.3
 argbind==0.3.9
 asttokens==3.0.2
